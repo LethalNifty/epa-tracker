@@ -25,7 +25,7 @@ const IBD_SRC = {
   hcNeoral: {w: "HC", t: "Neoral and Sandimmune monograph", d: "2026-07-30", u: IBD_DPD(17814)},
   hcRemicade: {w: "HC", t: "Remicade monograph", d: "2025-01-30", u: IBD_DPD(67959)},
   hcRemsimaSC: {w: "HC", t: "Remsima SC monograph", d: "2026-09-17", u: IBD_DPD(100077)},
-  hcHumira: {w: "HC", t: "Humira monograph", d: "2022-09-16", u: IBD_DPD(74379)},
+  hcHumira: {w: "HC", t: "Humira monograph", d: "2022-09-16", u: IBD_DPD(94543)},
   hcSimponi: {w: "HC", t: "Simponi monograph", d: "2026-04-07", u: IBD_DPD(81020)},
   hcCimzia: {w: "HC", t: "Cimzia monograph", d: "2019-11-13", u: IBD_DPD(81737)},
   hcEntyvio: {w: "HC", t: "Entyvio monograph", d: "2023-11-17", u: IBD_DPD(92117)},
