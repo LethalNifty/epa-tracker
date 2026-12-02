@@ -50,13 +50,14 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 - the Year plan: the block calendar and the finish line
 
 **Study** (Tonight | Plan):
-- pass 1 of Mayo Board Review across Blocks 4 to 12, with Yamada pages where Mayo is thin, turned into tonight's pages
+- pass 1 of Mayo Board Review in book order, with Yamada pages where Mayo is thin: your pages a night (2 to 5, default 3) every night but Thursday, with call nights and pauses off, until the book is done (past June 2027 if need be)
 - tonight leads with the stop you're on (book and chapter, title, pages, PDF pages); a night across books lists every stop below it, read ones ticked
 - three or four Royal College-style short-answer questions on those pages, a quiz after reading (hidden until Done or Start the quiz)
-- buttons for Done, Stopped elsewhere and Not tonight; the plan reflows from a bookmark
+- buttons for Done, Stopped elsewhere and Not tonight; a missed night moves the finish date and never adds pages to tonight
+- the footer: pages read of the book and the finish date, which allows for call nights past the call schedule GI Hub has
 - Nights: the block's reading nights as a calendar, Monday to Sunday, with the days before and after the block faint
 - Pearls: teaching points caught on the wards, searchable, sent on as a text file to become Anki cards (`docs/PEARLS.md`)
-- Plan: the block's reading, the whole book, the finish, question scores and the bank, and pausing
+- Plan: Up next (the next chapters in book order, with the night each starts), the whole book, the finish date with a pages-a-night switch (2 to 5, each with its date), question scores (with the month each set comes up) and the bank, and pausing
 
 **Endo:**
 - a scope log: say the case out loud and the app reads the procedure, staff surname, findings, interventions and how far you got; confirm and save

@@ -80,7 +80,7 @@ const studyDoneLabel = t => { const last = studyAt(t.to - 1); return `Done · th
 function studyHeroHTML(st) {
   const {today, s, str, t} = st, S = studySeq(), blk = blockFor(today);
   const top = t.kind === "before" ? `Starts ${studyDay(STUDY_START)}` : (t.kind === "read" ? "Tonight · " : "") + studyDay(today);
-  const wk = blk ? `Blk ${blk.num} · Wk ${blk.week}` : "Year 1";
+  const wk = blk ? `Blk ${blk.num} · Wk ${blk.week}` : "";
   let body = "", strip = null, tn = null;
   const range = (from, to) => { const pp = studyPP(from, to);
     return `<div class="sm-pp${pp.length > 7 ? " long" : ""}"><span class="mono">pp.</span><b>${pp}</b></div>`; };
@@ -256,7 +256,7 @@ function studyScoreAskHTML(s) {
 // block runs Thursday to Wednesday, so the days either side of it are faint
 // (out), with a line inside the block's first and last day where it turns over.
 function studyNightsHTML(st) {
-  const {today, s, str, t} = st, b = Math.min(13, Math.max(4, t.block || 13));
+  const {today, s, str, t} = st, b = Math.max(4, t.block);
   const nights = studyNights(b, today, s, str);
   const heads = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => `<span>${d}</span>`).join("");
   let rows = "";
@@ -277,7 +277,7 @@ function studyNightsHTML(st) {
   }
   const legend = `<div class="ng-legend mono"><span><i class="lg read"></i>Pages planned</span><span><i class="lg done"></i>Read</span>` +
     `<span><i class="lg call"></i>Call</span><span><i class="lg pause"></i>Paused</span></div>`;
-  return `<section class="sec"><div class="sec-head"><h2>Nights</h2><span class="mono">Block ${b} · ${blockDates(b)}</span></div>` +
+  return `<section class="sec"><div class="sec-head"><h2>Nights</h2><span class="mono">${b <= 13 ? `Block ${b} · ` : ""}${blockDates(b)}</span></div>` +
     `<div class="card nights"><div class="ng-days mono"><span></span>${heads}</div>${rows}${legend}</div></section>`;
 }
 

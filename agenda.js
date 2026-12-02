@@ -450,8 +450,7 @@ function agCallRows(iso, ctx) {
 // The night's reading: its pages ahead, done once read, or why there's none.
 function agReadRow(iso, ctx) {
   const s = ctx.study, d = agDate(iso), today = fmtDate(ctx.today), b = studyBlockOf(d);
-  if (b === null) return null;
-  const nights = ctx.nights[b] || (ctx.nights[b] = studyNights(Math.min(13, b), ctx.today, s, ctx.stretches));
+  const nights = ctx.nights[b] || (ctx.nights[b] = studyNights(b, ctx.today, s, ctx.stretches));
   const x = nights.find(n => n.key === iso);
   if (!x) return null;
   const row = (t, sub, more) => ({k: "read", t, sub, from: "20:00", to: null, ...more});

@@ -159,12 +159,18 @@ test("the plan: Monday and Wednesday at 08:00, Sunday at 17:00, 20:00 on reading
   assert.deepEqual(all.map(a => a.t), all.map(a => a.t).sort((a, b) => a - b), "soonest first");
 });
 
-test("no 20:00 reading reminder on a night you're on call, and none after the plan's last day", () => {
+test("no 20:00 reading reminder on a night you're on call", () => {
   const h = phone("2026-10-26T07:00");
   assert.deepEqual(planOf(h, ["study"]).map(a => a[1].slice(0, 10)).filter(d => d <= "2026-11-06"),
     ["2026-10-26", "2026-10-27", "2026-11-02", "2026-11-04", "2026-11-06"]);
-  const end = phone("2027-05-31T07:00");
-  assert.deepEqual(planOf(end, ["study"]).map(a => a[1]), ["2027-05-31T20:00", "2027-06-01T20:00", "2027-06-02T20:00"]);
+});
+
+test("reading reminders run past June until the book is read", () => {
+  const at0 = log => { const h = load({today: "2027-05-31", state: state({}, {study: {log, q: {}, pauses: []}})}); h.setNow("2027-05-31T07:00"); return h; };
+  const days = planOf(at0({}), ["study"]).map(a => a[1].slice(0, 10));
+  assert.deepEqual(days.slice(0, 6), ["2027-05-31", "2027-06-01", "2027-06-02", "2027-06-04", "2027-06-05", "2027-06-06"]);
+  assert.ok(days.includes("2027-07-02"));
+  assert.deepEqual(planOf(at0({"2027-05-30": 460}), ["study"]), []);
 });
 
 test("call: an hour before each stretch, once for a whole weekend", () => {

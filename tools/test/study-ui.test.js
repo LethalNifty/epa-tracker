@@ -287,3 +287,10 @@ test("the book read: the Finish line says Done, with no switch", () => {
   assert.match(html, /fin-val ok">Done</);
   assert.doesNotMatch(html, /data-action="studyper"/);
 });
+
+test("past Year 1 the nights grid is named by its dates", () => {
+  const html = study("2027-07-02", withStudy({"2027-06-30": 400})).html();
+  assert.match(html, /<h2>Nights<\/h2><span class="mono">Jul 1 – Jul 28<\/span>/);
+  assert.doesNotMatch(html, /Block 1[34]|Year 1/);
+  assert.equal((html.match(/class="ng /g) || []).length, 35);
+});

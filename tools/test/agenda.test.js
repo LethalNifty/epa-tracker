@@ -233,3 +233,12 @@ test("a file that isn't a calendar, or has no events, says so", () => {
   assert.deepEqual(imp(h, "hello"), {ok: false, error: "That file isn't a calendar. Pick an .ics file."});
   assert.deepEqual(imp(h, ics()), {ok: false, error: "No events in that file."});
 });
+
+test("a reading night past Year 1 still has its pages", () => {
+  // Tue 6 Jul 2027 is past Block 13's last calendar week (to Sun 4 Jul).
+  const h = load({today: "2027-07-06", state: state({}, {study: {log: {"2027-07-05": 400}, q: {}, pauses: []}})});
+  const read = rows(h, "2027-07-06").find(x => x.k === "read");
+  assert.ok(read, "a reading row");
+  assert.equal(read.from, "20:00");
+  assert.match(read.t, /pp?\. \d/);
+});
