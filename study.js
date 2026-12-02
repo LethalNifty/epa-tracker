@@ -12,14 +12,15 @@
 // live here, never a book's text.
 
 const STUDY_START = new Date(2026, 8, 30);   // the first reading night, a Wednesday
-const STUDY_END = new Date(2027, 5, 2);      // the plan's finish: the last day of Block 12
-const STUDY_LAST = new Date(2027, 5, 30);    // Block 13 is spare: catch-up, then questions
-const STUDY_NIGHTS = [1, 2, 3, 5];           // Mon, Tue, Wed and Fri; Thursday is soccer
-const STUDY_CAP = 10;                        // the most pages one night is given
+const STUDY_END = new Date(2027, 5, 2);      // the first plan's finish: the last day of Block 12
+const STUDY_LAST = new Date(2027, 5, 30);    // the end of Year 1
+const STUDY_NIGHTS = [0, 1, 2, 3, 5, 6];     // every night but Thursday (soccer)
+const STUDY_PER = 3;                         // pages a night, unless you pick another
+const STUDY_PERS = [2, 3, 4, 5];             // the pages a night you can pick
+const STUDY_CALL_GUESS = 5 / 24;             // call nights in a block's 24 non-Thursday nights, when none are known
 const STUDY_SNAP = 1;                        // finish on a chapter when one ends this close
 const STUDY_EVENING = 20;                    // 20:00: the reminder, and the call-night test
 const STUDY_PDF = 15;                        // Mayo: PDF page = printed page + 15
-const STUDY_KEEP = 4;                        // pages offered when you're ahead
 
 // The book's seven sections, with their question counts and tract glyphs.
 const STUDY_SECTIONS = [
@@ -216,7 +217,6 @@ function studyPaused(day, pauses) {
 function studyNightKind(day, stretches, pauses) {
   const k = fmtDate(day);
   if (k < fmtDate(STUDY_START)) return "before";
-  if (k > fmtDate(STUDY_LAST)) return "after";
   const p = studyPaused(day, pauses);
   if (p) return p.skip ? "skip" : "pause";
   if (studyCallNight(day, stretches)) return "call";
@@ -232,11 +232,11 @@ function studyCountNights(from, to, stretches, pauses) {
     if (studyNightKind(d, stretches, pauses) === "read") n++;
   return n;
 }
-// The block a day's reading counts toward (4 to 13), or null outside Year 1.
+// The block a day falls in: 4 before the plan starts, then every 28 days
+// from Block 1's first day, on past Year 1 (14 starts 1 Jul 2027).
 function studyBlockOf(day) {
   if (fmtDate(day) < fmtDate(STUDY_START)) return 4;
-  const blk = blockFor(day);
-  return blk ? Math.max(4, blk.num) : null;
+  return Math.max(4, Math.floor(dayIndex(day) / 28) + 1);
 }
 
 // ---- The bookmark ------------------------------------------------------------------
@@ -267,77 +267,106 @@ function studySnap(from, n) {
   }
   return {from, to: gap <= STUDY_SNAP ? best : end};
 }
-// A reading night's share, starting at `cursor`: what's due by the end of
-// the block, spread over the reading nights left in it, tonight included.
-// Null when nothing is due (you're ahead) or the plan is read.
-function studyShare(day, cursor, stretches, pauses) {
-  const S = studySeq(), b = studyBlockOf(day);
-  if (b === null || cursor >= S.total) return null;
-  const due = studyDue(Math.min(b, 13)) - cursor;
-  if (due <= 0) return null;
-  const nights = Math.max(1, studyCountNights(day, blockEnd(b), stretches, pauses));
-  // Rounded, not rounded up: 42 pages over 13 nights reads 3, 3, 3 ... with
-  // a 4 now and then, instead of front-loading and leaving the last night bare.
-  const n = Math.min(Math.max(1, Math.round(due / nights)), STUDY_CAP, S.total - cursor);
-  return studySnap(cursor, n);
+// Pages a night: the one you picked (2 to 5), else 3.
+const studyPer = st => st && STUDY_PERS.includes(st.per) ? st.per : STUDY_PER;
+// A night's pages from `cursor`: `per` of them, ending on a chapter when one
+// ends a page away. Null once the book is read. A night missed never adds
+// pages to the next: it moves the finish date instead.
+function studyShare(cursor, per) {
+  const S = studySeq();
+  if (cursor >= S.total) return null;
+  return studySnap(cursor, Math.min(per, S.total - cursor));
 }
 // The first reading night after `day`, within the next 60 days, or null.
 function studyNextNight(day, stretches, pauses) {
   for (let k = 1; k <= 60; k++) {
     const d = studyAddDays(day, k);
     if (studyNightKind(d, stretches, pauses) === "read") return d;
-    if (fmtDate(d) > fmtDate(STUDY_LAST)) return null;
   }
   return null;
 }
-const studyKeepGoing = cursor => { const S = studySeq(); return cursor >= S.total ? null : studySnap(cursor, Math.min(STUDY_KEEP, S.total - cursor)); };
 // Everything the Study tab and the Week card say about tonight.
-// kind: "read" | "before" | "after" | "pause" | "skip" | "call" | "thu" | "weekend" | "complete"
+// kind: "read" | "before" | "pause" | "skip" | "call" | "thu" | "complete"
 function studyTonight(day, st, stretches) {
-  const S = studySeq(), s = st || studyBlank(), pauses = s.pauses;
+  const S = studySeq(), s = st || studyBlank(), pauses = s.pauses, per = studyPer(s);
   const now = studyCursorNow(s.log), c0 = Math.min(studyCursorBefore(s.log, day), now);
-  let kind = studyNightKind(day, stretches, pauses);
+  const kind = studyNightKind(day, stretches, pauses);
   const out = {kind, day: studyMidnight(day), block: studyBlockOf(day), now, total: S.total,
-    from: c0, to: c0, n: 0, done: false, partial: false, ahead: false, keep: null, next: null};
+    from: c0, to: c0, n: 0, done: false, partial: false, keep: null, next: null};
   if (now >= S.total) { out.kind = "complete"; out.done = true; return out; }
   if (kind === "read") {
-    const sh = studyShare(day, c0, stretches, pauses);
-    if (!sh) { out.ahead = true; out.keep = studyKeepGoing(now); }
-    else {
-      Object.assign(out, sh, {n: sh.to - sh.from});
-      out.done = now >= sh.to;
-      out.partial = now > sh.from && now < sh.to;
-    }
+    const sh = studyShare(c0, per);
+    Object.assign(out, sh, {n: sh.to - sh.from});
+    out.done = now >= sh.to;
+    out.partial = now > sh.from && now < sh.to;
   }
   // The next reading night, as if tonight goes to plan.
   const after = kind === "before" ? studyAddDays(STUDY_START, -1) : day;
   const nd = studyNextNight(after, stretches, pauses);
   if (nd) {
-    const from = Math.max(now, out.kind === "read" && !out.ahead ? out.to : now);
-    const sh = studyShare(nd, from, stretches, pauses) || studyKeepGoing(from);
+    const sh = studyShare(Math.max(now, kind === "read" ? out.to : now), per);
     if (sh) out.next = {day: nd, from: sh.from, to: sh.to};
   }
-  // Off nights and the ahead state offer the next pages to read anyway.
-  if (kind !== "read" && !out.keep) out.keep = out.next ? {from: out.next.from, to: out.next.to} : studyKeepGoing(now);
+  // Off nights offer the next pages to read anyway.
+  if (kind !== "read") out.keep = out.next ? {from: out.next.from, to: out.next.to} : studyShare(now, per);
   return out;
 }
 
-// ---- Where you stand ---------------------------------------------------------------
-// Pages ahead of (+) or behind (-) an even spread over the block's nights.
-// Tonight counts as expected once tonight's pages are done.
-function studyPlanDelta(day, st, stretches) {
-  const s = st || studyBlank(), b = studyBlockOf(day);
-  if (b === null || fmtDate(day) < fmtDate(STUDY_START)) return 0;
-  const now = studyCursorNow(s.log);
-  const bb = Math.min(b, 13), first = new Date(Math.max(blockStart(bb), STUDY_START));
-  const total = studyCountNights(first, blockEnd(bb), stretches, s.pauses);
-  const t = studyTonight(day, s, stretches);
-  const upTo = t.kind === "read" && t.done ? day : studyAddDays(day, -1);
-  const done = studyCountNights(first, upTo, stretches, s.pauses);
-  const lo = studyDue(bb - 1), hi = studyDue(bb);
-  const expected = total ? lo + (hi - lo) * Math.min(done, total) / total : hi;
-  return Math.round(now - expected);
+// ---- The nights ahead and the finish date -------------------------------------------
+// The reading nights from `day` on, each with its pages, as if each goes to
+// plan: tonight first unless its pages are read, then every reading night
+// (Thursdays, call nights and pauses off) until the book is read.
+// opts: per (pages a night; the saved one by default), until (the last day
+// to walk), thin (allow for call past the schedule GI Hub has, for the
+// finish date: see studyCallHorizon).
+function studyAhead(day, st, stretches, opts = {}) {
+  const S = studySeq(), s = st || studyBlank(), per = opts.per || studyPer(s), out = [];
+  const now = studyCursorNow(s.log), today = studyMidnight(day);
+  if (now >= S.total) return out;
+  let c = now;
+  if (studyNightKind(today, stretches, s.pauses) === "read") {
+    const c0 = Math.min(studyCursorBefore(s.log, today), now), to = studyShare(c0, per).to;
+    if (now < to) { out.push({day: today, from: c0, to}); c = to; }
+  }
+  const hz = opts.thin ? studyCallHorizon(stretches) : null, until = opts.until ? fmtDate(opts.until) : null;
+  let credit = 0;
+  for (let k = 1; c < S.total && k <= 1500; k++) {
+    const d = studyAddDays(today, k);
+    if (until && fmtDate(d) > until) break;
+    if (studyNightKind(d, stretches, s.pauses) !== "read") continue;
+    // Past the call schedule, a night counts as 1 - rate of one: about 5 in
+    // 24 are lost to call nights nobody has scheduled yet.
+    if (hz && (!hz.end || d > hz.end)) { credit += 1 - hz.rate; if (credit < 1 - 1e-9) continue; credit -= 1; }
+    const sh = studyShare(c, per);
+    out.push({day: d, from: sh.from, to: sh.to});
+    c = sh.to;
+  }
+  return out;
 }
+// The call schedule GI Hub has runs to the end of the block of the last shift
+// it knows. Past that, the finish date allows for call nights at that block's
+// share of its non-Thursday nights, or STUDY_CALL_GUESS with none known.
+function studyCallHorizon(stretches) {
+  const list = stretches || [];
+  if (!list.length) return {end: null, lost: null, rate: STUDY_CALL_GUESS};
+  const b = studyBlockOf(new Date(Math.max(...list.map(x => x.s))));
+  let nights = 0, lost = 0;
+  for (let d = blockStart(b); d <= blockEnd(b); d = studyAddDays(d, 1)) {
+    if (d.getDay() === 4) continue;
+    nights++;
+    if (studyCallNight(d, list)) lost++;
+  }
+  return {end: blockEnd(b), lost, rate: lost / nights};
+}
+// The finish: the last reading night at `per` pages a night (the saved one
+// by default), with the nights it takes. Null once the book is read.
+function studyFinish(day, st, stretches, per) {
+  const s = st || studyBlank();
+  if (studyCursorNow(s.log) >= studySeq().total) return null;
+  const nights = studyAhead(day, s, stretches, {per, thin: true});
+  return nights.length ? {date: nights[nights.length - 1].day, nights} : null;
+}
+
 // Pages a week over the last four weeks, and where that finishes the book.
 function studyPace(day, st) {
   const s = st || studyBlank(), S = studySeq(), now = studyCursorNow(s.log);
@@ -355,25 +384,28 @@ function studyPace(day, st) {
 // (a Thursday) to the Sunday after its last (a Wednesday), 35 days. The days
 // either side belong to the blocks around it (out); those after it show the
 // next block's first pages. state: "done" (read on a reading night),
-// "missed", "extra" (read on an off night), "today", "future" or "past";
-// pages: the plan for tonight and nights to come, as if each goes to plan,
-// and run: those pages' run indices [from, to), for naming them.
+// "extra" (read on an off night), "today", "future" or "past" (a night not
+// read is just past: it moved the finish date, nothing more); pages: the
+// plan for tonight and nights to come, as if each goes to plan, and run:
+// those pages' run indices [from, to), for naming them.
 function studyNights(b, day, st, stretches) {
   const s = st || studyBlank(), log = s.log || {}, today = fmtDate(day);
   const t = studyTonight(day, s, stretches);
-  let sim = t.kind === "read" && !t.ahead ? Math.max(t.now, t.to) : t.now;
   const a = blockStart(b), z = blockEnd(b);
   const first = studyAddDays(a, -((a.getDay() + 6) % 7)), last = studyAddDays(z, (7 - z.getDay()) % 7);
+  const plan = {};
+  for (const n of studyAhead(day, s, stretches, {until: last})) plan[fmtDate(n.day)] = n;
   const out = [];
   for (let d = first; d <= last; d = studyAddDays(d, 1)) {
     const key = fmtDate(d), kind = studyNightKind(d, stretches, s.pauses);
     const moved = key in log && log[key] > studyCursorBefore(log, d);
     let state, pages = 0, run = null;
-    if (key < today) state = moved ? (kind === "read" ? "done" : "extra") : kind === "read" ? "missed" : "past";
+    if (key < today) state = moved ? (kind === "read" ? "done" : "extra") : "past";
     else if (key === today) { state = "today"; pages = t.kind === "read" ? t.n : 0; if (pages) run = [t.from, t.to]; }
     else {
       state = "future";
-      if (kind === "read") { const sh = studyShare(d, sim, stretches, s.pauses); if (sh) { pages = sh.to - sh.from; run = [sh.from, sh.to]; sim = sh.to; } }
+      const p = plan[key];
+      if (p) { pages = p.to - p.from; run = [p.from, p.to]; }
     }
     out.push({date: d, key, kind, state, pages, run, moved, out: d < a || d > z});
   }
@@ -389,21 +421,13 @@ function studyNeedsScore(st) {
   const s = st || studyBlank(), done = studyDoneIds(s);
   return STUDY_ITEMS.find(it => it.q && done.includes(it.id) && !(s.q && s.q[it.id])) || null;
 }
-// The Monday-to-Sunday week from `mon`: pages read, and the even-spread
-// share of the plan for its reading nights. A week can straddle two blocks
-// (they turn over on Thursdays), so each part takes its own block's share.
+// The Monday-to-Sunday week from `mon`: pages read, and pages planned: your
+// pages a night times its reading nights, no more than the book had left.
 function studyWeekRead(mon, st, stretches) {
-  const s = st || studyBlank(), sun = studyAddDays(mon, 6);
-  const read = Math.max(0, studyCursorBefore(s.log, studyAddDays(sun, 1)) - studyCursorBefore(s.log, mon));
-  let planned = 0;
-  for (const b of new Set([studyBlockOf(mon), studyBlockOf(sun)])) {
-    if (b === null || b > 12) continue;
-    const first = new Date(Math.max(blockStart(b), STUDY_START));
-    const from = new Date(Math.max(first, mon)), to = new Date(Math.min(blockEnd(b), sun));
-    const nights = studyCountNights(first, blockEnd(b), stretches, s.pauses);
-    if (from <= to && nights) planned += (studyDue(b) - studyDue(b - 1)) * studyCountNights(from, to, stretches, s.pauses) / nights;
-  }
-  return {start: mon.getTime(), read, planned: Math.round(planned)};
+  const s = st || studyBlank(), sun = studyAddDays(mon, 6), before = studyCursorBefore(s.log, mon);
+  const read = Math.max(0, studyCursorBefore(s.log, studyAddDays(sun, 1)) - before);
+  const planned = Math.max(0, Math.min(studyPer(s) * studyCountNights(mon, sun, stretches, s.pauses), studySeq().total - before));
+  return {start: mon.getTime(), read, planned};
 }
 // Last week and this week, for the brief: the Monday notification takes the
 // one that just ended, whichever day the app last wrote it.
@@ -414,15 +438,16 @@ function studyReadWeeks(day, st, stretches) {
 // For the reminder brief: tonight and the next 13 days, written out, so the
 // phone can word a notification without the app open.
 function studyBriefNights(day, st, stretches) {
-  const s = st || studyBlank(), now = studyCursorNow(s.log), out = [];
+  const s = st || studyBlank(), now = studyCursorNow(s.log), per = studyPer(s), out = [];
   for (let k = 0; k < 14; k++) {
     const d = studyAddDays(studyMidnight(day), k);
     const t = k === 0 ? studyTonight(d, s, stretches) : null;
     let kind = t ? t.kind : studyNightKind(d, stretches, s.pauses), from = now, to = now, done = false;
-    if (t) { from = t.from; to = t.to; done = t.done; if (t.ahead) kind = "ahead"; }
+    if (t) { from = t.from; to = t.to; done = t.done; }
     else if (kind === "read") {
-      const sh = studyShare(d, now, stretches, s.pauses);
-      if (sh) { from = sh.from; to = sh.to; } else kind = now >= studySeq().total ? "complete" : "ahead";
+      // Until tonight's pages are read, later nights offer the same pages.
+      const sh = studyShare(now, per);
+      if (sh) { from = sh.from; to = sh.to; } else kind = "complete";
     }
     if (now >= studySeq().total) kind = "complete";
     const e = {d: d.getTime(), kind, done, from, to};

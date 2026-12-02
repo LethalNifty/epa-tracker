@@ -24,6 +24,7 @@ const Store = {
     this.state.study = {log: sd && typeof sd.log === "object" && sd.log ? sd.log : {},
       q: sd && typeof sd.q === "object" && sd.q ? sd.q : {}, pauses: sd && Array.isArray(sd.pauses) ? sd.pauses : [],
       qa: sd && typeof sd.qa === "object" && sd.qa ? sd.qa : {}};
+    if (sd && STUDY_PERS.includes(sd.per)) this.state.study.per = sd.per;
     for (const k in this.state.obs) for (const o of this.state.obs[k]) if (!o.status) o.status = "approved";
     // Forms that came back not achieved, kept apart so no count sees them.
     const ms = this.state.missed;

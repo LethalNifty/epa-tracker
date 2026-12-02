@@ -71,9 +71,9 @@ test("tonight's quiz waits until you start it, and asks only tonight's pages", a
   let html = h.html();
   assert.equal(h.val("StudyQ.status"), "ready");
   assert.match(html, /<span class="mono">After you read<\/span><span class="mono">2 questions · 1.5 marks<\/span>/);
-  assert.match(html, /Read pp\. 35–38 first, then answer each question from memory before you show its answer\./);
+  assert.match(html, /Read pp\. 35–37 first, then answer each question from memory before you show its answer\./);
   assert.doesNotMatch(html, /List TWO example questions\./);   // not seen before reading
-  h.click("studyquiz", {key: "0-4"});
+  h.click("studyquiz", {key: "0-3"});
   html = h.html();
   assert.match(html, /List TWO example questions\./);
   assert.match(html, /Name one more\./);
@@ -95,7 +95,7 @@ test("the 20:00 reminder puts the questions after the pages", async () => {
   const h = await phone("2026-09-30", undefined, {pw: PW});
   h.setNow("2026-09-30T20:00");
   const n = h.val(`noticeFor({kind: "study", t: callNow()}, remindBrief(callNow()), callNow())`);
-  assert.equal(n.body, "Mayo 3 · Esophageal Motility. 4 pages, then 2 questions.");
+  assert.equal(n.body, "Mayo 3 · Esophageal Motility. 3 pages, then 2 questions.");
 });
 
 test("Show answer, then Got it or Missed; tapping the same mark clears it", async () => {
@@ -141,7 +141,7 @@ test("a question on a page number two books share lands in its own reading", asy
   ];
   const h = await phone("2026-10-06", withStudy({"2026-10-05": 13}), {pw: PW, file: encrypt({v: 1, q: qs}, PW, {iter: 1000})});
   assert.deepEqual(h.val("StudyQ.list.map(x => [x.id, x.i])"), [["n-1", 13], ["g-1", h.val("studyItemStart(STUDY_BY_ID.c40)") + 11]]);
-  // Tonight is Yamada pp. 466-469: only the nutrition question is asked.
+  // Tonight is Yamada pp. 466-468: only the nutrition question is asked.
   h.click("studyquiz", {key: h.html().match(/data-action="studyquiz" data-key="([^"]+)"/)[1]});
   assert.match(h.html(), /A nutrition question\./);
   assert.doesNotMatch(h.html(), /A gallstones question\./);

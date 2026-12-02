@@ -157,8 +157,10 @@ test("call: the night it starts, the morning it ends, and a whole day in the mid
   const thu = rows(h, "2026-10-29").find(x => x.k === "call");
   assert.deepEqual([thu.from, thu.to, thu.cont], [null, "08:00", true]);
   const sat = rows(h, "2026-10-31");
-  assert.deepEqual(sat.map(x => x.k), ["call"]);
+  assert.deepEqual(sat.map(x => x.k), ["call", "read"]);
   assert.equal(sat[0].allDay, true);
+  // Saturday is a reading night, so it says why there's none.
+  assert.deepEqual([sat[1].t, sat[1].sub], ["No reading tonight", "On call"]);
 });
 
 test("marks for the strip and the month", () => {

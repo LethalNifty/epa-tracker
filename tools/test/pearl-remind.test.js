@@ -51,9 +51,9 @@ test("the phone's own preview: on a Sunday afternoon the next reminder is the pe
   const nx = h.val("remindNext(callNow())");
   assert.deepEqual(nx.msg, {kind: "pearls", t: at(2026, 10, 18, 17)});
   assert.equal(nx.notice.title, "2 pearls to send");
-  // After 17:00 it moves on to Monday's EPAs.
+  // After 17:00 it moves on to tonight's reading: Sunday is a reading night.
   h.setNow("2026-10-18T17:30");
-  assert.equal(h.val("remindNext(callNow()).msg.kind"), "week");
+  assert.deepEqual(h.val("remindNext(callNow()).msg"), {kind: "study", t: at(2026, 10, 18, 20)});
 });
 
 test("the reminder list and the test reminder name the Sunday one", () => {

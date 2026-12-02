@@ -12,7 +12,7 @@ test("Study renders tonight's pages on the first reading night", () => {
   const html = h.html();
   assert.match(html, /<h1 class="title">Study<\/h1>/);
   assert.match(html, /Tonight · Wed 30 Sep/);
-  assert.match(html, /<b>35–38<\/b>/);
+  assert.match(html, /<b>35–37<\/b>/);
   assert.match(html, /Esophageal Motility/);
   assert.match(html, /data-action="studydone"/);
   assert.equal((html.match(/class="ng /g) || []).length, 35);
@@ -60,15 +60,15 @@ test("before the plan starts, Study previews the first night", () => {
   const html = study("2026-09-29").html();
   assert.match(html, /Starts Wed 30 Sep/);
   assert.match(html, /First night · Wed 30 Sep/);
-  assert.match(html, /I read pp\. 35–38/);
+  assert.match(html, /I read pp\. 35–37/);
 });
 
 test("Done moves the bookmark to the end of tonight, with undo", () => {
   const h = study("2026-09-30");
   h.click("studydone");
-  assert.deepEqual(h.saved().study.log, {"2026-09-30": 4});
+  assert.deepEqual(h.saved().study.log, {"2026-09-30": 3});
   assert.match(h.html(), /Done for tonight/);
-  assert.match(h.html(), /Done · through Mayo p\. 38/);   // the toast
+  assert.match(h.html(), /Done · through Mayo p\. 37/);   // the toast
   h.click("undo");
   assert.deepEqual(h.saved().study.log, {});
 });
@@ -88,7 +88,7 @@ test("Stopped somewhere else: pick a chapter and the last page read", () => {
 test("an off night says why and offers the next pages", () => {
   const html = study("2026-10-01", withStudy({"2026-09-30": 3})).html();
   assert.match(html, /Thursday: soccer night\./);
-  assert.match(html, /I read pp\. 38–41/);
+  assert.match(html, /I read pp\. 38–40/);
   assert.match(html, /Next reading night · Fri 2 Oct/);
 });
 
@@ -147,7 +147,7 @@ test("Week shows the Tonight card, linking to Study", () => {
   const h = load({today: "2026-09-30"});
   const html = h.html();
   assert.match(html, /class="card studycard" data-action="studyopen"/);
-  assert.match(html, /pp\. 35–38/);
+  assert.match(html, /pp\. 35–37/);
   h.run(`Store.setStudyCursor(4, getToday()); render();`);
   assert.match(h.html(), /Reading done/);
 });
@@ -170,57 +170,68 @@ const hero = html => html.slice(html.indexOf('class="monitor studymon'), html.in
 const stops = html => [...hero(html).matchAll(/<li class="(done|cur|todo)">.*?<span class="st-l">([^<]*)<\/span><span class="st-t">([^<]*)<\/span><span class="st-p mono">([^<]*)<\/span><\/li>/g)].map(m => m.slice(1).join(" | "));
 const tonightPits = html => (hero(html).match(/<i class="pit[^"]*"/g) || []).map(x => x.includes(" lit") ? "lit" : "tn");
 
-test("a night across four readings leads with the stop still to read, and ticks the ones read", () => {
-  // Read to p. 2473 by Mon 19 Oct, Tuesday paused: tonight runs from Yamada Ch 59
-  // through two pieces of Ch 123 to the first pages of Mayo's Ch 7, still to read.
-  const st = withStudy({"2026-10-16": 32, "2026-10-19": 39});
-  st.study.pauses = [{a: "2026-10-20", b: "2026-10-20"}];
-  const h = study("2026-10-19", st), html = h.html();
-  assert.match(hero(html), /<div class="sm-ch mono">Stop 4 of 4 · Mayo 7<\/div><div class="sm-title">Gastrointestinal Motility Disorders<\/div>/);
-  assert.match(hero(html), /<span class="mono">pp\.<\/span><b>83–85<\/b>/);
-  assert.match(hero(html), /<div class="sm-sub">3 pages · Mayo PDF 98–100<\/div>/);
+test("a night across three readings leads with the stop still to read, and ticks the ones read", () => {
+  // At 5 a night, read to p. 2463 by Mon 19 Oct: tonight runs from the last page
+  // of Yamada Ch 59 through two pieces of Ch 123, the last one still to read.
+  const h = study("2026-10-19", withStudy({"2026-10-16": 33, "2026-10-19": 36}, {per: 5})), html = h.html();
+  assert.match(hero(html), /<div class="sm-ch mono">Stop 3 of 3 · Yamada 123<\/div><div class="sm-title">PEG: Complications<\/div>/);
+  assert.match(hero(html), /<span class="mono">pp\.<\/span><b>2471–2473<\/b>/);
+  assert.match(hero(html), /<div class="sm-sub">3 pages · Yamada PDF 2540–2542<\/div>/);
   assert.deepEqual(tonightPits(html), ["tn", "tn", "tn"]);
-  assert.match(hero(html), /<li class="st-h mono"><span>Tonight<\/span><span>10 pages<\/span><\/li>/);
-  assert.deepEqual(stops(html), ["done | Yamada 59 | Short Bowel Syndrome | 1180–1181", "done | Yamada 123 | PEG: Selection and Preparation | 2462–2463",
-    "done | Yamada 123 | PEG: Complications | 2471–2473", "cur | Mayo 7 | Gastrointestinal Motility Disorders | 83–85"]);
+  assert.match(hero(html), /<li class="st-h mono"><span>Tonight<\/span><span>6 pages<\/span><\/li>/);
+  assert.deepEqual(stops(html), ["done | Yamada 59 | Short Bowel Syndrome | 1181", "done | Yamada 123 | PEG: Selection and Preparation | 2462–2463",
+    "cur | Yamada 123 | PEG: Complications | 2471–2473"]);
   assert.doesNotMatch(hero(html), /Starts with|Ends with/);
-  assert.match(html, /Done · through Mayo p\. 85<\/button>/);
+  assert.match(html, /Done · through Yamada p\. 2473<\/button>/);
   // Week's card says the same stop.
   h.click("tab", {page: "week"});
-  assert.match(h.html(), /<b>pp\. 83–85<\/b><span class="sc-sub">Stop 4 of 4 · Mayo 7 · Gastrointestinal Motility Disorders<\/span>/);
+  assert.match(h.html(), /<b>pp\. 2471–2473<\/b><span class="sc-sub">Stop 3 of 3 · Yamada 123 · PEG: Complications<\/span>/);
 });
 
 test("a night across two books, nothing read yet: the first stop leads, the next waits below", () => {
-  // 9 read by Mon 5 Oct: tonight is p. 44 (the end of Ch 3) and pp. 463-465 of Yamada.
+  // 9 read by Mon 5 Oct: tonight is p. 44 (the end of Ch 3) and pp. 463-464 of Yamada.
   const html = study("2026-10-05", withStudy({"2026-10-02": 9})).html();
   assert.match(hero(html), /<div class="sm-ch mono">Stop 1 of 2 · Mayo 3<\/div><div class="sm-title">Esophageal Motility<\/div>/);
   assert.match(hero(html), /<span class="mono">p\.<\/span><b>44<\/b>/);
   assert.match(hero(html), /<div class="sm-sub">1 page · Mayo PDF 59<\/div>/);
-  assert.deepEqual(stops(html), ["cur | Mayo 3 | Esophageal Motility | 44", "todo | Yamada 23 | Nutrition Support | 463–465"]);
-  assert.match(hero(html), /<span>4 pages<\/span>/);
-  assert.match(html, /Done · through Yamada p\. 465<\/button>/);
+  assert.deepEqual(stops(html), ["cur | Mayo 3 | Esophageal Motility | 44", "todo | Yamada 23 | Nutrition Support | 463–464"]);
+  assert.match(hero(html), /<span>3 pages<\/span>/);
+  assert.match(html, /Done · through Yamada p\. 464<\/button>/);
 });
 
 test("a Yamada night names the book and where to find the pages in its PDF", () => {
-  // 13 read by Mon 5 Oct: Tuesday is pp. 466-469 of Yamada's Nutrition Support.
+  // 13 read by Mon 5 Oct: Tuesday is pp. 466-468 of Yamada's Nutrition Support.
   const h = study("2026-10-06", withStudy({"2026-10-05": 13}));
   const html = h.html();
   assert.match(hero(html), /<div class="sm-ch mono">Yamada 23<\/div><div class="sm-title">Nutrition Support<\/div>/);
-  assert.match(html, /<b>466–469<\/b>/);
-  assert.match(html, /4 pages · Yamada PDF 543–546/);
+  assert.match(html, /<b>466–468<\/b>/);
+  assert.match(html, /3 pages · Yamada PDF 543–545/);
   assert.match(html, /Yamada's PDF page numbers are shown with each night's pages\./);
   // One stop: no list of stops.
   assert.deepEqual(stops(html), []);
   assert.doesNotMatch(hero(html), /Stop 1 of 1|st-h/);
   h.click("tab", {page: "week"});
-  assert.match(h.html(), /pp\. 466–469/);
+  assert.match(h.html(), /pp\. 466–468/);
   assert.match(h.html(), /Yamada 23 · Nutrition Support/);
 });
 
 test("halfway through a stop: its read pages are lit and the card says where you are", () => {
-  // Ch 3 is pp. 35-44 (run 0 to 9): two of tonight's four pages read.
+  // Ch 3 is pp. 35-44 (run 0 to 9): two of tonight's three pages read.
   const html = study("2026-09-30", withStudy({"2026-09-30": 2})).html();
   assert.match(hero(html), /<div class="sm-ch mono">Mayo 3<\/div>/);
-  assert.deepEqual(tonightPits(html), ["lit", "lit", "tn", "tn"]);
-  assert.match(hero(html), /4 pages · Mayo PDF 50–53 · <span class="flu">read to p\. 36<\/span>/);
+  assert.deepEqual(tonightPits(html), ["lit", "lit", "tn"]);
+  assert.match(hero(html), /3 pages · Mayo PDF 50–52 · <span class="flu">read to p\. 36<\/span>/);
+});
+
+test("Tonight's footer gives the book and the finish date, never ahead or behind", () => {
+  const html = study("2026-12-02", withStudy({"2026-10-19": 39})).html();
+  assert.match(html, /<div class="ov mono sm-foot"><span>39 of 460 pages<\/span><span class="ok">Finish [A-Z][a-z]{2} \d{1,2}<\/span><\/div>/);
+  assert.doesNotMatch(html, /behind|ahead|On plan/);
+  assert.match(html, /Reading nights are every night but Thursday; call nights are skipped\. Reading extra on any night moves the finish date up\./);
+});
+
+test("a night not read is just past in the grid", () => {
+  const html = study("2026-10-05", withStudy({"2026-09-30": 3})).html();
+  assert.doesNotMatch(html, /s-missed/);
+  assert.match(html, /<div class="ng k-read s-past[^"]*" title="Fri 2 Oct">/);
 });

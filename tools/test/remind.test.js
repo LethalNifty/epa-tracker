@@ -89,8 +89,8 @@ test("20:00 reminder: tonight's pages, done nights, and the Study tab on tap", (
   h.setNow("2026-09-30T20:00");
   const note = () => h.val(`noticeFor({kind: "study", t: callNow()}, remindBrief(callNow()), callNow())`);
   let n = note();
-  assert.equal(n.title, "Tonight: pp. 35–38");
-  assert.equal(n.body, "Mayo 3 · Esophageal Motility. 4 pages.");
+  assert.equal(n.title, "Tonight: pp. 35–37");
+  assert.equal(n.body, "Mayo 3 · Esophageal Motility. 3 pages.");
   assert.equal(n.url, "./#study");
   h.run(`Store.setStudyCursor(4, getToday())`);
   n = note();
@@ -105,8 +105,8 @@ test("20:00 reminder on a Yamada night says which book", () => {
   h.run(`Store.setStudyCursor(13, new Date(2026, 9, 5))`);
   h.setNow("2026-10-06T20:00");
   const n = h.val(`noticeFor({kind: "study", t: callNow()}, remindBrief(callNow()), callNow())`);
-  assert.equal(n.title, "Tonight: Yamada pp. 466–469");
-  assert.equal(n.body, "Yamada 23 · Nutrition Support. 4 pages.");
+  assert.equal(n.title, "Tonight: Yamada pp. 466–468");
+  assert.equal(n.body, "Yamada 23 · Nutrition Support. 3 pages.");
 });
 
 test("with nothing saved on the phone, reminders still say something useful", () => {
@@ -159,7 +159,7 @@ test("Settings: once connected, status On, the next reminder and the last one", 
   const html = h.html();
   assert.match(html, /<span>Reminders<\/span><span class="ok">On<\/span>/);
   // Tuesday evening: tonight's reading comes first.
-  assert.match(html, /<span class="mono">Next<\/span><span><b>Tue 27 Oct, 20:00<\/b> · Tonight: pp\. 35–44<\/span>/);
+  assert.match(html, /<span class="mono">Next<\/span><span><b>Tue 27 Oct, 20:00<\/b> · Tonight: pp\. 35–37<\/span>/);
   assert.match(html, /<span class="mono">Last<\/span><span>Thu 22 Oct, 08:00<\/span>/);
   assert.match(html, /data-action="remindtest">Send a test<\/button><button class="btn danger" data-action="remindoff">Turn off/);
   // Wednesday noon: the call reminder at 16:00 beats tonight's reading.

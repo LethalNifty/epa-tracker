@@ -82,16 +82,11 @@ test("Yamada pages give their own PDF page numbers and are named as Yamada's", (
   assert.equal(v("studyPdfNote(9, 13)"), "Mayo PDF 59, Yamada PDF 540–542");
 });
 
-test("reading nights: Mon, Tue, Wed, Fri from 30 Sep", () => {
+test("reading nights: every night but Thursday, from 30 Sep, with no end date", () => {
   const k = iso => v(`studyNightKind(${D(iso)}, [], [])`);
   assert.equal(k("2026-09-29"), "before");
-  assert.equal(k("2026-09-30"), "read");
+  for (const d of ["2026-09-30", "2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05", "2027-07-02", "2028-01-04"]) assert.equal(k(d), "read", d);
   assert.equal(k("2026-10-01"), "thu");
-  assert.equal(k("2026-10-02"), "read");
-  assert.equal(k("2026-10-03"), "weekend");
-  assert.equal(k("2026-10-04"), "weekend");
-  assert.equal(k("2026-10-05"), "read");
-  assert.equal(k("2027-07-01"), "after");
 });
 
 test("a call night is one you're on call at 20:00; post-call is a reading night", () => {
@@ -107,30 +102,30 @@ test("a pause covers its first and last day", () => {
   assert.equal(v(`studyNightKind(${D("2026-10-09")}, [], ${p})`), "read");
 });
 
-test("Block 4 has 13 reading nights from 30 Sep", () => {
-  assert.equal(v(`studyCountNights(${D("2026-09-30")}, blockEnd(4), [], [])`), 13);
+test("Block 4 has 19 reading nights from 30 Sep", () => {
+  assert.equal(v(`studyCountNights(${D("2026-09-30")}, blockEnd(4), [], [])`), 19);
 });
 
-test("the first night: 52 pages over 13 nights is 4, pp. 35–38", () => {
+test("the first night is 3 pages, pp. 35–37", () => {
   const t = tonight("2026-09-30", {});
   assert.equal(t.kind, "read");
-  assert.deepEqual([t.from, t.to, t.n], [0, 4, 4]);
-  assert.equal(v("studyPP(0, 4)"), "35–38");
+  assert.deepEqual([t.from, t.to, t.n], [0, 3, 3]);
+  assert.equal(v("studyPP(0, 3)"), "35–37");
   assert.equal(t.done, false);
-  assert.equal(t.next.from, 4);   // Friday picks up where tonight ends
+  assert.equal(t.next.from, 3);   // Friday picks up where tonight ends
 });
 
 test("before the start, the card previews Wednesday", () => {
   const t = tonight("2026-09-28", {});
   assert.equal(t.kind, "before");
   assert.equal(v(`fmtDate(new Date(${JSON.stringify(t.next.day)}))`), "2026-09-30");
-  assert.deepEqual([t.next.from, t.next.to], [0, 4]);
+  assert.deepEqual([t.next.from, t.next.to], [0, 3]);
 });
 
 test("done once the bookmark reaches the end of tonight", () => {
   const t = tonight("2026-09-30", {"2026-09-30": 4});
   assert.equal(t.done, true);
-  assert.deepEqual([t.from, t.to], [0, 4]);
+  assert.deepEqual([t.from, t.to], [0, 3]);
   const f = tonight("2026-10-02", {"2026-09-30": 5});
   assert.equal(f.from, 5);
 });
@@ -151,23 +146,17 @@ test("a range ends on the chapter when the chapter ends a page away", () => {
   assert.deepEqual(v("studySnap(12, 4)"), {from: 12, to: 16});
 });
 
-test("unfinished pages carry into the next block", () => {
-  // Fri 23 Oct, Block 5's first reading night, with 40 read: 106 - 40 = 66
-  // over 16 nights is 4 (4.1, rounded): pp. 40..44 of the run.
-  assert.equal(v(`studyCountNights(${D("2026-10-23")}, blockEnd(5), [], [])`), 16);
-  const t = tonight("2026-10-23", {"2026-10-21": 40});
-  assert.deepEqual([t.from, t.to], [40, 44]);
+test("after a break, tonight is still 3 pages from the bookmark", () => {
+  const t = tonight("2026-12-02", {"2026-10-19": 39});
+  assert.deepEqual([t.from, t.to, t.n], [39, 42, 3]);
+  assert.equal(v("studyPP(39, 42)"), "83–85");
+  assert.equal("ahead" in t, false);
 });
 
-test("the last night of a block is capped at 10 pages", () => {
-  const t = tonight("2026-10-21", {});
-  assert.equal(t.n, 10);
-});
-
-test("ahead: the block's pages are read, tonight is free with pages to keep going", () => {
-  const t = tonight("2026-10-12", {"2026-10-09": 52});
-  assert.equal(t.ahead, true);
-  assert.deepEqual([t.keep.from, t.keep.to], [52, 56]);
+test("tonight is the saved pages a night", () => {
+  const t5 = tonight("2026-12-02", {"2026-10-19": 39}, {per: 5}), t2 = tonight("2026-12-02", {"2026-10-19": 39}, {per: 2});
+  assert.deepEqual([t5.from, t5.to], [39, 44]);
+  assert.deepEqual([t2.from, t2.to], [39, 41]);
 });
 
 test("off nights offer the next night's pages", () => {
@@ -179,14 +168,6 @@ test("off nights offer the next night's pages", () => {
 
 test("the whole plan read is complete", () => {
   assert.equal(tonight("2026-11-02", {"2026-11-01": 460}).kind, "complete");
-});
-
-test("plan delta: an even spread over the block's nights", () => {
-  assert.equal(v(`studyPlanDelta(${D("2026-09-30")}, ${st({})}, [])`), 0);
-  // After 5 on the first night: 52/13 = 4 expected, 5 read.
-  assert.equal(v(`studyPlanDelta(${D("2026-09-30")}, ${st({"2026-09-30": 5})}, [])`), 1);
-  // Nothing read by Mon 5 Oct: two nights gone, 8 expected.
-  assert.equal(v(`studyPlanDelta(${D("2026-10-05")}, ${st({})}, [])`), -8);
 });
 
 test("pace needs a week; then pages per week and a finish date", () => {
@@ -206,17 +187,18 @@ test("the nights grid: the block in Monday-to-Sunday weeks, the days either side
     ["2026-09-21", "2026-09-22", "2026-09-23", "2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25"]);
   const wed = n.find(x => x.key === "2026-09-30");
   assert.equal(wed.state, "today");
-  assert.equal(wed.pages, 4);
-  const fri = n.find(x => x.key === "2026-10-02");
-  assert.equal(fri.state, "future");
-  assert.ok(fri.pages >= 3);
-  // The block's own nights still spread its 52 pages evenly.
-  const block = n.filter(x => !x.out);
-  assert.equal(block.reduce((a, x) => a + x.pages, 0), 52);
-  const nights = block.filter(x => x.kind === "read").map(x => x.pages);
-  assert.equal(nights.length, 13);
-  assert.ok(Math.min(...nights) >= 2 && Math.max(...nights) <= 6, nights.join(","));
-  // Block 5's first reading night, after it, shows its planned pages.
+  assert.equal(wed.pages, 3);
+  assert.equal(n.find(x => x.key === "2026-10-01").pages, 0);   // Thursday
+  // Each reading night is about 3 pages, picking up where the night before ends.
+  const nights = n.filter(x => !x.out && x.kind === "read");
+  assert.equal(nights.length, 19);
+  let prev = null;
+  for (const x of nights) {
+    assert.ok(x.pages >= 2 && x.pages <= 4, x.key + " " + x.pages);
+    if (prev) assert.equal(x.run[0], prev.run[1], x.key);
+    prev = x;
+  }
+  // The night after the block, Fri 23 Oct, shows its planned pages.
   const next = n.find(x => x.key === "2026-10-23");
   assert.equal(next.kind, "read");
   assert.equal(next.state, "future");
@@ -229,7 +211,7 @@ test("last week's reading runs Monday to Sunday, so Friday's pages count", () =>
   const [last, cur] = v(`studyReadWeeks(${D("2026-10-19")}, ${st(log)}, [])`);
   assert.equal(last.start, v("new Date(2026, 9, 12).getTime()"));
   assert.equal(last.read, 10);
-  assert.equal(last.planned, 16);   // 4 of Block 4's 13 reading nights, of its 52 pages
+  assert.equal(last.planned, 18);   // six reading nights, 12 to 18 Oct, at 3 a night
   assert.equal(cur.start, v("new Date(2026, 9, 19).getTime()"));
   assert.equal(cur.read, 0);
   // Written on the Sunday, the week just ended is this one.
@@ -237,21 +219,22 @@ test("last week's reading runs Monday to Sunday, so Friday's pages count", () =>
   assert.deepEqual(sun, last);
 });
 
-test("a week across two blocks takes each block's share of the plan", () => {
-  // Mon 19 to Sun 25 Oct: Mon, Tue and Wed are Block 4's last nights, Fri 23 is Block 5's first.
-  const w = v(`studyWeekRead(new Date(2026, 9, 19), ${st({})}, [])`);
-  const b5 = v("studyDue(5) - studyDue(4)"), n5 = v("studyCountNights(new Date(2026, 9, 22), blockEnd(5), [], [])");
-  assert.equal(w.planned, Math.round(52 * 3 / 13 + b5 / n5));
-  // Before the plan starts, nothing is planned.
+test("a week's plan is pages a night times its reading nights", () => {
+  // Mon 19 to Sun 25 Oct with call on Tue 20: Mon, Wed, Fri, Sat and Sun.
+  const call = `[{s: ${H("2026-10-20", 17)}, e: ${H("2026-10-21", 8)}}]`;
+  assert.equal(v(`studyWeekRead(new Date(2026, 9, 19), ${st({})}, ${call}).planned`), 15);
+  assert.equal(v(`studyWeekRead(new Date(2026, 9, 19), ${st({}, {per: 4})}, ${call}).planned`), 20);
+  // Before the plan starts, and once the book is read, nothing is planned.
   assert.equal(v(`studyWeekRead(new Date(2026, 8, 21), ${st({})}, []).planned`), 0);
+  assert.equal(v(`studyWeekRead(new Date(2027, 0, 4), ${st({"2027-01-01": 460})}, []).planned`), 0);
 });
 
-test("the nights grid marks done, missed and extra", () => {
+test("the nights grid marks done, extra and past", () => {
   const n = v(`studyNights(4, ${D("2026-10-06")}, ${st({"2026-09-30": 4, "2026-10-01": 7})}, [])`);
   const by = k => n.find(x => x.key === k).state;
   assert.equal(by("2026-09-30"), "done");
   assert.equal(by("2026-10-01"), "extra");
-  assert.equal(by("2026-10-02"), "missed");
+  assert.equal(by("2026-10-02"), "past");
   assert.equal(by("2026-10-03"), "past");
 });
 
@@ -265,18 +248,64 @@ test("the brief writes out tonight and 13 days after", () => {
   const b = v(`studyBriefNights(${D("2026-09-30")}, ${st({})}, [])`);
   assert.equal(b.length, 14);
   assert.equal(b[0].kind, "read");
-  assert.equal(b[0].pp, "35–38");
+  assert.equal(b[0].pp, "35–37");
   assert.equal(b[0].what, "Mayo 3 · Esophageal Motility");
   assert.equal(b[1].kind, "thu");
+  // A night not read yet leaves the same pages for the next; Saturday reads too.
+  assert.equal(b[2].pp, "35–37");
+  assert.equal(b[3].kind, "read");
 });
 
 test("the brief names Yamada on a Yamada night, so the notification says which book", () => {
-  // 13 read by Mon 5 Oct: Tuesday is four pages of Yamada's Nutrition Support.
+  // 13 read by Mon 5 Oct: Tuesday is three pages of Yamada's Nutrition Support.
   const b = v(`studyBriefNights(${D("2026-10-06")}, ${st({"2026-10-05": 13})}, [])`);
-  assert.equal(b[0].pp, "466–469");
+  assert.equal(b[0].pp, "466–468");
   assert.equal(b[0].what, "Yamada 23 · Nutrition Support");
   assert.equal(b[0].book, "Yamada");
   // A Mayo night, or a night across both books, names no single book.
   assert.equal(v(`studyBriefNights(${D("2026-09-30")}, ${st({})}, [])`)[0].book, undefined);
   assert.equal(v(`studyBriefNights(${D("2026-10-05")}, ${st({"2026-10-02": 9})}, [])`)[0].book, undefined);
+});
+
+test("pages a night: the saved 2 to 5, else 3", () => {
+  assert.deepEqual([v("studyPer({per: 4})"), v("studyPer({per: 2})"), v("studyPer({per: 9})"), v("studyPer({})"), v("studyPer(null)")], [4, 2, 3, 3, 3]);
+  assert.deepEqual(v("studyShare(458, 3)"), {from: 458, to: 460});
+  assert.equal(v("studyShare(460, 3)"), null);
+});
+
+test("the block for a day runs on past Year 1", () => {
+  assert.deepEqual([v(`studyBlockOf(${D("2026-09-28")})`), v(`studyBlockOf(${D("2026-12-02")})`), v(`studyBlockOf(${D("2027-07-02")})`)], [4, 6, 14]);
+});
+
+// Call on Tue 8 Dec 2026, 17:00 to 08:00.
+const DEC8 = `[{s: ${H("2026-12-08", 17)}, e: ${H("2026-12-09", 8)}}]`;
+const aheadKeys = a => a.map(n => [v(`fmtDate(new Date(${JSON.stringify(n.day)}))`), n.from, n.to]);
+
+test("the nights ahead: tonight unless it's read, then each reading night, call nights skipped", () => {
+  const a = v(`studyAhead(${D("2026-12-02")}, ${st({"2026-10-19": 39})}, ${DEC8}, {until: ${D("2026-12-09")}})`);
+  assert.deepEqual(aheadKeys(a), [["2026-12-02", 39, 42], ["2026-12-04", 42, 45], ["2026-12-05", 45, 48], ["2026-12-06", 48, 52],
+    ["2026-12-07", 52, 55], ["2026-12-09", 55, 58]]);
+  const read = v(`studyAhead(${D("2026-12-02")}, ${st({"2026-10-19": 39, "2026-12-02": 42})}, ${DEC8}, {until: ${D("2026-12-04")}})`);
+  assert.deepEqual(aheadKeys(read), [["2026-12-04", 42, 45]]);
+  const part = v(`studyAhead(${D("2026-12-02")}, ${st({"2026-10-19": 39, "2026-12-02": 40})}, ${DEC8}, {until: ${D("2026-12-04")}})`);
+  assert.deepEqual(aheadKeys(part), [["2026-12-02", 39, 42], ["2026-12-04", 42, 45]]);
+});
+
+test("the call schedule GI Hub knows runs to the end of the last block with call", () => {
+  const nights = ["2026-11-25", "2026-11-30", "2026-12-08", "2026-12-14", "2026-12-16"].map(d => `{s: ${H(d, 17)}, e: ${H(d, 17)} + 15 * 3600000}`);
+  const h = v(`(() => { const h = studyCallHorizon([${nights}]); return {end: fmtDate(h.end), lost: h.lost, rate: h.rate}; })()`);
+  assert.deepEqual(h, {end: "2026-12-16", lost: 5, rate: 5 / 24});
+  assert.deepEqual(v("studyCallHorizon([])"), {end: null, lost: null, rate: 5 / 24});
+});
+
+test("finish: the last reading night, allowing for call past the schedule GI Hub knows", () => {
+  const fin = (log, str, per) => v(`(() => { const f = studyFinish(${D("2027-03-01")}, ${st(log)}, ${str}${per ? ", " + per : ""});
+    return f && {date: fmtDate(f.date), n: f.nights.length}; })()`);
+  // A day shift on Sat 13 Mar (not a night): the schedule runs to Block 10's end with no call nights.
+  const day = `[{s: ${H("2027-03-13", 8)}, e: ${H("2027-03-13", 17)}}]`;
+  assert.deepEqual(fin({"2027-02-28": 454}, day), {date: "2027-03-02", n: 2});
+  assert.deepEqual(fin({"2027-02-28": 454}, day, 5), {date: "2027-03-01", n: 1});
+  // No call known: after tonight, nights count at 19/24 (skip Tue, read Wed, Fri, Sat).
+  assert.deepEqual(fin({"2027-02-28": 448}, "[]"), {date: "2027-03-06", n: 4});
+  assert.equal(fin({"2027-02-28": 460}, "[]"), null);
 });
