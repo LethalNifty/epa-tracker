@@ -185,6 +185,8 @@ const Store = {
   setStudyCursor(c, day) {
     this.state.study.log[fmtDate(day)] = Math.max(0, Math.min(studySeq().total, Math.round(c))); this.save(); },
   setStudyScore(id, r, of) { this.state.study.q[id] = {r, of, d: fmtDate(getToday())}; this.save(); },
+  // Pages a night, 2 to 5.
+  setStudyPer(n) { if (STUDY_PERS.includes(n)) { this.state.study.per = n; this.save(); } },
   addPause(a, b, skip) {
     if (b < a) [a, b] = [b, a];
     this.state.study.pauses.push(skip ? {a, b, skip: true} : {a, b});

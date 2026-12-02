@@ -13,7 +13,6 @@
 
 const STUDY_START = new Date(2026, 8, 30);   // the first reading night, a Wednesday
 const STUDY_END = new Date(2027, 5, 2);      // the first plan's finish: the last day of Block 12
-const STUDY_LAST = new Date(2027, 5, 30);    // the end of Year 1
 const STUDY_NIGHTS = [0, 1, 2, 3, 5, 6];     // every night but Thursday (soccer)
 const STUDY_PER = 3;                         // pages a night, unless you pick another
 const STUDY_PERS = [2, 3, 4, 5];             // the pages a night you can pick
@@ -367,19 +366,6 @@ function studyFinish(day, st, stretches, per) {
   return nights.length ? {date: nights[nights.length - 1].day, nights} : null;
 }
 
-// Pages a week over the last four weeks, and where that finishes the book.
-function studyPace(day, st) {
-  const s = st || studyBlank(), S = studySeq(), now = studyCursorNow(s.log);
-  if (now >= S.total) return {done: true, rate: null, date: null, onTrack: true};
-  const days = Math.round((studyMidnight(day) - STUDY_START) / DAY_MS);
-  if (days < 7) return {done: false, rate: null, date: null, onTrack: true};
-  const span = Math.min(28, days + 1), from = studyAddDays(day, -(span - 1));
-  const read = now - studyCursorBefore(s.log, from);
-  const rate = read / span * 7;
-  if (rate <= 0) return {done: false, rate: 0, date: null, onTrack: false};
-  const date = studyAddDays(day, Math.ceil((S.total - now) / rate * 7));
-  return {done: false, rate: Math.round(rate * 10) / 10, date, onTrack: date <= STUDY_END};
-}
 // The block in Monday-to-Sunday weeks: from the Monday before its first day
 // (a Thursday) to the Sunday after its last (a Wednesday), 35 days. The days
 // either side belong to the blocks around it (out); those after it show the

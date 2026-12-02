@@ -170,13 +170,6 @@ test("the whole plan read is complete", () => {
   assert.equal(tonight("2026-11-02", {"2026-11-01": 460}).kind, "complete");
 });
 
-test("pace needs a week; then pages per week and a finish date", () => {
-  assert.equal(v(`studyPace(${D("2026-10-02")}, ${st({"2026-09-30": 4})}).rate`), null);
-  const p = v(`studyPace(${D("2026-10-28")}, ${st({"2026-09-30": 4, "2026-10-26": 44})})`);
-  assert.equal(p.rate, 10);   // 40 pages in the last 28 days
-  assert.ok(p.date);
-});
-
 test("the nights grid: the block in Monday-to-Sunday weeks, the days either side of it marked out", () => {
   const n = v(`studyNights(4, ${D("2026-09-30")}, ${st({})}, [])`);
   // Thu 24 Sep to Wed 21 Oct, from the Monday before to the Sunday after: five weeks.

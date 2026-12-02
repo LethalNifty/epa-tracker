@@ -161,6 +161,12 @@ test("study rides in the backup, and old backups load with an empty study", () =
   const withIt = JSON.stringify({v: 1, obs: {}, lines: {}, study: {log: {"2026-10-02": 9}, q: {}, pauses: []}});
   h.val(`Store.importJSON(${JSON.stringify(withIt)}).ok`);
   assert.deepEqual(h.saved().study.log, {"2026-10-02": 9});
+  // Pages a night rides along when it's one of 2 to 5; anything else is dropped.
+  const per = n => JSON.stringify({v: 1, obs: {}, lines: {}, study: {log: {}, q: {}, pauses: [], per: n}});
+  h.val(`Store.importJSON(${JSON.stringify(per(4))}).ok`);
+  assert.equal(h.saved().study.per, 4);
+  h.val(`Store.importJSON(${JSON.stringify(per(9))}).ok`);
+  assert.equal("per" in h.saved().study, false);
 });
 
 // Tonight's card leads with the stop you're on: its book and chapter, title,
@@ -234,4 +240,50 @@ test("a night not read is just past in the grid", () => {
   const html = study("2026-10-05", withStudy({"2026-09-30": 3})).html();
   assert.doesNotMatch(html, /s-missed/);
   assert.match(html, /<div class="ng k-read s-past[^"]*" title="Fri 2 Oct">/);
+});
+
+const plan = (today, st) => { const h = study(today, st); h.click("studytab", {tab: "p"}); return h; };
+
+test("Plan: Up next lists the next chapters in book order, with the night each starts", () => {
+  const html = plan("2026-12-02", withStudy({"2026-10-19": 39})).html();
+  const rows = [...html.matchAll(/<button class="chrow[^"]*" data-action="studystop" data-id="([^"]+)">.*?<span class="chp mono">([^<]*)<\/span><\/button>/g)].map(m => [m[1], m[2]]);
+  assert.equal(rows.length, 8);
+  assert.deepEqual(rows.slice(0, 2), [["c7", "Tonight"], ["c8", "Mon 7 Dec"]]);
+  assert.match(html, /<h2>Up next<\/h2><span class="mono">3 a night<\/span>/);
+  assert.match(html, /In book order\. Tap a chapter to set where you stopped\./);
+  assert.doesNotMatch(html, /from Block \d/);
+});
+
+test("Finish line: the date at your pages a night, and a 2 to 5 switch with each date", () => {
+  const h = plan("2027-03-01", withStudy({"2027-02-28": 448}));
+  const html = h.html();
+  assert.match(html, /Done by<\/div><div class="fin-val ok">Mar 6, 2027<\/div>/);
+  assert.match(html, /<div class="fin-val">12<\/div><div class="fin-note">4 reading nights<\/div>/);
+  const opts = [...html.matchAll(/data-action="studyper" data-n="(\d)"[^>]*><b>\d<\/b><span class="pd mono">([^<]*)<\/span>/g)].map(m => [m[1], m[2]]);
+  assert.deepEqual(opts, [["2", "Mar 9"], ["3", "Mar 6"], ["4", "Mar 5"], ["5", "Mar 5"]]);
+  h.click("studyper", {n: "4"});
+  assert.equal(h.saved().study.per, 4);
+  assert.match(h.html(), /fin-val ok">Mar 5, 2027</);
+  h.click("studytab", {tab: "t"});
+  assert.match(h.html(), /<b>412–415<\/b>/);
+});
+
+test("Questions show the month each set comes up", () => {
+  const html = plan("2026-12-02", withStudy({"2026-10-19": 39})).html();
+  assert.match(html, /Small Bowel and Nutrition<\/span><span class="mono qdue">8 · Dec<\/span>/);
+  assert.doesNotMatch(html, /qdue">\d+ · Blk/);
+});
+
+test("a night off still gives the finish, and Up next starts on the next reading night", () => {
+  const h = study("2026-12-03", withStudy({"2026-10-19": 39}));
+  assert.match(h.html(), /<span class="ok">Finish [A-Z][a-z]{2} \d{1,2}<\/span>/);
+  h.click("studytab", {tab: "p"});
+  assert.match(h.html(), /data-id="c7">.*?<span class="chp mono">Fri 4 Dec<\/span>/);
+});
+
+test("the book read: the Finish line says Done, with no switch", () => {
+  const html = plan("2027-05-20", withStudy({"2027-05-19": 460})).html();
+  assert.match(html, /<h2>Finish line<\/h2>/);
+  assert.match(html, /fin-val ok">Done</);
+  assert.doesNotMatch(html, /data-action="studyper"/);
 });

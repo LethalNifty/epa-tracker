@@ -281,26 +281,27 @@ function studyNightsHTML(st) {
     `<div class="card nights"><div class="ng-days mono"><span></span>${heads}</div>${rows}${legend}</div></section>`;
 }
 
-// ---- This block: its chapters and question sets ---------------------------------------------
-function studyBlockHTML(st) {
-  const {s, t} = st, b = Math.min(12, Math.max(4, t.block || 12)), now = t.now;
-  const items = STUDY_ITEMS.filter(it => it.block === b);
-  const bPages = studyDue(b) - studyDue(b - 1), bRead = Math.max(0, Math.min(now, studyDue(b)) - studyDue(b - 1));
-  // Anything still unread from earlier blocks is listed first, as carried.
-  const carried = STUDY_ITEMS.filter(it => it.block < b && studyItemEnd(it) > now);
-  const row = (it, carry) => {
-    const a = studyItemStart(it), read = Math.max(0, Math.min(now - a, it.n)), done = read >= it.n, cur = !done && now >= a;
-    const sc = it.q && s.q[it.id];
-    const tail = it.q ? (sc && !sc.skip ? `<span class="chs mono">${sc.r}/${sc.of}</span>` : done ? `<span class="tag flu">Score</span>` : `<span class="chp mono">${it.p[0]}–${it.p[1]}</span>`)
-      : `<span class="chp mono">${it.p[0]}–${it.p[1]}</span>`;
-    return `<button class="chrow${done ? " done" : cur ? " now" : ""}" data-action="${it.q && done && !sc ? "studyscore" : "studystop"}" data-id="${it.id}">` +
-      `<span class="chk">${done ? ic("check") : ""}</span><span class="chl mono">${studyItemLabel(it)}</span>` +
-      `<span class="cht"><span class="chn">${esc(it.title)}</span><span class="chbar"><i style="width:${pct(read, it.n)}%"></i></span>` +
-      (carry ? `<span class="tag warn">from Block ${it.block}</span>` : "") + `</span>${tail}</button>`;
+// ---- Up next: the chapters ahead, in book order ---------------------------------------------
+// The chapter you're in and the seven after it, each with the night its next
+// unread page comes up, as the Nights grid plans them.
+function studyNextHTML(st) {
+  const {today, s, str, t} = st, now = t.now, S = studySeq();
+  const j0 = STUDY_ITEMS.findIndex((it, j) => S.ends[j] > now);
+  if (j0 < 0) return "";
+  const ahead = studyAhead(today, s, str), key = fmtDate(today);
+  const nightOf = i => {
+    const n = ahead.find(x => x.from <= i && i < x.to);
+    return !n ? "" : fmtDate(n.day) === key ? "Tonight" : studyDay(n.day);
   };
-  return `<section class="sec"><div class="sec-head"><h2>Block ${b} reading</h2><span class="mono"><b>${bRead}</b>/${bPages} pages</span></div>` +
-    `<div class="card list chlist">${carried.map(it => row(it, true)).join("")}${items.map(it => row(it, false)).join("")}</div>` +
-    `<p class="goal">${esc(BLOCK_NAMES[b])} block. Tap a chapter to set where you stopped.</p></section>`;
+  const rows = STUDY_ITEMS.slice(j0, j0 + 8).map((it, k) => {
+    const a = studyItemStart(it), read = Math.max(0, Math.min(now - a, it.n));
+    return `<button class="chrow${k === 0 ? " now" : ""}" data-action="studystop" data-id="${it.id}">` +
+      `<span class="chk"></span><span class="chl mono">${studyItemLabel(it)}</span>` +
+      `<span class="cht"><span class="chn">${esc(it.title)}</span><span class="chbar"><i style="width:${pct(read, it.n)}%"></i></span></span>` +
+      `<span class="chp mono">${nightOf(Math.max(a, now))}</span></button>`;
+  }).join("");
+  return `<section class="sec"><div class="sec-head"><h2>Up next</h2><span class="mono">${studyPer(s)} a night</span></div>` +
+    `<div class="card list chlist">${rows}</div><p class="goal">In book order. Tap a chapter to set where you stopped.</p></section>`;
 }
 
 // ---- The book: every page as a pit, by section ----------------------------------------------
@@ -334,35 +335,47 @@ function studyBookHTML(st) {
     `<div class="card book">${h}</div></section>`;
 }
 
-// ---- Finish line: pace against the plan -------------------------------------------------------
+// ---- Finish line: the date at your pages a night -----------------------------------------------
+// When the book is read at your pages a night, the pages and reading nights
+// left, a 2 to 5 switch with each one's date, and the lanes: the first plan
+// (pass 1 by Jun 2) against your pace.
 function studyFinishHTML(st) {
-  const {today, s, t} = st, S = studySeq(), p = studyPace(today, s);
-  const spanDays = Math.round((STUDY_LAST - STUDY_START) / DAY_MS);
-  const at = d => Math.max(0, Math.min(100, pct(Math.round((studyMidnight(d) - STUDY_START) / DAY_MS), spanDays)));
-  const md = d => MONTHS[d.getMonth()] + " " + d.getDate();
-  const left = S.total - t.now;
-  const nightsLeft = studyCountNights(studyMidnight(today), STUDY_END, studyStretchList(), s.pauses);
-  const paceCell = p.done ? `<div class="fin-val ok">Done</div>` : p.date ?
-    `<div class="fin-val ${p.onTrack ? "ok" : "warn"}">${md(p.date)}</div><div class="fin-note">${p.rate} pages a week lately</div>` :
-    p.rate === 0 ? `<div class="fin-val warn">Stalled</div><div class="fin-note">Nothing read in 4 weeks</div>` :
-    `<div class="fin-val">–</div><div class="fin-note">Read a week to estimate</div>`;
-  const leftCell = `<div class="fin-val">${left}</div><div class="fin-note">${left && nightsLeft ? "About " + Math.max(1, Math.round(left / nightsLeft)) + " a night to Jun 2" : "pages"}</div>`;
-  const now = at(today), goal = at(STUDY_END);
-  const paceBar = p.done ? `<i class="pace ok" style="width:${now}%"></i>` : p.date ?
-    `<i class="pace${p.onTrack ? " ok" : ""}${p.date > STUDY_LAST ? " over" : ""}" style="width:${at(p.date)}%"></i>` : "";
-  return `<section class="sec"><div class="sec-head"><h2>Finish line</h2><span class="mono">Plan: pass 1 by Jun 2</span></div>` +
-    `<div class="card finish studyfin"><div class="fin-grid"><div><div class="fin-lbl mono">At your pace</div>${paceCell}</div>` +
-    `<div><div class="fin-lbl mono">Pages left</div>${leftCell}</div></div>` +
+  const {today, s, str, t} = st, S = studySeq(), per = studyPer(s), md = d => MONTHS[d.getMonth()] + " " + d.getDate();
+  const head = `<div class="sec-head"><h2>Finish line</h2><span class="mono">Pass 1</span></div>`;
+  if (t.kind === "complete") return `<section class="sec">${head}<div class="card finish studyfin"><div class="fin-val ok">Done</div></div></section>`;
+  const F = {};
+  for (const n of STUDY_PERS) F[n] = studyFinish(today, s, str, n);
+  const f = F[per];
+  if (!f) return "";
+  const end = studyAddDays(new Date(Math.max(f.date, STUDY_END)), 24), span = (end - STUDY_START) / DAY_MS;
+  const at = d => Math.max(0, Math.min(100, (studyMidnight(d) - STUDY_START) / DAY_MS / span * 100));
+  const now = at(today), goal = at(STUDY_END), fin = at(f.date), left = S.total - t.now, k = f.nights.length;
+  const btn = n => `<button class="${n === per ? "on" : ""}" data-action="studyper" data-n="${n}" aria-pressed="${n === per}">` +
+    `<b>${n}</b><span class="pd mono">${F[n] ? md(F[n].date) : ""}</span></button>`;
+  const hz = studyCallHorizon(str);
+  const allow = hz.end ? `Past your call schedule (to ${md(hz.end)}), it allows for ${hz.lost} call night${hz.lost === 1 ? "" : "s"} a block. `
+    : `With no call schedule yet, it allows for about 5 call nights a block. `;
+  return `<section class="sec">${head}<div class="card finish studyfin"><div class="fin-grid">` +
+    `<div><div class="fin-lbl mono">Done by</div><div class="fin-val ok">${md(f.date)}, ${f.date.getFullYear()}</div>` +
+    `<div class="fin-note">${DAYS[f.date.getDay()]} · at ${per} a night</div></div>` +
+    `<div><div class="fin-lbl mono">Pages left</div><div class="fin-val">${left}</div><div class="fin-note">${k} reading night${k === 1 ? "" : "s"}</div></div></div>` +
+    `<div class="fin-lbl mono perlbl">Pages a night</div>` +
+    `<div class="segtabs four perctl" role="group" aria-label="Pages a night">${STUDY_PERS.map(btn).join("")}</div>` +
     `<div class="lanes" aria-hidden="true"><div class="lane-lbl mono"><span>Plan</span><span>Pace</span></div>` +
-    `<div class="lane-area"><div class="lane-bar"><i class="plan" style="width:${goal}%"></i></div><div class="lane-bar">${paceBar}</div>` +
+    `<div class="lane-area"><div class="lane-bar"><i class="plan" style="width:${goal}%"></i></div>` +
+    `<div class="lane-bar"><i class="pace ok" style="width:${fin}%"></i></div>` +
     `<span class="goal-line" style="left:${goal}%"></span><span class="today-line" style="left:${now}%"></span>` +
-    `<div class="axis mono"><span>Sep 30</span>${now > 16 && now < goal - 16 ? `<span class="t" style="left:${now}%">Today</span>` : ""}` +
-    `<span style="left:${goal}%">Jun 2</span></div></div></div></div></section>`;
+    `<div class="axis mono"><span>Sep 30</span>${now > 26 && now < goal - 16 ? `<span class="t" style="left:${now}%">Today</span>` : ""}` +
+    `<span style="left:${goal}%">Jun 2</span></div></div></div>` +
+    `<p class="rnote">Thursdays, call nights and pauses are off. ${allow}A missed night moves this date; it never adds pages to tonight.</p></div></section>`;
 }
 
 // ---- Questions by section -----------------------------------------------------------------------
 function studyQuestionsHTML(st) {
-  const {s} = st, done = studyDoneIds(s);
+  const {today, s, str, t} = st, done = studyDoneIds(s), f = studyFinish(today, s, str);
+  // The month a set comes up: the night that reads its next unread page.
+  const monthOf = it => { const i = Math.max(studyItemStart(it), t.now), n = f && f.nights.find(x => x.from <= i && i < x.to);
+    return n ? " · " + MONTHS[n.day.getMonth()] : ""; };
   const rows = STUDY_SECTIONS.map(sec => {
     const id = "q" + sec.n, it = STUDY_BY_ID[id], sc = s.q[id];
     let right;
@@ -370,7 +383,7 @@ function studyQuestionsHTML(st) {
       const p = pct(sc.r, sc.of), cls = p >= 80 ? "ok" : p >= 65 ? "" : "warn";
       right = `<span class="qbar"><i class="${cls}" style="width:${p}%"></i></span><span class="mono qs ${cls}">${sc.r}/${sc.of}</span>`;
     } else if (done.includes(id)) right = `<button class="pillbtn flu" data-action="studyscore" data-id="${id}">Score</button>`;
-    else right = `<span class="mono qdue">${sec.q} · Blk ${it.block}</span>`;
+    else right = `<span class="mono qdue">${sec.q}${monthOf(it)}</span>`;
     return `<div class="qrow">${ic(sec.glyph)}<span class="qn">${esc(sec.name)}</span>${right}</div>`;
   }).join("");
   return `<section class="sec"><div class="sec-head"><h2>Questions</h2><span class="mono">End of each section</span></div>` +
@@ -409,7 +422,7 @@ function viewStudy() {
     `<div class="ph-meta mono"><b>${t.now}</b>/${S.total} pages${blk ? ` · Block ${blk.num} · ${esc(blk.name)}` : ""}</div></header>` +
     studySwitchHTML() + warningsHTML(today);
   if (studyTab === "p") {
-    if (going) h += studyBlockHTML(st);
+    if (going) h += studyNextHTML(st);
     h += studyBookHTML(st) + studyFinishHTML(st) + studyQuestionsHTML(st) + studyBankHTML(st);
     return going ? h + studyPauseHTML(st) : h;
   }
@@ -557,6 +570,7 @@ function studyDispatch(act, d) {
     const before = Store.studySnapshot();
     Store.removePause(+d.i); showToast("Pause removed", () => Store.restoreStudy(before));
   }
+  else if (act === "studyper") Store.setStudyPer(+d.n);
   else if (act === "studyclose") studySheet = null;
   else if (act === "studyskip") {
     const before = Store.studySnapshot(), k = fmtDate(getToday());
