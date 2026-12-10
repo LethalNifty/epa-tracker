@@ -51,7 +51,12 @@ function guidesAccept(json) {
     .map(r => ({k: String(r.k), w: r.w, d: r.d, y: +r.d.slice(0, 4), n: r.n || "", t: r.t, x: r.x || "", u: r.u,
       tp: byId[r.tp] ? r.tp : null, ...guidesTrialLines(r)}))
     .sort((a, b) => (b.d > a.d ? 1 : b.d < a.d ? -1 : 0));
-  Guides.data = {checked: json.checked || null, sections: json.sections.filter(s => secs[s.id]), topics, secs, trials};
+  // The Sunday watch's last check of the IBD drug cards against Health Canada's drug database:
+  // its date and each source it found a newer monograph for (ibd.js reads it for the footer).
+  const iso = x => /^\d{4}-\d{2}-\d{2}$/.test(x || "");
+  const ibd = json.ibd && iso(json.ibd.d)
+    ? {d: json.ibd.d, pm: Object.fromEntries(Object.entries(json.ibd.pm || {}).filter(([, d]) => iso(d)))} : null;
+  Guides.data = {checked: json.checked || null, sections: json.sections.filter(s => secs[s.id]), topics, secs, trials, ibd};
   Guides.byId = byId;
   Guides.status = "ready";
   return true;

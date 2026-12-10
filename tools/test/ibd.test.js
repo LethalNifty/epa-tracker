@@ -176,8 +176,34 @@ test("Guides has an IBD drugs view, with the map, the shared card and every drug
   assert.match(html, /id="ibd-prep"/);
   assert.equal((html.match(/<article class="dr /g) || []).length, 20);
   assert.match(html, /Not in Canada yet/);
-  assert.match(html, /Checked .*2026, against current Health Canada monographs/);
+  assert.match(html, /Cards reviewed [A-Z][a-z]{2} \d{1,2}, 20\d\d, against (current )?Health Canada monographs\./);
   assert.match(html, /Reference tool: check the monograph/);
+});
+
+test("the footer gives the Sunday check's date and names a newer monograph only while it waits", () => {
+  const foot = ibd => {
+    const h = load({today: "2026-12-14"});
+    h.run(`guidesAccept(${JSON.stringify({...LIB, ibd})}); guidesRedraw();`);
+    h.click("tab", {page: "guides"});
+    h.click("guidestab", {tab: "d"});
+    return h.html().match(/<p class="bfoot">(.*?) Tags:/)[1];
+  };
+  const reviewed = H.val("IBD_CHECKED"), stelara = SRC.hcStelara.d;
+  // No check in the file (an older guides.json): the review date alone.
+  assert.match(foot(undefined), /^Cards reviewed [A-Z][a-z]{2} \d{1,2}, 20\d\d, against current Health Canada monographs\.$/);
+  assert.doesNotMatch(foot(undefined), /Sunday/);
+  // A check that found nothing, or a monograph the card has since taken: just the date.
+  for (const pm of [{}, {hcStelara: stelara}]) {
+    const f = foot({d: "2026-12-13", pm});
+    assert.match(f, /against current Health Canada monographs\. Health Canada's drug database is rechecked every Sunday, last on Dec 13\.$/);
+    assert.doesNotMatch(f, /waiting/);
+  }
+  // A newer monograph than the card's: named, and "current" is dropped.
+  const f = foot({d: "2026-12-13", pm: {hcStelara: "2099-01-01", hcSkyrizi: "2099-01-01", nope: "2099-01-01"}});
+  assert.match(f, /against Health Canada monographs\. .*last on Dec 13, which found 2 newer monographs waiting for review: Stelara, Skyrizi\.$/);
+  // A malformed block is ignored.
+  assert.doesNotMatch(foot({d: "Sunday", pm: {hcStelara: "2099-01-01"}}), /Sunday/);
+  assert.ok(reviewed >= stelara, "the review date is on or after the newest monograph it took");
 });
 
 test("the map plays its entrance once per visit", () => {

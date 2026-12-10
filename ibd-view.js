@@ -223,10 +223,22 @@ function viewIbd() {
   }
   if (!q && ibdChip === "all") h += `<section class="ibd-soon"><p class="mono">Not in Canada yet</p>` +
     IBD_SOON.map(([n, t]) => `<p><b>${esc(n)}</b> ${esc(t)}</p>`).join("") + `</section>`;
-  return h + `<p class="bfoot">Checked ${guidesDay(IBD_CHECKED)}, ${IBD_CHECKED.slice(0, 4)}, against current Health Canada monographs. ` +
+  return h + `<p class="bfoot">${ibdCheckedText()} ` +
     `Tags: HC Health Canada, CAG, NACI, CTS (TB standards) and CASL are Canadian; AGA and ACG American; GC the 2025 global pregnancy consensus; ` +
     `CPIC pharmacogenetics; ACR the American College of Rheumatology, for TB timing; ECCO European, used only where no Canadian or US source gives the detail; Practice means common practice. ` +
     `Reference tool: check the monograph and use clinical judgment.</p>`;
+}
+
+// When the cards were last reviewed, and the Sunday watch's last check of
+// Health Canada's drug database, naming any newer monograph not yet reviewed.
+function ibdCheckedText() {
+  const c = ibdChecked(Guides.data && Guides.data.ibd), r = c.reviewed;
+  const reviewed = `Cards reviewed ${guidesDay(r)}, ${r.slice(0, 4)}, against ${c.waiting.length ? "" : "current "}Health Canada monographs.`;
+  if (!c.watched) return reviewed;
+  const when = `Health Canada's drug database is rechecked every Sunday, last on ${guidesDay(c.watched)}`;
+  if (!c.waiting.length) return `${reviewed} ${when}.`;
+  const n = c.waiting.length;
+  return `${reviewed} ${when}, which found ${n === 1 ? "a newer monograph" : n + " newer monographs"} waiting for review: ${esc(c.waiting.join(", "))}.`;
 }
 
 // ---- Taps and typing ------------------------------------------------------------------------------

@@ -5,7 +5,7 @@
 // the guidelines named in IBD_SRC; nothing is quoted. Pure: no DOM and no
 // Store. Loaded after guides.js and before ibd-view.js.
 
-const IBD_CHECKED = "2026-10-10";
+const IBD_CHECKED = "2026-12-09";
 
 // Sources: w is the short tag shown beside a line. Health Canada monographs
 // link to the Drug Product Database page, which always opens the newest one.
@@ -29,7 +29,7 @@ const IBD_SRC = {
   hcSimponi: {w: "HC", t: "Simponi monograph", d: "2026-04-07", u: IBD_DPD(81020)},
   hcCimzia: {w: "HC", t: "Cimzia monograph", d: "2019-11-13", u: IBD_DPD(81737)},
   hcEntyvio: {w: "HC", t: "Entyvio monograph", d: "2023-11-17", u: IBD_DPD(92117)},
-  hcStelara: {w: "HC", t: "Stelara monograph", d: "2024-08-14", u: IBD_DPD(80608)},
+  hcStelara: {w: "HC", t: "Stelara monograph", d: "2026-11-30", u: IBD_DPD(80608)},
   hcSkyrizi: {w: "HC", t: "Skyrizi monograph", d: "2026-10-16", u: IBD_DPD(100855)},
   hcOmvoh: {w: "HC", t: "Omvoh monograph", d: "2026-06-16", u: IBD_DPD(102858)},
   hcTremfya: {w: "HC", t: "Tremfya monograph", d: "2026-08-14", u: IBD_DPD(95860)},
@@ -200,8 +200,8 @@ const IBD_DRUGS = [
 
   // ---- Corticosteroids ---------------------------------------------------------------------
   {id: "budesonide", cls: "ster", n: "Budesonide",
-    brands: "Entocort (ileal-release capsules), Cortiment (MMX tablets), Entocort Enema, Uceris rectal foam",
-    dz: ["uc", "cd"], route: ["oral", "rectal"], k: "mmx steroid",
+    brands: "Entocort (ileal-release capsules), Cortiment (MMX tablets), Entocort Enema, Uceris rectal foam. Jorveza (melt-in-the-mouth tablet) is budesonide for eosinophilic esophagitis, not IBD",
+    dz: ["uc", "cd"], route: ["oral", "rectal"], k: "mmx steroid jorveza",
     how: ["A steroid the liver mostly clears on first pass, so less reaches the body.", "hcEntocort"],
     use: [
       ["Mild to moderate ileal or right-colon Crohn's: Entocort to induce remission.", "cag19 hcEntocort"],
@@ -229,8 +229,8 @@ const IBD_DRUGS = [
     monitor: [["Long courses: consider checking adrenal function.", "hcEntocort"]],
   },
   {id: "steroids", cls: "ster", n: "Prednisone and IV steroids",
-    brands: "Prednisone; IV methylprednisolone (Solu-Medrol) or hydrocortisone (Solu-Cortef)",
-    dz: ["uc", "cd"], route: ["oral", "iv"], k: "corticosteroid prednisolone methylprednisolone hydrocortisone asuc acute severe",
+    brands: "Prednisone (Winpred and generics); IV methylprednisolone (Solu-Medrol) or hydrocortisone (Solu-Cortef)",
+    dz: ["uc", "cd"], route: ["oral", "iv"], k: "winpred corticosteroid prednisolone methylprednisolone hydrocortisone asuc acute severe",
     how: ["Broad anti-inflammatory and immune suppression.", "cag15"],
     use: [
       ["Induce remission in moderate to severe UC or Crohn's; never to maintain it.", "cag15 cag19"],
@@ -308,9 +308,9 @@ const IBD_DRUGS = [
     differ: [["TPMT testing: AGA suggests it routinely; the label says to consider it and still monitor counts, since testing misses some.", "aga17 hcImuran"]],
   },
   {id: "mtx", cls: "imm", n: "Methotrexate",
-    brands: "Metoject (subcutaneous) and generic injection and tablets",
+    brands: "Metoject and the Methofill self-dose injector (subcutaneous), generic injection and tablets",
     off: "Off-label for IBD in Canada: labelled for rheumatoid arthritis and psoriasis.",
-    dz: ["cd"], route: ["sc", "oral"], k: "mtx metoject folate",
+    dz: ["cd"], route: ["sc", "oral"], k: "mtx metoject methofill folate",
     how: ["Folate antagonist; anti-inflammatory at once-weekly doses.", "hcMetoject"],
     use: [
       ["Crohn's: subcutaneous or intramuscular, to induce and maintain, especially if steroid-dependent. Oral is not recommended.", "aga25cd cag19"],
@@ -378,8 +378,8 @@ const IBD_DRUGS = [
 
   // ---- Anti-TNF ----------------------------------------------------------------------------
   {id: "infliximab", cls: "tnf", n: "Infliximab",
-    brands: "Remicade; biosimilars Avsola, Ixifi, Remdantry (formerly Inflectra), Renflexis; Remsima SC",
-    dz: ["uc", "cd"], route: ["iv", "sc"], k: "ifx remicade avsola ixifi remdantry inflectra renflexis remsima fistula asuc",
+    brands: "Remicade (Janssen's second brand, Omvyence, approved but not sold); biosimilars Avsola, Ixifi, Remdantry (formerly Inflectra), Renflexis; Remsima SC",
+    dz: ["uc", "cd"], route: ["iv", "sc"], k: "ifx remicade omvyence avsola ixifi remdantry inflectra renflexis remsima fistula asuc",
     how: ["Antibody that neutralizes TNF.", "hcRemicade"],
     use: [
       ["Moderate to severe UC or Crohn's, and fistulizing Crohn's.", "hcRemicade"],
@@ -621,7 +621,7 @@ const IBD_DRUGS = [
     dz: ["uc", "cd"], route: ["iv", "sc"], k: "stelara ust finlius jamteki otulfi pyzchiva steqeyma wezlana yesintek imuldosa p40",
     how: ["Blocks p40, the subunit IL-12 and IL-23 share.", "hcStelara"],
     use: [
-      ["Moderate to severe UC or Crohn's.", "hcStelara"],
+      ["Moderate to severe UC or Crohn's; since November 2026 also children 2 and older.", "hcStelara"],
       ["UC: intermediate efficacy if naive; higher after other advanced therapies.", "aga24uc"],
       ["Crohn's: higher efficacy if naive; intermediate if exposed.", "aga25cd"],
       ["Also approved for psoriasis and psoriatic arthritis.", "hcStelara"],
@@ -662,6 +662,7 @@ const IBD_DRUGS = [
     differ: [
       ["Hepatitis B: AGA rates it moderate risk when anti-HBc is positive (prophylaxis suggested); anti-TNF is low risk.", "aga25h"],
       ["After anti-TNF failure in Crohn's, ACG favours risankizumab or upadacitinib over it.", "acg25cd"],
+      ["Drug levels: the label for children (2026) uses one. On every 8 weeks with lost response and a trough under 1.4 mg/L, go to every 4 weeks; adults have no such rule.", "hcStelara"],
     ],
   },
   {id: "risankizumab", cls: "il", n: "Risankizumab",
@@ -1230,6 +1231,18 @@ const IBD_BY_ID = Object.fromEntries(IBD_DRUGS.map(d => [d.id, d]));
 const IBD_CLASS_BY_ID = Object.fromEntries(IBD_CLASSES.map(c => [c.id, c]));
 
 // Source keys on a line, in order.
+// The footer's dates. watch is guides.json's ibd: the Sunday watch's last
+// check of Health Canada's drug database (d) and each source it found a newer
+// monograph for ({source key: monograph date}). A source updated here since
+// then drops out by itself, so the list is only what still waits.
+function ibdChecked(watch) {
+  const out = {reviewed: IBD_CHECKED, watched: null, waiting: []};
+  if (!watch || !watch.d) return out;
+  out.watched = watch.d;
+  out.waiting = Object.entries(watch.pm || {}).filter(([k, d]) => IBD_SRC[k] && IBD_SRC[k].d < d)
+    .map(([k]) => IBD_SRC[k].t.replace(/ monograph$/, ""));
+  return out;
+}
 function ibdKeys(line) { return String(line && line[1] || "").split(/\s+/).filter(Boolean); }
 // Dose rows, in the order a card shows them. A biologic's or small molecule's
 // dose is {ind, main, up, down, adj, lv}; lv, how to read a drug level, closes
