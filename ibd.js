@@ -1218,12 +1218,14 @@ const IBD_SITS = [
     }},
 ];
 
-// Not in Canada yet (checked against the Drug Product Database).
+// Not in Canada yet (checked against the Drug Product Database; pipeline news checked 2026-12-09).
 const IBD_SOON = [
   ["Filgotinib (Jyseleca)", "JAK1 inhibitor approved for UC in Europe; not approved in Canada and not in the Drug Product Database."],
-  ["Obefazimod", "Oral small molecule for UC; positive phase 3 trials; US filing planned for late 2026."],
-  ["Tulisokibart", "Anti-TL1A antibody; positive phase 3 induction trial in UC in June 2026."],
-  ["Icotrokinra", "Oral IL-23 receptor-blocking peptide; UC phase 3 under way."],
+  ["Obefazimod", "Once-daily pill for UC that raises miR-124; positive phase 3 induction and maintenance trials (ABTECT); US filing planned for December 2026."],
+  ["Icotrokinra (Icotyde)", "Oral IL-23 receptor-blocking peptide; approved for psoriasis in the US (March 2026), Europe, Japan and China, not in Canada. UC phase 3 (ICONIC-UC) under way; in Crohn's, phase 2b met its goal (December 2026) and phase 3 has begun."],
+  ["Tulisokibart", "Anti-TL1A antibody, the first of its class to succeed in phase 3: UC induction trial (ATLAS-UC) positive in June 2026. UC maintenance and Crohn's (ARES-CD) results still to come."],
+  ["Duvakitug", "Anti-TL1A antibody; phase 3 trials in UC and Crohn's under way."],
+  ["Afimkibart", "Anti-TL1A antibody; phase 3 trials in UC and Crohn's under way."],
 ];
 
 // ---- Helpers -------------------------------------------------------------------------------
