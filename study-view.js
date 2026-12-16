@@ -158,19 +158,27 @@ function studyQiHTML(x, n, s) {
     `<p>${esc(x.q)}</p></div><div class="qi-meta">${marks}<span class="qi-p mono">p. ${x.page}</span></div>`;
   if (!open) return h + `<button class="textbtn qi-show" data-action="studyreveal" data-id="${esc(x.id)}">Show answer</button></li>`;
   h += `<ul class="qi-a">${x.a.map(a => `<li>${esc(a)}</li>`).join("")}</ul>`;
-  // Worth several marks: the marks you'd have won, as the exam marks it.
+  // Worth several marks: the marks you'd have won, in half marks, as the exam marks it.
   if (x.marks > 1) {
     const got = mk ? studyGot(mk, x) : null;
-    const n = g => `<button class="pillbtn qm qn${got === g ? " on" : ""}${g === x.marks ? " got" : g === 0 ? " missed" : " part"}" data-action="studymark" ` +
+    const n = g => `<button class="pillbtn qm qm-n${got === g ? " on" : ""}${g === x.marks ? " got" : g === 0 ? " missed" : " qm-part"}" data-action="studymark" ` +
       `data-id="${esc(x.id)}" data-got="${g}" aria-label="${g} of ${x.marks} marks" aria-pressed="${got === g}">${g}</button>`;
-    return h + `<div class="qi-mark marks"><span class="mono qm-l">Marks</span>${Array.from({length: x.marks + 1}, (_, g) => n(g)).join("")}` +
-      `<span class="mono qm-of">of ${x.marks}</span></div></li>`;
+    return h + `<div class="qi-mark marks"><div class="qm-head mono"><span>Marks</span><span>of ${x.marks}</span></div>` +
+      `<div class="qm-row">${studyMarkSteps(x.marks).map(n).join("")}</div></div></li>`;
   }
   const b = (ok, label, icn) => `<button class="pillbtn qm${mk && mk.ok === ok ? " on" : ""}${ok ? " got" : " missed"}" data-action="studymark" data-id="${esc(x.id)}" data-ok="${ok ? 1 : 0}">${ic(icn)}${label}</button>`;
   return h + `<div class="qi-mark">${b(true, "Got it", "check")}${b(false, "Missed", "x")}</div></li>`;
 }
-// Marks won on a question: as marked, or all or none from Got it and Missed.
-const studyGot = (mk, x) => Number.isInteger(mk.got) ? mk.got : mk.ok ? ((x && x.marks) || 1) : 0;
+// The marks a question can win: none to all of them, in half marks.
+function studyMarkSteps(of) {
+  const out = [];
+  for (let k = 0; k / 2 < of; k++) out.push(k / 2);
+  return out.concat(of);
+}
+// Marks won on a question: as marked (a whole or half number), or all or none
+// from Got it and Missed.
+const studyGot = (mk, x) => typeof mk.got === "number" && mk.got >= 0 && Number.isInteger(mk.got * 2) ? mk.got :
+  mk.ok ? ((x && x.marks) || 1) : 0;
 // Marks won out of marks asked, by section of the book, for the questions
 // answered so far; the exam's pass mark sits near 70%.
 const STUDY_MARK_LINE = 70;
@@ -586,7 +594,8 @@ function studyDispatch(act, d) {
     const cur = (Store.state.study.qa || {})[d.id];
     if (d.got !== undefined) {
       // A mark count: tapping the one already there clears it.
-      const x = StudyQ.list.find(q => q.id === d.id), of = (x && x.marks) || 1, got = Math.max(0, Math.min(of, parseInt(d.got, 10) || 0));
+      const x = StudyQ.list.find(q => q.id === d.id), of = (x && x.marks) || 1,
+        got = Math.max(0, Math.min(of, Math.round((parseFloat(d.got) || 0) * 2) / 2));
       if (cur && studyGot(cur, x) === got) Store.setQMark(d.id, null);
       else Store.setQMark(d.id, got === of, got);
     } else {

@@ -196,7 +196,8 @@ const Store = {
   // got: the marks won on a question worth several (ok only with all of them).
   setQMark(id, ok, got) {
     if (ok === null) delete this.state.study.qa[id];
-    else this.state.study.qa[id] = {ok: !!ok, d: fmtDate(getToday()), ...(Number.isInteger(got) ? {got} : {})};
+    else this.state.study.qa[id] = {ok: !!ok, d: fmtDate(getToday()),
+      ...(typeof got === "number" && got >= 0 && Number.isInteger(got * 2) ? {got} : {})};
     this.save(); },
   studySnapshot() { return JSON.parse(JSON.stringify(this.state.study)); },
   restoreStudy(snap) { this.state.study = snap; this.save(); },
