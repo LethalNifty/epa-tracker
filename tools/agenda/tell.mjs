@@ -24,7 +24,7 @@
 // A request is a POST of {op, who, fp, now, body}: who is "phone" when the
 // Worker matched the phone's token, "worker" for the Worker's own calls; fp is
 // the SHA-256 of any other bearer key. The answer is {status, data}.
-import {TELL_TESTS, TELL_SHEET, tellScore} from "./tell-tests.mjs";
+import {TELL_TESTS, TELL_SHEET, TELL_SHIFTS, tellScore} from "./tell-tests.mjs";
 
 const TEXT_MAX = 4000, INBOX_MAX = 50, MINUTE = 60000, DAY = 864e5;
 const SEEN_KEEP = 3 * DAY;
@@ -460,9 +460,10 @@ const OPS = {
     if (n) await this.storage.put("results", results);
     return [200, {ok: true, n, drop}];
   }},
-  // The test set (tell-tests.mjs): the 23 go in the inbox as if said at their
-  // fixed times, and the made-up call sheets as if shared together (Claude
-  // reads them from its checkout of the repository), in place of any earlier
+  // The test set (tell-tests.mjs): the sentences go in the inbox as if said at
+  // their fixed times, the made-up call sheets as if shared together, and the
+  // made-up ICU schedule as if shared by its placeholder owner (Claude reads the
+  // pictures from its checkout of the repository), in place of any earlier
   // run's; Claude files them like anything else, and their results stay here
   // and never reach the phone.
   test: {who: ["phone"], async run(b, now) {
@@ -476,6 +477,9 @@ const OPS = {
       sheet[f.site] = tellId("i");
       inbox.push({id: sheet[f.site], said: TELL_SHEET.at, off: -300, got: now, test: true, repo: f.repo, file: {type: "image/png"}});
     }
+    // The made-up ICU schedule, shared by its own placeholder owner: the last test.
+    ids.push(tellId("i"));
+    inbox.push({id: ids.at(-1), said: TELL_SHIFTS.at, off: -300, got: now, test: true, repo: TELL_SHIFTS.repo, file: {type: "image/png"}, me: TELL_SHIFTS.me});
     await this.storage.put("inbox", inbox);
     await this.storage.put("tests", {});
     await this.storage.put("testIds", ids);
@@ -487,7 +491,7 @@ const OPS = {
     const sheet = await this.storage.get("testSheet");
     ids.forEach((id, i) => { if (tests[id]) got[i] = tests[id]; });
     const rs = sheet && (tests[sheet.hsc] || tests[sheet.stb]) ? [...(tests[sheet.hsc] || []), ...(tests[sheet.stb] || [])] : null;
-    return [200, tellScore(TELL_TESTS, got, sheet ? {ids: sheet, rs} : undefined)];
+    return [200, tellScore([...TELL_TESTS, TELL_SHIFTS], got, sheet ? {ids: sheet, rs} : undefined)];
   }},
   // The minute check: whether to start Claude now, and the alerts Claude's
   // results need until the phone has them. It tidies the results as it goes.

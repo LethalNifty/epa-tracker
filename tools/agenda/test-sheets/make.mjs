@@ -1,13 +1,14 @@
-// Draws the made-up call sheets the test set gives Claude to read (TELL_SHEET
-// in ../tell-tests.mjs): each site's sheet as a page in the real layout, then
-// a picture of it from headless Chrome, beside this file. Placeholder names only.
-//   node tools/agenda/test-sheets/make.mjs
+// Draws the made-up sheets the test set gives Claude to read (TELL_SHEET and
+// TELL_SHIFTS in ../tell-tests.mjs): each site's call sheet and the ICU
+// schedule as a page in the real layout, then a picture of it from headless
+// Chrome, beside this file. Placeholder names only. Name some to draw only those.
+//   node tools/agenda/test-sheets/make.mjs [hsc] [stb] [icu]
 import {spawnSync} from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
-import {TELL_SHEET, SHEET_STATS} from "../tell-tests.mjs";
+import {TELL_SHEET, TELL_SHIFTS, SHEET_STATS} from "../tell-tests.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHROMES = [process.env.CHROME, "C:/Program Files/Google/Chrome/Application/chrome.exe",
@@ -53,15 +54,54 @@ tr.off td{background:#e2e2e2}td.date{white-space:nowrap;font-weight:bold}.split{
 ${rows}</table>${foot}`;
 }
 
+// The ICU schedule: the people by role at the top, then each week Monday to
+// Sunday, with a row for each day shift, night shift and day off (every row
+// carrying its hours, as the real one does), then the attendings and POAP.
+// Days outside the period are grey.
+const ICU_ROWS = [["DAY 0800-1700", "day", 4], ["NIGHT 1600-0800", "night", 3], ["DAYS OFF", "off", 2]];
+const ICU_ONE = [["ATTENDING A", "attA"], ["ATTENDING B", "attB"], ["POAP", "poap"]];
+const ICU_HEIGHT = 1600;
+const WEEKDAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
+function icuPage() {
+  const S = TELL_SHIFTS, byDay = new Map(S.days.map(x => [x.d, x]));
+  const iso = t => new Date(t).toISOString().slice(0, 10), mon0 = new Date(S.from + "T12:00:00Z");
+  mon0.setUTCDate(mon0.getUTCDate() - (mon0.getUTCDay() + 6) % 7);
+  const weeks = [];
+  for (let m = mon0.getTime(); iso(m) <= S.to; m += 7 * 864e5) weeks.push(Array.from({length: 7}, (_, k) => iso(m + k * 864e5)));
+  const dd = d => { const x = new Date(d + "T12:00:00Z"); return `${x.getUTCDate()}-${MON[x.getUTCMonth()]}`; };
+  const cells = (week, f) => week.map(d => byDay.has(d) ? `<td>${esc(f(byDay.get(d)) || "")}</td>` : `<td class="out"></td>`).join("");
+  const block = week => `<table class="wk"><tr><th class="lab"></th>${WEEKDAYS.map(n => `<th>${n}</th>`).join("")}</tr>` +
+    `<tr><th class="lab"></th>${week.map(d => `<th class="dt">${dd(d)}</th>`).join("")}</tr>` +
+    ICU_ROWS.flatMap(([lab, key, n]) => Array.from({length: n}, (_, i) =>
+      `<tr class="${key}"><td class="lab">${lab}</td>${cells(week, x => x[key][i])}</tr>`)).join("") +
+    ICU_ONE.map(([lab, key]) => `<tr class="one"><td class="lab">${lab}</td>${cells(week, x => x[key])}</tr>`).join("") + `</table>`;
+  const people = `<table class="ppl"><tr>${S.people.map(p => `<th>${esc(p.role)}</th>`).join("")}</tr>` +
+    `<tr>${S.people.map(p => `<td>${p.names.map(esc).join("<br>")}</td>`).join("")}</tr></table>`;
+  return `<!doctype html><meta charset="utf-8"><style>
+body{margin:0;padding:14px 18px;font:12px Arial,Helvetica,sans-serif;color:#000;background:#fff}
+.top{display:flex;gap:28px;align-items:flex-start;margin-bottom:10px}.title{font-weight:bold;font-size:14px;line-height:1.45}
+.title i{font-weight:normal;font-size:12px}table{border-collapse:collapse}td,th{border:1px solid #666;padding:2px 5px;height:15px}
+.ppl th{background:#d9e1f2;text-align:left}.ppl td{vertical-align:top}
+.wk{width:100%;margin-bottom:8px;table-layout:fixed}.wk th{background:#d9e1f2;font-size:11px}.wk th.dt{background:#eef2f9}
+.wk td{text-align:center}.wk .lab{width:118px;text-align:left;font-weight:bold;font-size:11px;background:#f2f2f2}
+tr.night td{background:#e7e6f7}tr.off td{background:#fff2cc}tr.one td{background:#e2efda}.wk td.out{background:#bfbfbf}
+</style>
+<div class="top"><div class="title">${esc(S.unit.site)}<br>${esc(S.unit.name)}<br>${esc(S.unit.period)}<br><i>Revised Dec 12, 2026</i></div>${people}</div>
+${weeks.map(block).join("\n")}`;
+}
+
+const PAGES = [...TELL_SHEET.files.map(({site, repo}) => ({name: site, repo, height: SITES[site].height, html: () => page(site)})),
+  {name: "icu", repo: TELL_SHIFTS.repo, height: ICU_HEIGHT, html: icuPage}];
+const pick = process.argv.slice(2);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "gi-sheets-"));
 try {
-  for (const {site, repo} of TELL_SHEET.files) {
-    const html = path.join(tmp, site + ".html"), out = path.join(HERE, path.basename(repo));
-    fs.writeFileSync(html, page(site));
+  for (const {name, repo, height, html: draw} of PAGES.filter(x => !pick.length || pick.includes(x.name))) {
+    const html = path.join(tmp, name + ".html"), out = path.join(HERE, path.basename(repo));
+    fs.writeFileSync(html, draw());
     fs.rmSync(out, {force: true});
-    const r = spawnSync(CHROME, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", `--user-data-dir=${path.join(tmp, "profile")}`,
-      `--screenshot=${out}`, `--window-size=1100,${SITES[site].height}`, pathToFileURL(html).href], {stdio: "ignore", timeout: 60000});
-    if (!fs.existsSync(out)) throw new Error("Chrome didn't draw the " + site + " sheet");
+    spawnSync(CHROME, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", `--user-data-dir=${path.join(tmp, "profile")}`,
+      `--screenshot=${out}`, `--window-size=1100,${height}`, pathToFileURL(html).href], {stdio: "ignore", timeout: 60000});
+    if (!fs.existsSync(out)) throw new Error("Chrome didn't draw the " + name + " sheet");
     console.log("drew " + path.relative(process.cwd(), out));
   }
 } finally { fs.rmSync(tmp, {recursive: true, force: true}); }

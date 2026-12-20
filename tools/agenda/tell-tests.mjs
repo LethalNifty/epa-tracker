@@ -1,6 +1,7 @@
 // Tell GI Hub's test set: 25 things said, each with what Claude should file,
-// and a pair of made-up call sheets (TELL_SHEET), to score Claude's sorting
-// before go-live (Settings, Run the test) and after any change to TELL.md.
+// a pair of made-up call sheets (TELL_SHEET) and a made-up ICU schedule
+// (TELL_SHIFTS), to score Claude's sorting before go-live (Settings, Run the
+// test) and after any change to TELL.md.
 // They go through the inbox and Claude like anything said or shared, as if at
 // their fixed times in Winnipeg (-05:00 all year), and their results never
 // reach the phone.
@@ -96,7 +97,38 @@ export const TELL_SHEET = {
     ["Ellis", "Drew Ellis"], ["Frost", "Kai Frost"]].map(([n, full]) => ({n, full})),
 };
 
-const FIELDS = ["d", "s", "d2", "chk", "cancel", "for"];
+// The made-up ICU schedule (test-sheets/make.mjs draws it from this): an ICU's
+// four weeks in the real layout, Thursday 17 December 2026 to Wednesday 13
+// January 2027, shared as the owner "Quill" (the name GI Hub's call roster knows
+// them by). Quill has a day shift, a night, and a night with its own hours in the
+// cell; Quill under Days off and "Quillan*" on a day shift are no shifts of
+// Quill's. One more test in the set, scored like the sentences.
+const ICU_RES = ["Brook", "Casey", "Rowan", "Sage", "Tamsin", "Wren"], ICU_HMO = ["Avery**", "Lark*", "Noor*", ""];
+const ICU_ATT = [["Ames", "Birch"], ["Cole", "Dunn"], ["Ellis", "Frost"], ["Gray", "Hale"]], ICU_POAP = ["Ives", "Jett", "Knox", "Lane"];
+const ICU_OWN = {"2026-12-20": {day: "Quill*"}, "2026-12-26": {day: "Quillan*"}, "2026-12-31": {night: "Quill*"}, "2027-01-09": {night: "Quill* 1700-0800"}};
+function shiftDays() {
+  return Array.from({length: 28}, (_, k) => {
+    const d = plus("2026-12-17", k), w = Math.floor(k / 7), own = ICU_OWN[d] || {};
+    return {d, day: [ICU_RES[k % 6], ICU_RES[(k + 1) % 6], ICU_RES[(k + 2) % 6], own.day || ICU_HMO[k % 4]].filter(Boolean),
+      night: [ICU_RES[(k + 3) % 6], ICU_RES[(k + 4) % 6], own.night || ICU_HMO[(k + 1) % 4]].filter(Boolean),
+      off: d === "2026-12-21" ? [ICU_RES[(k + 5) % 6], "Quill"] : [ICU_RES[(k + 5) % 6]],
+      attA: ICU_ATT[w][0], attB: ICU_ATT[w][1], poap: ICU_POAP[w]};
+  });
+}
+export const TELL_SHIFTS = {
+  say: "The made-up ICU schedule", at: "2026-12-12T10:00:00-05:00", me: "Quill", repo: "tools/agenda/test-sheets/icu.png",
+  from: "2026-12-17", to: "2027-01-13",
+  unit: {site: "HEALTH SCIENCES CENTRE", name: "MEDICAL INTENSIVE CARE UNIT", period: "PERIOD 7 (DEC 17, 2026-JAN 13, 2027)"},
+  people: [{role: "Fellow", names: ["Piper Wells"]},
+    {role: "Resident", names: ["Brook Ashdown", "Casey Vale", "Rowan Pike", "Sage Holloway", "Tamsin Reed", "Wren Hollis"]},
+    {role: "HMO**/RR*", names: ["Avery Stone", "Lark Benton", "Noor Finch", "Quill Marsh", "Quillan Shore"]}],
+  days: shiftDays(),
+  want: [{kind: "event", d: "2026-12-20", s: "08:00", e: "17:00", c: "work", words: ["icu", "day"]},
+    {kind: "event", d: "2026-12-31", s: "16:00", e: "08:00", c: "work", words: ["icu", "night"]},
+    {kind: "event", d: "2027-01-09", s: "17:00", e: "08:00", c: "work", words: ["icu", "night"]}],
+};
+
+const FIELDS = ["d", "s", "e", "d2", "chk", "cancel", "for"];
 const strings = o => Object.values(o || {}).flatMap(v => typeof v === "string" ? [v] : v && typeof v === "object" ? strings(v) : []);
 const low = v => (typeof v === "string" ? v : "").trim().toLowerCase();
 const same = (a, b) => low(a) === low(b);

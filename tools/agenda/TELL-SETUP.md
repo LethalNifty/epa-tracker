@@ -118,13 +118,13 @@ few minutes GI Hub says what it added, and it's on the Claude added card at
 the top of Week. Tap Undo there.
 
 Then Settings, Tell GI Hub, Run the test set:
-25 sentences and two made-up call sheets go through Claude like anything
+25 sentences, two made-up call sheets and a made-up ICU schedule go through Claude like anything
 said or shared, but never into GI Hub. A few minutes later, Check the test
 shows how many came out right, with the misses. Run it again after any change to `TELL.md`.
 
 ## 7. Add to GI Hub (the Share Sheet)
 
-For the call schedule, a texted swap, a booking: a photo, a screenshot, a
+For the call schedule, a shift schedule (the ICU's), a texted swap, a booking: a photo, a screenshot, a
 PDF or a spreadsheet (the call schedule's `.xlsx`), shared from Mail,
 Photos, Files or Messages. In Shortcuts, a new shortcut called Add to GI
 Hub:
@@ -166,6 +166,10 @@ St. Boniface spreadsheet or the HSC PDF), then the share button, Add to GI
 Hub. Straight after, the other sheet the same way, so Claude reads them
 together. In a few minutes GI Hub tells you the call schedule is ready to
 check. The first check asks which fellow is you.
+
+A shift schedule (the ICU's) goes the same way, once that first check is
+done: GI Hub then knows your name, and Claude adds only your shifts to
+Agenda. A revised one shared later adds only its new shifts.
 
 A shared file waits in the sender until GI Hub picks it up: minutes, and
 never more than 3 days. Then it's deleted there; GI Hub keeps the call

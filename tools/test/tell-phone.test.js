@@ -314,18 +314,21 @@ test("the test set runs from Settings and shows how Claude did", async () => {
   const {c, h} = await tellPhone();
   h.click("teltest"); await settle(h);
   assert.ok(c.calls.includes("POST /tell/test"));
-  assert.equal((await c.env.TELL.storage.get("inbox")).filter(x => x.test).length, 27);
+  assert.equal((await c.env.TELL.storage.get("inbox")).filter(x => x.test).length, 28);
   h.click("telscore"); await settle(h);
-  assert.match(h.html(), /0 of 26 right<\/b>, 0 filed so far/);
-  assert.ok(h.html().includes("The test set: 25 made-up things said and a pair of made-up call sheets"));
+  assert.match(h.html(), /0 of 27 right<\/b>, 0 filed so far/);
+  assert.ok(h.html().includes("The test set: 25 made-up things said, a pair of made-up call sheets and a made-up ICU schedule, to see how Claude files them"));
   // A miss says what was wanted and what came; the sheets', what was read wrong.
   const ids = await c.env.TELL.storage.get("testIds"), sheet = await c.env.TELL.storage.get("testSheet");
   await c.env.TELL.storage.put("tests", {[ids[1]]: [{kind: "event", t: "Dentist", d: "2026-11-13", s: "21:00"}],
     [ids[23]]: [{kind: "event", t: "Rounds presentation", d: "2026-12-18", s: "12:00"}],
-    [sheet.hsc]: [{kind: "note", t: "A shared file Claude couldn't read"}]});
+    [sheet.hsc]: [{kind: "note", t: "A shared file Claude couldn't read"}],
+    [ids[25]]: [{kind: "event", t: "ICU day shift: HSC MICU", d: "2026-12-20", s: "08:00", e: "16:00", c: "work"}]});
   h.click("telscore"); await settle(h);
   const html = h.html();
-  assert.match(html, /0 of 26 right<\/b>, 3 filed so far/);
+  assert.match(html, /0 of 27 right<\/b>, 4 filed so far/);
+  assert.ok(html.includes("Wanted event 2026-12-20 08:00 to 17:00 Work, event 2026-12-31 16:00 to 08:00 Work, event 2027-01-09 17:00 to 08:00 Work; " +
+    "got event 2026-12-20 08:00 to 16:00 Work"), "the ICU schedule's miss, with the end times");
   assert.ok(html.includes("Wanted event 2026-11-13 09:00 Personal; got event 2026-11-13 21:00 Personal"), "a said test's miss");
   assert.ok(html.includes("Wanted event 2026-12-18 12:00 alerts 2w@19:00 1d@19:00 Work; got event 2026-12-18 12:00 Personal"), "a miss on the reminders and colour");
   assert.ok(html.includes("Wanted one call schedule; got note"), "the sheets' miss");

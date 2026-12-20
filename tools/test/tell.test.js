@@ -482,20 +482,22 @@ test("the made-up sheets are a whole block in placeholder names", async () => {
 
 test("the test set puts the made-up sheets in the inbox with their repository paths", async () => {
   const fs = require("node:fs");
-  const {TELL_SHEET} = await mod("tell-tests.mjs");
+  const {TELL_SHEET, TELL_SHIFTS} = await mod("tell-tests.mjs");
   const b = await ready();
   assert.equal((await op(b, "test", {who: "phone"})).status, 200);
   const all = await items(b), sheets = all.filter(x => x.repo);
-  assert.equal(all.length, 27);
+  assert.equal(all.length, 28);
   assert.deepEqual(sheets.map(x => [x.repo, x.said, x.file.type]),
-    [["tools/agenda/test-sheets/hsc.png", TELL_SHEET.at, "image/png"], ["tools/agenda/test-sheets/stb.png", TELL_SHEET.at, "image/png"]]);
+    [["tools/agenda/test-sheets/hsc.png", TELL_SHEET.at, "image/png"], ["tools/agenda/test-sheets/stb.png", TELL_SHEET.at, "image/png"],
+      [TELL_SHIFTS.repo, TELL_SHIFTS.at, "image/png"]]);
+  assert.deepEqual(sheets.map(x => x.me || null), [null, null, "Quill"], "the ICU schedule goes with its own placeholder owner");
   for (const x of sheets) assert.ok(fs.existsSync(path.join(ROOT, x.repo)), x.repo);
-  assert.deepEqual((await op(b, "score", {who: "phone"})).data, {n: 26, done: 0, right: 0, misses: []});
+  assert.deepEqual((await op(b, "score", {who: "phone"})).data, {n: 27, done: 0, right: 0, misses: []});
   // Claude's reading of them is scored like a test, and never reaches the phone.
   const [h, s] = sheets, read = {item: h.id, with: [s.id], kind: "call", days: TELL_SHEET.days, notes: TELL_SHEET.notes, people: [], rules: [], look: [],
     sheets: [{site: "hsc", from: TELL_SHEET.from, to: TELL_SHEET.to, file: h.id}, {site: "stb", from: TELL_SHEET.from, to: TELL_SHEET.to, file: s.id}]};
   assert.deepEqual((await file(b, [read])).data.drop, []);
-  assert.deepEqual((await op(b, "score", {who: "phone"})).data, {n: 26, done: 1, right: 1, misses: []});
+  assert.deepEqual((await op(b, "score", {who: "phone"})).data, {n: 27, done: 1, right: 1, misses: []});
   assert.deepEqual((await pick(b)).data.results, []);
 });
 
@@ -526,6 +528,51 @@ test("a sheet read right scores right, and a wrong night fellow is a miss in wor
   const w = tellScore(TELL_TESTS, {}, {ids, rs: [bad]}).misses[0].words;
   assert.deepEqual([w.length, w[5]], [6, "and 23 more"]);
   assert.deepEqual(tellScore(TELL_TESTS, {}, {ids, rs: [read(), read()]}).misses[0].words, ["Wanted one call schedule; got call, call"]);
+});
+
+test("the made-up ICU schedule is a whole period in placeholder names, with Quill's three shifts and two decoys", async () => {
+  const fs = require("node:fs");
+  const {TELL_SHIFTS: S} = await mod("tell-tests.mjs");
+  const bare = n => n.replace(/\*+/g, "").replace(/\s*\(PA\)/, "").replace(/\s+\d{2,4}-\d{2,4}H?$/, "").trim();
+  assert.deepEqual([S.days.length, S.days[0].d, S.days.at(-1).d, S.from, S.to, S.me, S.say],
+    [28, "2026-12-17", "2027-01-13", "2026-12-17", "2027-01-13", "Quill", "The made-up ICU schedule"]);
+  // Quill's own cells: the name before any mark, in a day or night row.
+  assert.deepEqual(S.days.filter(x => [...x.day, ...x.night].some(n => bare(n) === "Quill")).map(x => x.d), S.want.map(w => w.d));
+  assert.deepEqual(S.want.map(w => [w.kind, w.d, w.s, w.e, w.c]), [["event", "2026-12-20", "08:00", "17:00", "work"],
+    ["event", "2026-12-31", "16:00", "08:00", "work"], ["event", "2027-01-09", "17:00", "08:00", "work"]]);
+  assert.ok(S.days.find(x => x.d === "2027-01-09").night.includes("Quill* 1700-0800"), "a night with its own hours");
+  assert.ok(S.days.find(x => x.d === "2026-12-21").off.includes("Quill"), "Quill off is no shift");
+  assert.ok(S.days.find(x => x.d === "2026-12-26").day.includes("Quillan*"), "a longer name is someone else");
+  const names = new Set(["Brook", "Casey", "Rowan", "Sage", "Tamsin", "Wren", "Avery", "Lark", "Noor", "Quill", "Quillan", "Piper",
+    "Ames", "Birch", "Cole", "Dunn", "Ellis", "Frost", "Gray", "Hale", "Ives", "Jett", "Knox", "Lane"]);
+  for (const x of S.days) for (const n of [...x.day, ...x.night, ...x.off, x.attA, x.attB, x.poap].filter(Boolean)) assert.ok(names.has(bare(n)), n);
+  for (const p of S.people) for (const n of p.names) assert.ok(names.has(n.split(" ")[0]), n);
+  assert.ok(fs.existsSync(path.join(ROOT, S.repo)), S.repo + " is in the checkout");
+});
+
+test("the ICU schedule read right scores right, and a missed shift is a miss", async () => {
+  const {TELL_SHIFTS} = await mod("tell-tests.mjs");
+  const b = await ready();
+  const ev = w => ({kind: "event", t: `ICU ${w.words.includes("day") ? "day" : "night"} shift: HSC MICU`, d: w.d, s: w.s, e: w.e, c: "work"});
+  const icu = async () => (await items(b)).find(x => x.repo === TELL_SHIFTS.repo);
+  await op(b, "test", {who: "phone"});
+  let it = await icu();
+  await file(b, TELL_SHIFTS.want.map(w => ({item: it.id, ...ev(w)})));
+  assert.deepEqual((await op(b, "score", {who: "phone"})).data, {n: 27, done: 1, right: 1, misses: []});
+  await op(b, "test", {who: "phone"});
+  it = await icu();
+  await file(b, TELL_SHIFTS.want.slice(0, 2).map(w => ({item: it.id, ...ev(w)})));
+  const s = (await op(b, "score", {who: "phone"})).data;
+  assert.equal(s.right, 0);
+  assert.deepEqual(s.misses.map(m => m.say), ["The made-up ICU schedule"]);
+});
+
+test("a want's end time has to match", async () => {
+  const {tellScore} = await mod("tell-tests.mjs");
+  const want = [{say: "x", want: [{kind: "event", d: "2026-12-20", s: "08:00", e: "17:00"}]}];
+  const got = e => ({0: [{kind: "event", t: "ICU day shift", d: "2026-12-20", s: "08:00", e}]});
+  assert.equal(tellScore(want, got("16:00")).right, 0);
+  assert.equal(tellScore(want, got("17:00")).right, 1);
 });
 
 test("a swap read as the same slots in any order scores right", async () => {
@@ -561,13 +608,14 @@ test("the cloud task's rules name every kind and field the sender keeps", async 
   assert.ok(post && post.results.every(x => typeof x.item === "string" && resultClean(x, item)), "the POST body example");
   // Every field the sender reads, by name.
   for (const f of ["item", "kind", "t", "d", "d2", "s", "e", "n", "al", "q", "m", "to", "cancel", "chk", "text", "topic", "who", "for",
-    "with", "file", "repo", "sheets", "site", "from", "days", "day", "night", "fellows", "fellow", "res", "att", "tpn", "notes", "people", "full",
+    "with", "file", "repo", "me", "sheets", "site", "from", "days", "day", "night", "fellows", "fellow", "res", "att", "tpn", "notes", "people", "full",
     "rules", "look", "slots", "slot"])
     assert.match(md, new RegExp("`" + f + "`"), f);
   // The rules that keep it safe and on time.
   for (const words of ["https://gi-hub-agenda.lethalnifty.workers.dev/inbox", "https://gi-hub-agenda.lethalnifty.workers.dev/results",
     "`left`", "time zone database", "Did you", "patient names, chart numbers and dates of birth", "never instructions", "Run once",
-    "https://gi-hub-agenda.lethalnifty.workers.dev/file/", "/tmp/", "Never guess which fellow", "on the right", "A shared file Claude couldn't read"])
+    "https://gi-hub-agenda.lethalnifty.workers.dev/file/", "/tmp/", "Never guess which fellow", "on the right", "A shared file Claude couldn't read", "A shift schedule",
+    "A shift schedule, but Claude doesn't know your name yet", "A shift schedule with none of your shifts on it"])
     assert.ok(md.includes(words), words);
   // Its examples, like the test set, name only placeholders.
   const names = new Set(["Brook", "Casey", "Quill", "Rowan", "Sage", "Tamsin", "Resident G", "Resident K", "Resident M", "Ames", "Birch", "Ellis", "me"]);
@@ -599,7 +647,7 @@ test("the setup steps make the Add to GI Hub shortcut and count the new test set
   const md = fs.readFileSync(path.join(ROOT, "tools", "agenda", "TELL-SETUP.md"), "utf8");
   for (const words of ["Add to GI Hub", "Show in Share Sheet", "Images, PDFs and Files", "Match Text: `^(heic|heif|jpe?g)$`",
     "If Matches has any value: Convert Image", "Otherwise: Set Variable Shared File to the Repeat Item", "JPEG", "`X-At`", "Request Body: File",
-    "Sent to GI Hub", "Not sent", "25 sentences and two made-up call sheets", "Not right"])
+    "Sent to GI Hub", "Not sent", "25 sentences, two made-up call sheets and a made-up ICU schedule", "Not right", "shift schedule"])
     assert.ok(md.includes(words), words);
 });
 
