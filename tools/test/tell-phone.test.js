@@ -167,6 +167,56 @@ test("results become Agenda events, to-dos, pearls and notes once, however often
   assert.ok(h.val("alertPlan(callNow())").some(x => x.kind === "todo" && x.id === r[1].id + "@2026-11-10"));
 });
 
+test("GI Hub tells the sender your name from the call roster once, and again when it changes", async () => {
+  const {c, h} = await tellPhone();
+  const puts = () => c.sent.filter(x => x.what === "PUT /tell/me").map(x => x.body);
+  h.run('RosterStore.state.me = "Quill"');
+  await pick(h, "2026-11-09T14:05");
+  await pick(h, "2026-11-09T14:06");
+  assert.deepEqual(puts(), [{me: "Quill"}]);
+  assert.equal(await c.env.TELL.storage.get("me"), "Quill");
+  h.run('RosterStore.state.me = "Casey"');
+  await pick(h, "2026-11-09T14:07");
+  assert.deepEqual(puts(), [{me: "Quill"}, {me: "Casey"}]);
+  assert.equal(kept(h).me, "Casey");
+});
+
+test("with no roster name GI Hub sends none", async () => {
+  const {c, h} = await tellPhone();
+  await pick(h, "2026-11-09T14:05");
+  assert.ok(c.calls.includes("GET /results"));
+  assert.ok(!c.calls.includes("PUT /tell/me"));
+});
+
+test("a name that didn't get through goes at a later pickup", async () => {
+  const {c, h} = await tellPhone();
+  c.block = /^PUT \/tell\/me$/;
+  h.run('RosterStore.state.me = "Quill"');
+  await pick(h, "2026-11-09T14:05");
+  assert.equal(kept(h).me, "");
+  c.block = null;
+  await pick(h, "2026-11-09T14:06");
+  assert.equal(kept(h).me, "Quill");
+  assert.equal(await c.env.TELL.storage.get("me"), "Quill");
+});
+
+test("a shift filed twice from a revised schedule goes in Agenda once, and a night runs past midnight", async () => {
+  const todo = {id: "x1", t: "ICU day shift: HSC MICU", d: "2026-11-15", s: "08:00", todo: {q: "", tom: 0, done: null}};
+  const {c, h} = await tellPhone([todo]);
+  const shifts = [{kind: "event", t: "ICU day shift: HSC MICU", d: "2026-11-15", s: "08:00", e: "17:00", c: "work"},
+    {kind: "event", t: "ICU night shift: HSC MICU", d: "2026-11-20", s: "16:00", e: "08:00", c: "work"}];
+  await files(c, shifts, "The ICU schedule");
+  await pick(h, "2026-11-09T14:05");
+  await files(c, shifts, "The revised ICU schedule");
+  await pick(h, "2026-11-09T14:06");
+  const a = h.saved().agenda;
+  assert.deepEqual(a.items.filter(x => !x.todo).map(x => [x.t, x.d, x.s, x.e, x.d2 || null]), [
+    ["ICU day shift: HSC MICU", "2026-11-15", "08:00", "17:00", null],
+    ["ICU night shift: HSC MICU", "2026-11-20", "16:00", "08:00", "2026-11-21"]]);
+  assert.equal(a.items.filter(x => x.todo).length, 1, "the to-do of the same words stays, beside the shift");
+  assert.equal(kept(h).added.length, 2, "the repeats add nothing to the Claude added card");
+});
+
 test("the next plan upload confirms what was picked up, even when the plan is unchanged", async () => {
   const {c, h} = await tellPhone();
   const plan = JSON.stringify(h.val("alertPlan(callNow())")), uploads = () => c.sent.filter(x => x.what === "PUT /alerts");

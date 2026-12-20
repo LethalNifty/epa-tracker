@@ -5,7 +5,8 @@
 // with the next plan upload, so the sender stops reminding from its own copy.
 // Kept under gi-tell-v1, apart from the app's data so it never goes in a
 // backup: {on, keys: {shortcut, claude} | null, added: [entry], seen: [ids],
-// ack: [ids], wait}. The sender keeps only the keys' fingerprints. Loaded
+// ack: [ids], wait, me}; me is the roster name last given to the sender (for
+// shift schedules). The sender keeps only the keys' fingerprints. Loaded
 // after alerts.js; reads agenda.js, pearls.js and app.js when it runs.
 // Full app only: the fellows' build leaves this file out.
 
@@ -28,9 +29,14 @@ function tellLoad() {
   const arr = v => Array.isArray(v) ? v : [], keys = k && k.keys;
   tellKept = {on: !!(k && k.on), keys: keys && typeof keys.shortcut === "string" && typeof keys.claude === "string" ? {shortcut: keys.shortcut, claude: keys.claude} : null,
     added: arr(k && k.added), seen: arr(k && k.seen), ack: arr(k && k.ack), wait: (k && k.wait) || null,
-    out: arr(k && k.out).filter(x => x && typeof x.text === "string" && typeof x.at === "string")};
+    out: arr(k && k.out).filter(x => x && typeof x.text === "string" && typeof x.at === "string"),
+    me: k && typeof k.me === "string" ? k.me : ""};
   return tellKept;
 }
+// The name the call sheets know you by (the call roster's, from its first
+// check), for Claude to find your shifts on a shared shift schedule; "" with none.
+const tellMe = () => typeof RosterStore === "object" && RosterStore.state && typeof RosterStore.state.me === "string"
+  ? RosterStore.state.me.trim().slice(0, 40) : "";
 function tellSave() { try { localStorage.setItem(TELL_STORE, JSON.stringify(tellKept)); } catch (e) {} }
 const tellOn = () => alertsOn() && !!(tellLoad().on && tellKept.keys);
 
@@ -47,7 +53,8 @@ function tellNewKeys() {
     const keys = {shortcut: alertsToken(), claude: alertsToken()};
     try {
       const r = await alertsAsk("PUT", "/tell", {shortcut: await tellFp(keys.shortcut), claude: await tellFp(keys.claude)});
-      if (r.status === 200) { const k = tellLoad(); k.on = true; k.keys = keys; tellSave(); }
+      // New keys: the name goes to the sender again at the next pickup.
+      if (r.status === 200) { const k = tellLoad(); k.on = true; k.keys = keys; k.me = ""; tellSave(); }
       else { tellErr = alertsNoGo(r.status); if (r.status === 401) alertsGone = true; }
     } finally { tellBusy = false; }
     if (setSheet) quietRedraw(true);
@@ -87,6 +94,9 @@ function tellPick(force) {
   if (!force && now - tellLast < TELL_EVERY) return Promise.resolve();
   tellLast = now;
   return alertsRun(async () => {
+    // Your roster name, whenever it isn't the one the sender has: kept as sent only once it's there.
+    const me = tellMe();
+    if (me !== tellLoad().me && (await alertsAsk("PUT", "/tell/me", {me})).status === 200) { tellLoad().me = me; tellSave(); }
     const r = await alertsAsk("GET", "/results");
     if (r.status === 401) { alertsGone = true; return; }
     if (r.status !== 200 || !r.data || !Array.isArray(r.data.results)) return;
@@ -125,6 +135,9 @@ function tellAcked(ids) {
 const tellDay = iso => { const d = agDate(iso); return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 const tellWhen = (d, s) => tellDay(d) + (s ? ", " + s : "");
 const tellHM = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+// The same event: the same title (case aside), day and start.
+const tellSame = (x, r) => String(x.t || "").trim().toLowerCase() === String(r.t || "").trim().toLowerCase() &&
+  x.d === r.d && (x.s || null) === (r.s || null);
 // One result into GI Hub, once: the entry for the Claude added card
 // {id, kind, line, at, chk?, undo?, ask?, scope?}, or null when it's already
 // here. Events and to-dos keep the result's id; a pearl and a note take it
@@ -135,6 +148,8 @@ function tellApply(r, now) {
   if (r.chk) e.chk = true;
   if (r.kind === "event" || r.kind === "todo") {
     if (a.items.some(x => x.id === r.id)) return null;
+    // An event Agenda already has (a revised shift schedule shared again): only the new ones go in.
+    if (r.kind === "event" && a.items.some(x => !x.todo && tellSame(x, r))) return null;
     const it = agItemClean(r.kind === "todo" ? {id: r.id, t: r.t, d: r.d, s: r.s, ts, todo: {q: r.q || "", tom: 0, done: null}}
       : {id: r.id, t: r.t, d: r.d, d2: r.d2 || null, s: r.s || null, e: r.e || null, n: r.n || "", al: Array.isArray(r.al) ? r.al : null, c: r.c, ts});
     if (!it || it.id !== r.id) return null;
