@@ -311,6 +311,14 @@ const OPS = {
     await this.storage.put("keys", {shortcut: b.shortcut, claude: b.claude});
     return [200, {ok: true}];
   }},
+  // The owner's name as the call sheets write it (the call roster's), for
+  // Claude to find their shifts on a shared shift schedule; empty forgets it.
+  me: {who: ["phone"], async run(b) {
+    const me = str(b.me, 40);
+    if (me) await this.storage.put("me", me);
+    else await this.storage.delete("me");
+    return [200, {ok: true}];
+  }},
   // Turned off: neither key opens anything.
   off: {who: ["phone"], async run() {
     await this.storage.delete("keys");
@@ -371,12 +379,14 @@ const OPS = {
       : fresh((await this.storage.get("results")) || [], now).some(r => !r.ack && (r.keep || []).includes(b.id));
     return ok ? [200, {ok: true}] : [404, {error: "no such file"}];
   }},
-  // Claude reads what waits; the run now holds those items.
+  // Claude reads what waits; the run now holds those items. A shared file
+  // carries the owner's name, for a shift schedule (a test's own placeholder first).
   items: {who: ["claude"], async run() {
-    const inbox = (await this.storage.get("inbox")) || [], run = (await this.storage.get("run")) || {};
+    const inbox = (await this.storage.get("inbox")) || [], run = (await this.storage.get("run")) || {}, me = (await this.storage.get("me")) || "";
     run.took = [...new Set([...(run.took || []), ...inbox.map(x => x.id)])];
     await this.storage.put("run", run);
-    return [200, {items: inbox.map(x => x.file ? {id: x.id, said: x.said, file: x.file, ...(x.repo ? {repo: x.repo} : {})} : {id: x.id, text: x.text, said: x.said})}];
+    const fileItem = x => ({id: x.id, said: x.said, file: x.file, ...(x.repo ? {repo: x.repo} : {}), ...(x.me || me ? {me: x.me || me} : {})});
+    return [200, {items: inbox.map(x => x.file ? fileItem(x) : {id: x.id, text: x.text, said: x.said})}];
   }},
   // Claude's results, by the item each came from. An item that's no longer
   // waiting was filed already (a late second run): skipped. A result that

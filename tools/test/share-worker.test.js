@@ -125,6 +125,15 @@ test("an unknown body is refused 415 and an oversize one 413", async () => {
   assert.equal(files(c).length, 1);
 });
 
+test("PUT /tell/me takes the phone's token, not the shortcut's or Claude's", async () => {
+  const c = await sender();
+  assert.equal((await c.json(PT, "PUT", "/tell/me", {me: "Quill"})).status, 200);
+  assert.equal((await c.json(SK, "PUT", "/tell/me", {me: "Casey"})).status, 401);
+  assert.equal((await c.json(CK, "PUT", "/tell/me", {me: "Casey"})).status, 401);
+  await share(c, PNG, "image/png");
+  assert.equal((await items(c))[0].me, "Quill");
+});
+
 test("GET /file/<id> gives Claude the bytes with their type, and the phone nothing yet", async () => {
   const c = await sender();
   await share(c, PNG, "image/png");

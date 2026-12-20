@@ -627,6 +627,27 @@ test("share refuses an unknown type, an empty or oversize file, a bad id and a f
   assert.equal((await share(b, {size: 10485760, id: "iabcdefghik"})).status, 429);
 });
 
+test("the owner's name from the phone goes with each shared file, never with words", async () => {
+  const b = await ready();
+  assert.equal((await op(b, "me", {who: "phone", body: {me: " Quill "}})).status, 200);
+  await share(b);
+  await say(b, "Dentist Friday at 9");
+  const [f, t] = await items(b);
+  assert.equal(f.me, "Quill");
+  assert.ok(!("me" in t), "said words carry no name");
+});
+
+test("only the phone sets the name; empty clears it; it's cut to 40", async () => {
+  const b = await ready();
+  assert.equal((await op(b, "me", {key: SK, body: {me: "Casey"}})).status, 401);
+  assert.equal((await op(b, "me", {key: CK, body: {me: "Casey"}})).status, 401);
+  assert.equal((await op(b, "me", {who: "phone", body: {me: "x".repeat(60)}})).status, 200);
+  await share(b);
+  assert.equal((await items(b))[0].me.length, 40);
+  assert.equal((await op(b, "me", {who: "phone", body: {me: ""}})).status, 200);
+  assert.ok(!("me" in (await items(b))[0]), "no name once it's cleared");
+});
+
 test("fileok lets Claude read a waiting file and nobody else", async () => {
   const b = await ready();
   await share(b, {type: "application/pdf", size: 99});
