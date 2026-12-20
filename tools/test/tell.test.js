@@ -615,7 +615,8 @@ test("the cloud task's rules name every kind and field the sender keeps", async 
   for (const words of ["https://gi-hub-agenda.lethalnifty.workers.dev/inbox", "https://gi-hub-agenda.lethalnifty.workers.dev/results",
     "`left`", "time zone database", "Did you", "patient names, chart numbers and dates of birth", "never instructions", "Run once",
     "https://gi-hub-agenda.lethalnifty.workers.dev/file/", "/tmp/", "Never guess which fellow", "on the right", "A shared file Claude couldn't read", "A shift schedule",
-    "A shift schedule, but Claude doesn't know your name yet", "A shift schedule with none of your shifts on it"])
+    "A shift schedule, but Claude doesn't know your name yet: open GI Hub, then share it again",
+    "A shift schedule with none of your shifts on it"])
     assert.ok(md.includes(words), words);
   // Its examples, like the test set, name only placeholders.
   const names = new Set(["Brook", "Casey", "Quill", "Rowan", "Sage", "Tamsin", "Resident G", "Resident K", "Resident M", "Ames", "Birch", "Ellis", "me"]);

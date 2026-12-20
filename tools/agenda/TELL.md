@@ -411,7 +411,7 @@ the owner's own shifts go in, each one an `event`, in date order.
 - A revised schedule: file every one of the owner's shifts on it again. GI
   Hub keeps one of each.
 - No `me` on the item: one note,
-  "A shift schedule, but Claude doesn't know your name yet: check a call schedule in Call, then share it again".
+  "A shift schedule, but Claude doesn't know your name yet: open GI Hub, then share it again (if Call has never asked which fellow is you, check a call schedule there first)".
   The owner nowhere on it: one note,
   "A shift schedule with none of your shifts on it".
 
