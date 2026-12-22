@@ -365,6 +365,65 @@ test("Tremfya's card carries its label's TB, allergy, liver and stop-for-infecti
   says("guselkumab", "hcTremfya", "monitor", /TB during and after.*serious infection/i);
 });
 
+test("Zeposia's card carries its label's age, heart, infection, serotonin and liver test rules", () => {
+  says("ozanimod", "hcZeposia", "avoid", /65 or older.*not authorized.*maintenance/i);
+  says("ozanimod", "hcZeposia", "avoid", /ischemic heart disease.*cardiac arrest.*the label says not to use it/i);
+  says("ozanimod", "hcZeposia", "avoid", /ask cardiology first.*QTc over 450.*recurrent syncope/i);
+  says("ozanimod", "hcZeposia", "avoid", /severe active infection.*until it resolves/i);
+  says("ozanimod", "hcZeposia", "avoid", /linezolid and methylene blue/i);
+  says("ozanimod", "hcZeposia", "avoid", /SSRIs.*tramadol.*serotonin/i);
+  says("ozanimod", "hcZeposia", "avoid", /gemfibrozil and rifampin/i);
+  says("ozanimod", "hcZeposia", "avoid", /live vaccines.*3 months/i);
+  // Liver failure has been reported; the label doesn't call it rare.
+  says("ozanimod", "hcZeposia", "harm", /acute liver failure/i);
+  assert.ok(!byId.ozanimod.harm.some(l => /rare acute liver failure/i.test(l[0])), "liver failure isn't called rare");
+  says("ozanimod", "hcZeposia", "harm", /PRES.*stop/i);
+  says("ozanimod", "hcZeposia", "harm", /FEV1/);
+  says("ozanimod", "hcZeposia", "monitor", /months 1, 3, 6, 9 and 12.*5 times normal/i);
+  says("ozanimod", "hcZeposia", "monitor", /serious infection.*PML/i);
+  says("ozanimod", "hcZeposia", "monitor", /PUVA/);
+  says("ozanimod", "hcZeposia", "monitor", /after stopping.*infection for 3 months/i);
+});
+
+test("Velsipity's card carries its label's cardiology, infection, eye and missed-dose rules", () => {
+  says("etrasimod", "hcVelsipity", "avoid", /any active infection/i);
+  says("etrasimod", "hcVelsipity", "avoid", /ask cardiology first.*QTc.*ischemic heart disease/i);
+  says("etrasimod", "hcVelsipity", "avoid", /^Pregnant, breastfeeding/);
+  // It read as if breastfeeding were part of the contraception rule.
+  assert.ok(!byId.etrasimod.avoid.some(l => /Pregnancy without effective contraception/.test(l[0])), "pregnancy itself is a contraindication");
+  says("etrasimod", "hcVelsipity", "harm", /macular edema.*diabetes.*stop/i);
+  says("etrasimod", "hcVelsipity", "harm", /PRES.*stop/i);
+  says("etrasimod", "hcVelsipity", "monitor", /fundus exam/i);
+  says("etrasimod", "hcVelsipity", "monitor", /5 weeks after the last dose/i);
+  says("etrasimod", "hcVelsipity", "monitor", /PUVA/);
+  assert.ok(byId.etrasimod.dose.adj.some(l => /missed doses.*how to restart/i.test(l[0]) && keys(l).includes("hcVelsipity")), "no missed-dose rule");
+});
+
+test("the situations carry what the labels say on age, heart failure, pregnancy and breastfeeding", () => {
+  const r = id => SITS.find(s => s.id === id).r;
+  const is = (sit, id, verdict, re, src) => {
+    const x = r(sit)[id];
+    assert.ok(x, sit + " has no " + id);
+    assert.equal(x[0], verdict, sit + " " + id);
+    assert.match(x[1], re);
+    assert.equal(x[2], src);
+  };
+  is("old", "ozanimod", "care", /not authorized to maintain UC/i, "hcZeposia");
+  is("old", "etrasimod", "care", /65 or older/i, "hcVelsipity");
+  is("hf", "steroids", "care", /strictly necessary/i, "hcPred");
+  is("preg", "cyclosporine", "care", /benefit outweighs the risk/i, "hcNeoral");
+  is("bf", "cyclosporine", "avoid", /label/i, "hcNeoral");
+});
+
+test("the labels' live-vaccine waits for babies count from birth or from the mother's last dose, as each label does", () => {
+  const l = H.val("IBD_PREP").babies.find(x => /labels are stricter/i.test(x[0]));
+  assert.ok(l);
+  const [birth, last] = l[0].split(/after the mother's last dose/i);
+  assert.match(birth, /after birth.*infliximab 12 months.*ustekinumab 6 months/i);
+  assert.match(last, /golimumab 6 months.*adalimumab 5 months/i);
+  for (const k of ["hcRemicade", "hcStelara", "hcSimponi", "hcHumira"]) assert.ok(keys(l).includes(k), k);
+});
+
 test("the copied work-up reads like an order list", () => {
   const up = H.val("ibdWorkupText(IBD_BY_ID.upadacitinib)");
   assert.match(up, /^Before upadacitinib:\n- IGRA/);
