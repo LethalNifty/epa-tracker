@@ -477,7 +477,7 @@ const IBD_DRUGS = [
     dose: {
       ind: [
         ["5 mg/kg IV at weeks 0, 2 and 6.", "hcRemicade"],
-        ["Fistulas: no response by week 14: consider stopping.", "hcRemicade"],
+        ["Fistulas: consider stopping if there is no response by week 14.", "hcRemicade"],
       ],
       main: [
         ["5 mg/kg IV every 8 weeks.", "hcRemicade"],
@@ -1188,7 +1188,7 @@ const IBD_DRUGS = [
       down: [],
       adj: [
         ["Severe liver impairment: not recommended. Kidney or mild to moderate liver impairment: no change.", "hcVelsipity"],
-        ["Missed doses: 2 or more days in a row in week 1, or more than 7 in a row later: discuss how to restart.", "hcVelsipity"],
+        ["Missed doses: after 2 or more days in a row in week 1, or more than 7 in a row later, discuss how to restart.", "hcVelsipity"],
       ],
     },
     avoid: [

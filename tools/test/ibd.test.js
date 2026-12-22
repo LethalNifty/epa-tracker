@@ -73,6 +73,13 @@ test("no line on a card is too long to scan on a phone", () => {
       for (const l of d[part] || []) assert.ok(l[0].length <= 240, `${d.id} ${part}, ${l[0].length} characters: ${l[0].slice(0, 60)}`);
 });
 
+test("no sentence on a card has two colons, which read as a topic inside a topic", () => {
+  for (const d of DRUGS) {
+    const lines = [...H.val(`ibdDoseLines(IBD_BY_ID.${d.id})`), ...["use", "avoid", "harm", "preg", "monitor", "differ"].flatMap(k => d[k] || [])];
+    for (const l of lines) for (const x of l[0].split(/(?<=[.;]) /)) assert.ok((x.match(/: /g) || []).length < 2, `${d.id}: ${x}`);
+  }
+});
+
 test("only drugs that suppress the immune system point to the shared vaccine advice", () => {
   const h = phone();
   const card = id => { h.click("guidesdrug", {id}); return h.html().split(`id="d-${id}"`)[1].split("</article>")[0]; };
@@ -301,7 +308,7 @@ test("all four anti-TNF cards carry the hepatitis B, fungal area, vaccine, blood
 test("Remicade's card carries its label's allergy, liver, re-induction and after-infusion rules", () => {
   says("infliximab", "hcRemicade", "avoid", /mouse protein/i);
   assert.match(byId.infliximab.warn[0], /cancers.*children and teenagers/i);
-  assert.ok(byId.infliximab.dose.ind.some(l => /week 14: consider stopping/i.test(l[0])), "no fistula response by week 14 is a reason to consider stopping");
+  assert.ok(byId.infliximab.dose.ind.some(l => /consider stopping.*week 14/i.test(l[0])), "no fistula response by week 14 is a reason to consider stopping");
   says("infliximab", "hcRemicade", "avoid", /no more than 5 mg\/kg/i);
   says("infliximab", "hcRemicade", "avoid", /BCG bladder/i);
   says("infliximab", "hcRemicade", "harm", /ALT 5 times normal: stop/i);
