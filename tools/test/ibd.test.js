@@ -201,6 +201,59 @@ test("Metoject's card carries its label's boxed warning, infection, fluid and in
   for (const re of [/6 months to a year/i, /every 1 to 2 months/i]) says("mtx", "hcMetoject", "differ", re);
 });
 
+test("the mesalamine card carries its labels' ulcer, urinary, allergy and blood count warnings", () => {
+  says("mesalamine", "hcPentasa", "avoid", /peptic ulcer or urinary obstruction/i);
+  says("mesalamine", "hcMezavant", "avoid", /sulfasalazine.*asthma/i);
+  says("mesalamine", "hcMezavant", "harm", /pancreatitis/i);
+  // Neither label calls it rare.
+  assert.ok(!byId.mesalamine.harm.some(l => /intracranial hypertension, rare/i.test(l[0])), "raised intracranial pressure isn't called rare");
+  says("mesalamine", "hcPentasa", "monitor", /kidney-toxic drugs.*stop/i);
+  says("mesalamine", "hcPentasa", "monitor", /CBC and liver tests/);
+  for (const id of ["cbc", "liver"]) assert.ok(byId.mesalamine.before.base.includes(id), "mesalamine starts from " + id);
+  says("mesalamine", "hcMezavant", "preg", /breastfed baby.*diarrhea/i);
+});
+
+test("Salazopyrin's card carries its label's liver, infection, kidney and stop-now warnings", () => {
+  for (const re of [/severe liver impairment/i, /blood disorder/i, /azathioprine or 6-MP/i]) says("sulfasalazine", "hcSalaz", "avoid", re);
+  for (const re of [/first rash or mucosal sore/i, /liver failure/i, /pancreatitis/i, /sepsis/i, /interstitial nephritis/i]) says("sulfasalazine", "hcSalaz", "harm", re);
+  for (const re of [/sore throat/i, /lab assays/i, /whole in the stool/i]) says("sulfasalazine", "hcSalaz", "monitor", re);
+  says("sulfasalazine", "hcSalaz", "preg", /bloody stools/i);
+});
+
+test("the budesonide card says which product each contraindication belongs to", () => {
+  says("budesonide", "hcUceris", "avoid", /Uceris.*latent TB.*ocular herpes/i);
+  says("budesonide", "hcCortiment", "avoid", /soy or peanut/i);
+  says("budesonide", "hcEntEnema", "avoid", /perforation.*Entocort Enema/i);
+  says("budesonide", "hcEntocort", "avoid", /grapefruit/i);
+  says("budesonide", "hcUceris", "avoid", /severe liver impairment/i);
+  says("budesonide", "hcEntocort", "avoid", /6 mg a day at most/i);
+  says("budesonide", "hcEntocort", "avoid", /osteoporosis, diabetes/i);
+  says("budesonide", "hcEntocort", "harm", /chickenpox/i);
+  says("budesonide", "hcCortiment", "harm", /anaphylaxis/i);
+  says("budesonide", "hcEntocort", "monitor", /adrenal function and CBC/i);
+  says("budesonide", "hcUceris", "monitor", /surgery/i);
+  says("budesonide", "hcUceris", "monitor", /bowel prep/i);
+  says("budesonide", "hcEntocort", "preg", /newborn/i);
+});
+
+test("the prednisone card carries its label's fungal, TB, bowel, heart and stress-dose warnings", () => {
+  for (const re of [/systemic fungal infection/i, /latent TB/i, /threatened perforation/i, /recent heart attack/i, /ocular herpes/i, /cyclosporine.*seizures/i])
+    says("steroids", "hcPred", "avoid", re);
+  for (const re of [/surgery/i, /warfarin/i]) says("steroids", "hcPred", "monitor", re);
+  says("steroids", "hcPred", "preg", /newborn/i);
+});
+
+test("Neoral's card carries its label's boxed warning, interactions, IV reaction, pregnancy and creatinine rules", () => {
+  const w = byId.cyclosporine.warn;
+  assert.ok(w, "cyclosporine has no boxed warning");
+  assert.deepEqual(keys(w), ["hcNeoral"]);
+  for (const re of [/experienced/i, /drug levels/i, /infection/i, /lymphoma/i]) assert.match(w[0], re);
+  for (const re of [/kidney or liver function/i, /dabigatran/i, /colchicine/i, /NSAIDs/, /live vaccines/i]) says("cyclosporine", "hcNeoral", "avoid", re);
+  for (const re of [/castor oil/i, /liver failure/i, /BK virus/i, /PML/, /thrombotic microangiopathy/i, /ACE inhibitors/i]) says("cyclosporine", "hcNeoral", "harm", re);
+  for (const re of [/benefit outweighs the risk/i, /breastfeed/i]) says("cyclosporine", "hcNeoral", "preg", re);
+  for (const re of [/creatinine over 30%/i, /PUVA/]) says("cyclosporine", "hcNeoral", "monitor", re);
+});
+
 test("the copied work-up reads like an order list", () => {
   const up = H.val("ibdWorkupText(IBD_BY_ID.upadacitinib)");
   assert.match(up, /^Before upadacitinib:\n- IGRA/);
