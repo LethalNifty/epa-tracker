@@ -35,7 +35,7 @@ function agListHTML(iso, ctx) {
   return `<div class="card ag-list">${h}</div>`;
 }
 const agMarksHTML = m => `<i class="mk">${m.hol ? `<i class="m-hol"></i>` : ""}${m.call ? `<i class="m-call"></i>` : ""}` +
-  `${m.read ? `<i class="m-read"></i>` : ""}${`<i class="m-ev"></i>`.repeat(Math.min(2, m.ev))}</i>`;
+  `${m.read ? `<i class="m-read"></i>` : ""}${m.ev.slice(0, 2).map(c => `<i class="m-ev c-${c}"></i>`).join("")}</i>`;
 
 // ---- Day, Week and Month -----------------------------------------------------------------------
 // Day: the week strip, then the day's hours drawn to scale. Week: the hours of

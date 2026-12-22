@@ -344,7 +344,8 @@ function dialSVG(segs, o) {
     ` aria-hidden="true">${rings}${lines}${orb}</svg>`;
 }
 // The small version for one EPA: a ring of arcs, one per required observation,
-// with a wider gap between parts. Reads well even with only a handful.
+// with a wider gap between parts: lit once approved, peach while pending, grey
+// until logged. Reads well even with only a handful.
 function ringSVG(segs, o) {
   const S = o.size, c = S / 2, r = o.r, gap = o.gap || 0, cut = o.cut || 0.16;
   const slots = segs.reduce((a, s) => a + s.total + gap, 0), step = 2 * Math.PI / slots;
@@ -354,7 +355,7 @@ function ringSVG(segs, o) {
     for (let j = 0; j < s.total; j++, k++) {
       const kind = j < s.approved ? "lit" : j < s.approved + s.pending ? "pend" : "off";
       const a0 = -Math.PI / 2 + (k + cut / 2) * step, a1 = a0 + (1 - cut) * step;
-      arcs += `<path class="t ${kind}${kind === "off" && s.next ? " next" : ""} st-${s.stage}" d="M${f(c + r * Math.cos(a0))} ${f(c + r * Math.sin(a0))}` +
+      arcs += `<path class="t ${kind} st-${s.stage}" d="M${f(c + r * Math.cos(a0))} ${f(c + r * Math.sin(a0))}` +
         `A${r} ${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${f(c + r * Math.cos(a1))} ${f(c + r * Math.sin(a1))}"/>`;
     }
     k += gap;
@@ -596,7 +597,7 @@ function viewWeek() {
   if (!blk) {
     return h + `<div class="card pad empty spaced">${dayIndex(today) < 0 ? "Fellowship starts July 2, 2026." :
       "Year 1 is done. Anything still open is on the EPAs tab. Ask Claude to load the Year 2 schedule."}</div>` +
-      (cs.cur ? "" : callCardHTML(cs, now)) + remindRowHTML();
+      (dayIndex(today) < 0 ? "" : studyCardHTML()) + (cs.cur ? "" : callCardHTML(cs, now)) + remindRowHTML();
   }
   h += agNextHTML();
   const cp = coachPlan(obsBy, today), rows = weekRows(obsBy, today), lead = weekLead(now, cs);
@@ -771,7 +772,7 @@ function viewEpa(code) {
   const t = tally(PARTS.filter(P => P.code === code));
   const backTo = {week: FELLOWS ? "Home" : "This week", plan: "Plan"}[route.from] || "All EPAs";
   const segs = e.parts.map(p => { const pt = tally([PART_BY_ID[p.id]]);
-    return {stage: st, total: p.required, approved: pt.approved, pending: pt.pending, next: true}; });
+    return {stage: st, total: p.required, approved: pt.approved, pending: pt.pending}; });
   let h = `<header class="ph"><button class="back" data-action="back">${ic("back")}${backTo}</button></header>` +
     `<div class="epa-hero st-${st}" data-code="${e.code}" data-bar="${e.code} · ${STAGE_NAMES[st]}"><div class="dial-wrap">${ringSVG(segs, {size: 104, r: 45, gap: e.parts.length > 1 ? .6 : 0})}` +
     `<div class="dial-center"><div class="dial-num">${t.logged}</div><div class="dial-lbl">of ${t.req}</div></div></div>` +

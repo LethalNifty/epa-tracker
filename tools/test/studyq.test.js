@@ -81,6 +81,8 @@ test("tonight's quiz waits until you start it, and asks only tonight's pages", a
   assert.doesNotMatch(html, /Start the quiz/);
   h.click("tab", {page: "week"});
   assert.match(h.html(), /2 questions after · Mayo 3 · Esophageal Motility/);
+  h.run(`StudyQ.list = StudyQ.list.slice(0, 1); render()`);
+  assert.match(h.html(), /"sc-sub">1 question after · Mayo 3/);
 });
 
 test("Done opens tonight's quiz without a tap", async () => {

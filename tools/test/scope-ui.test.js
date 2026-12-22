@@ -228,7 +228,7 @@ test("today's rows edit, delete with undo, and log another like that", () => {
   const h = endo("2026-09-28", withScopes(cases));
   const html = h.html();
   assert.match(html, /Colonoscopy to HF · polypectomy/);
-  assert.match(html, /<h2>Earlier<\/h2>/);
+  assert.match(html, /<h2>Earlier<\/h2><span class="mono">1 case<\/span>/, "today's is under Today");
   assert.match(html, /Fri 25 Sep/);
   assert.match(html, /class="urgtick"/);
   h.click("scopeedit", {id: "x1"});

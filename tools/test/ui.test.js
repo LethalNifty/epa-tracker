@@ -222,6 +222,14 @@ test("the dial has one tick per required observation, lit by status and stage", 
   assert.match(html, /<div class="dial-num" data-count="4">4<\/div><div class="dial-lbl">of 139 logged<\/div>/);
 });
 
+test("an EPA's ring draws the forms it's missing in grey, as the bar under it does", () => {
+  const h = load({today: "2026-09-24", state: state({f1b: [...many(3, "2026-09-10"), obs("2026-09-11", {status: "pending"})]})});
+  h.click("open", {code: "F1"});
+  const ring = /<svg class="dial ring".*?<\/svg>/.exec(h.html())[0];
+  assert.deepEqual([/ lit /g, / pend /g, / off /g].map(k => (ring.match(k) || []).length > 0), [true, true, true]);
+  assert.doesNotMatch(ring, /next/, "no colour for what isn't logged");
+});
+
 test("Week's arc: logged ticks run violet to apricot, and a sun marks how far the active stage has got", () => {
   const h = load({today: "2026-09-24", state: state({f1b: [...many(3, "2026-09-10"), obs("2026-09-11", {status: "pending"})]})});
   const html = h.html();

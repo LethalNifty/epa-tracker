@@ -181,6 +181,41 @@ test("Week shows the Tonight card, linking to Study", () => {
   assert.match(h.html(), /Reading done/);
 });
 
+// The pits of tonight's stop, by class.
+const pits = html => [...html.slice(html.indexOf('class="pits-in sm-tonight"')).split("</div>")[0].matchAll(/<i class="pit([^"]*)"/g)].map(m => m[1].trim());
+test("Tonight's bar: filled for pages read, an outline for the page you're on", () => {
+  // p. 190 ends Mayo 15; 191 and 192 start Mayo 16.
+  assert.deepEqual(pits(study("2026-12-21", withStudy({"2026-12-20": 76})).html()), ["cur"]);
+  assert.deepEqual(pits(study("2026-12-21", withStudy({"2026-12-20": 79})).html()), ["cur", "", ""]);
+  assert.deepEqual(pits(study("2026-12-21", withStudy({"2026-12-20": 79, "2026-12-21": 80})).html()), ["lit", "cur", ""]);
+});
+test("Study gives the book's page count once, in tonight's card", () => {
+  const h = study("2026-12-21", withStudy({"2026-12-20": 76}));
+  assert.equal((h.html().replace(/<[^>]+>/g, "").match(/76 ?(\/|of) ?460/g) || []).length, 1);
+  assert.match(h.html(), /<h1 class="title">Study<\/h1><div class="ph-meta mono">Block 7 · Consults SBH<\/div>/);
+  h.click("studytab", {tab: "p"});
+  assert.equal((h.html().replace(/<[^>]+>/g, "").match(/76 ?(\/|of) ?460/g) || []).length, 1);
+  // Past Year 1 there's no block to name.
+  assert.doesNotMatch(study("2027-07-02", withStudy({"2027-07-01": 440})).html().split("segtabs")[0], /ph-meta/);
+});
+test("Week's Study card gives every page left tonight, not only the first stop's", () => {
+  const card = log => /class="card studycard.*?<\/section>/.exec(load({today: "2026-12-21", state: withStudy(log)}).html())[0];
+  assert.match(card({"2026-12-20": 76}), /<b>pp\. 190, 191–192<\/b><span class="sc-sub">Stop 1 of 2 · Mayo 15 · /);
+  assert.match(card({"2026-12-20": 76, "2026-12-21": 77}), /<b>pp\. 191–192<\/b><span class="sc-sub">Stop 2 of 2 · Mayo 16 · /);
+  assert.match(card({"2026-12-20": 79}), /<b>pp\. 193–195<\/b>/);
+});
+test("Week keeps the Study card past June 2027, while the book has pages left", () => {
+  const h = load({today: "2027-07-02", state: withStudy({"2027-07-01": 440})});
+  assert.match(h.html(), /Year 1 done/);
+  assert.match(h.html(), /class="card studycard" data-action="studyopen"/);
+});
+test("the Pause sheet says what a pause does now: the finish date moves", () => {
+  const h = study("2026-12-21", withStudy({"2026-12-20": 76}));
+  h.click("studytab", {tab: "p"}); h.click("studypause");
+  assert.match(h.html(), /No pages on those nights\. The finish date moves back; your other nights stay the same\./);
+  assert.doesNotMatch(h.html(), /re-spread/);
+});
+
 test("study rides in the backup, and old backups load with an empty study", () => {
   const h = load({today: "2026-09-30", state: withStudy({"2026-09-30": 3})});
   assert.deepEqual(JSON.parse(h.val("Store.exportJSON()")).study.log, {"2026-09-30": 3});

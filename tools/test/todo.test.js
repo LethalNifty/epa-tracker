@@ -146,7 +146,7 @@ test("a to-do's row in Agenda opens it, and a done one is struck through", () =>
   h.click("agview", {view: "m"});
   assert.match(h.html(), /<button class="ag-row k-todo" data-action="agopen" data-id="a1">/);
   assert.match(h.html(), /<button class="ag-row k-todo done" data-action="agopen" data-id="a2">/);
-  assert.equal(h.val(`agMarks("2026-11-10").ev`), 1, "a done to-do isn't marked");
+  assert.deepEqual(h.val(`agMarks("2026-11-10").ev`), ["todo"], "a done to-do isn't marked");
   assert.equal(h.val(`agNext(callNow())`).id, "a3", "nor is it next");
   h.click("agopen", {id: "a1"});
   assert.match(h.html(), /aria-label="Edit to-do"/);

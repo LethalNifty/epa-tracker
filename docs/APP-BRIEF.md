@@ -52,7 +52,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 
 **Study** (Tonight | Plan):
 - pass 1 of Mayo Board Review in book order, with Yamada pages where Mayo is thin: your pages a night (2 to 5, default 3) every night but Thursday, with call nights, late work shifts in Agenda (on at 20:00 and three hours more, like an ICU night) and pauses off, until the book is done (past June 2027 if need be)
-- tonight leads with the stop you're on (book and chapter, title, pages, PDF pages); a night across books lists every stop below it, read ones ticked
+- tonight leads with the stop you're on (book and chapter, title, pages, PDF pages) and a bar of its pages, filled once read and an outline for the one you're on; a night across books lists every stop below it, read ones ticked
 - three or four Royal College-style short-answer questions on those pages, a quiz after reading (hidden until Done or Start the quiz)
 - buttons for Done, Stopped elsewhere and Not tonight; a missed night moves the finish date and never adds pages to tonight
 - the footer: pages read of the book and the finish date, which allows for call nights past the call schedule GI Hub has

@@ -69,6 +69,12 @@ test("a new event's colour is kept with its unsent words", () => {
   assert.equal(h.val("DRAFT_OF.ag(agSheet)").c, "soc");
 });
 
+test("the week strip's dots take each event's colour; a to-do's is an outline", () => {
+  const h = agenda("2026-11-23", [ev("a1", "Toronto", "2026-11-24", null, null, {c: "soc"}), ev("a2", "GI rounds", "2026-11-24", "12:00", "13:00", {c: "work"}),
+    ev("a3", "Run", "2026-11-25", "07:00", "08:00"), ev("a4", "Reply", "2026-11-25", "09:00", null, {todo: {q: "", tom: 0, done: null}})]);
+  const dots = day => [...new RegExp(`data-day="${day}".*?</button>`).exec(h.html())[0].matchAll(/<i class="m-ev ([\w-]+)">/g)].map(m => m[1]);
+  assert.deepEqual([dots("2026-11-24"), dots("2026-11-25")], [["c-soc", "c-work"], ["c-pers", "c-todo"]]);
+});
 test("the day's list marks each of your events with its colour", () => {
   const h = agenda("2026-11-23", [ev("a1", "GI rounds", "2026-11-23", "12:00", "13:00", {c: "work"}), ev("a2", "Soccer", "2026-11-23", "20:00", "21:00")]);
   h.click("agview", {view: "m"});

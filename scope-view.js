@@ -295,7 +295,8 @@ function scopeLogHTML() {
   } else {
     h += `<section class="sec"><div class="sec-head"><h2>Today</h2><span class="mono">${today.length ? today.reduce((a, c) => a + scopeFams(c).length, 0) + " logged" : "Nothing yet"}</span></div>` +
       (today.length ? `<div class="card list slist">${today.map(scopeRowHTML).join("")}</div>` : `<div class="card empty">Say your first case of the day above.</div>`) + `</section>`;
-    h += `<section class="sec"><div class="sec-head"><h2>Earlier</h2><span class="mono">${s.cases.length} cases</span></div>` +
+    const n = s.cases.length - today.length;
+    h += `<section class="sec"><div class="sec-head"><h2>Earlier</h2><span class="mono">${n} case${n === 1 ? "" : "s"}</span></div>` +
       `<div class="qwrap slim">${ic("search")}<input id="scopeq" type="search" placeholder="Search staff, procedure, finding" aria-label="Search cases" ` +
       `autocomplete="off" autocapitalize="off" value="${esc(scopeSearch)}" data-scopefield="search"></div><div id="scoperecent">${scopeRecentHTML()}</div></section>`;
   }

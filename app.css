@@ -1376,7 +1376,8 @@ a.src:active { background: var(--wall-3); }
 .mk i { display: block; }
 .m-call { width: 10px; height: 2px; border-radius: 1px; background: var(--kc-call); }
 .m-read { width: 5px; height: 5px; border-radius: 50%; background: var(--flu); }
-.m-ev { width: 5px; height: 5px; border-radius: 50%; background: var(--nbi); }
+.m-ev { width: 5px; height: 5px; border-radius: 50%; background: var(--k, var(--nbi)); }
+.m-ev.c-todo { background: none; box-shadow: inset 0 0 0 1.2px var(--kc-todo); }
 .m-hol { width: 5px; height: 5px; border-radius: 1px; background: var(--kc-hol); }
 .ag-list { padding: 4px 14px; }
 .ag-row { position: relative; display: grid; grid-template-columns: 46px 14px 1fr; gap: 8px; align-items: start; width: 100%; padding: 11px 0; text-align: left; }
@@ -1574,10 +1575,10 @@ a.src:active { background: var(--wall-3); }
 .kal-cat.on .kal-sw { background: #2b0d3f; }
 .kal-sw { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--k); }
 /* Each of your events in its colour (last, so it wins over each kind's own). */
-:is(.kal-ev, .kal-bar, .kal-span, .kal-chip, .ag-row, .kal-cat, .kal-sw).c-work { --k: var(--kc-work); }
-:is(.kal-ev, .kal-bar, .kal-span, .kal-chip, .ag-row, .kal-cat, .kal-sw).c-pers { --k: var(--kc-pers); }
-:is(.kal-ev, .kal-bar, .kal-span, .kal-chip, .ag-row, .kal-cat, .kal-sw).c-soc { --k: var(--kc-soc); }
-:is(.kal-ev, .kal-bar, .kal-span, .kal-chip, .ag-row, .kal-cat, .kal-sw).c-trav { --k: var(--kc-trav); }
+:is(.kal-ev, .kal-bar, .kal-span, .kal-chip, .ag-row, .kal-cat, .kal-sw, .m-ev).c-work { --k: var(--kc-work); }
+:is(.kal-ev, .kal-bar, .kal-span, .kal-chip, .ag-row, .kal-cat, .kal-sw, .m-ev).c-pers { --k: var(--kc-pers); }
+:is(.kal-ev, .kal-bar, .kal-span, .kal-chip, .ag-row, .kal-cat, .kal-sw, .m-ev).c-soc { --k: var(--kc-soc); }
+:is(.kal-ev, .kal-bar, .kal-span, .kal-chip, .ag-row, .kal-cat, .kal-sw, .m-ev).c-trav { --k: var(--kc-trav); }
 /* Agenda: notes in your words, each with Event, To-do and Delete. */
 .ag-notes { padding: 4px 14px; }
 .agnote { padding: 12px 0; }
@@ -1850,13 +1851,13 @@ input[type=date]::-webkit-date-and-time-value, .lbl > input[type=time]::-webkit-
   45% { background: var(--flu-ink); box-shadow: 0 0 18px 3px rgba(255, 200, 114, .8); transform: scale(1.18); }
   100% { background: var(--flu); box-shadow: 0 0 7px rgba(255, 200, 114, .35); transform: scale(1); } }
 .pit.stain { animation: stain .75s var(--ease-out) both; animation-delay: calc(var(--k) * 90ms + 160ms); }
-/* Tonight's stop: its pages as one thin bar (read in full gold, the page you're
-   on brighter, the rest a faint track), then every stop of the night, read ones ticked. */
+/* Tonight's stop: its pages as one thin bar (gold once read, an outline for the
+   page you're on, the rest a faint track), then every stop of the night, read ones ticked. */
 .sm-tonight { margin-top: 14px; gap: 4px; }
-.sm-tonight .pit { flex: 1 1 0; max-width: none; height: 4px; aspect-ratio: auto; border-radius: 2px; animation: none; box-shadow: none;
+.sm-tonight .pit { flex: 1 1 0; max-width: none; height: 7px; aspect-ratio: auto; border-radius: 3.5px; animation: none; box-shadow: none;
   background: color-mix(in srgb, var(--flu) 16%, transparent); }
 .sm-tonight .pit.lit { background: var(--flu); }
-.sm-tonight .pit.tn:first-child, .sm-tonight .pit.lit + .pit.tn { background: color-mix(in srgb, var(--flu) 60%, transparent); }
+.sm-tonight .pit.cur { background: none; box-shadow: inset 0 0 0 1.5px var(--flu); }
 .sm-stops { list-style: none; margin: 16px 0 0; padding: 10px 0 0; border-top: 1px solid rgba(255, 200, 114, .1); display: grid; gap: 2px; }
 .sm-stops .st-h { display: flex; justify-content: space-between; padding-bottom: 4px; color: var(--faint); font-size: 11px; letter-spacing: .06em; }
 .sm-stops li:not(.st-h) { display: grid; grid-template-columns: 18px auto 1fr auto; gap: 8px; align-items: center; min-height: 28px; font-size: 13px; }

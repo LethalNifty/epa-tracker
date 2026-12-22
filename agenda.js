@@ -505,11 +505,11 @@ function agDay(iso, ctx) {
   rows.sort((p, q) => rank(p) - rank(q) || (at(p) < at(q) ? -1 : at(p) > at(q) ? 1 : 0) || AG_KIND_ORDER[p.k] - AG_KIND_ORDER[q.k]);
   return (hol ? [{k: "hol", t: hol, sub: "", from: null, to: null}] : []).concat(rows);
 }
-// What the strip and the month mark on a day.
+// What the strip and the month mark on a day; ev: each event's colour (or todo).
 function agMarks(iso, ctx) {
   const rows = agDay(iso, ctx);
   return {hol: agHoliday(iso), call: rows.some(r => r.k === "call"), read: rows.some(r => r.k === "read" && !r.off),
-    ev: rows.filter(r => r.k === "ev" || r.k === "all" || (r.k === "todo" && !r.done)).length};
+    ev: rows.filter(r => r.k === "ev" || r.k === "all" || (r.k === "todo" && !r.done)).map(r => r.k === "todo" ? "todo" : r.c || "pers")};
 }
 // Your next event or to-do (not one that's done) in the coming week, or null: for Week's Next line.
 function agNext(now) {

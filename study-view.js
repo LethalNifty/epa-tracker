@@ -56,13 +56,13 @@ function studyPitsHTML(it, cur, tn, opts = {}) {
 // ---- Tonight: the hero ---------------------------------------------------------------
 // A reading night leads with the stop you're on (the first reading not yet
 // read): its book and chapter, title, pages, PDF pages, and a pit for each of
-// tonight's pages there. A night across readings lists every stop below,
+// tonight's pages there (filled once read, an outline for the one you're on). A night across readings lists every stop below,
 // those read ticked, so the order through the books is plain.
 function studyStopsHTML(t) {
   const stops = studyStops(t.from, t.to, t.now), k = Math.max(0, stops.findIndex(x => !x.done)), x = stops[k];
   const one = x.a === x.z, pp = one ? String(x.a) : x.a + "–" + x.z;
   let pits = "";
-  for (let i = x.from; i < x.to; i++) pits += `<i class="pit${i < t.now ? " lit" : " tn"}" style="--k:${i - x.from}"></i>`;
+  for (let i = x.from; i < x.to; i++) pits += `<i class="pit${i < t.now ? " lit" : i === Math.max(t.now, x.from) ? " cur" : ""}"></i>`;
   let h = `<div class="sm-ch mono">${stops.length > 1 ? `Stop ${k + 1} of ${stops.length} · ` : ""}${studyShort(x.item)}</div>` +
     `<div class="sm-title">${esc(studyTitle(x.item))}</div>` +
     `<div class="sm-pp${pp.length > 9 ? " long" : ""}"><span class="mono">${one ? "p." : "pp."}</span><b>${pp}</b></div>` +
@@ -422,9 +422,9 @@ function studySwitchHTML() {
   return `<div class="segtabs" role="group" aria-label="Study views">${b("t", "Tonight")}${b("p", "Plan")}</div>`;
 }
 function viewStudy() {
-  const st = studyState(), {today, t} = st, S = studySeq(), blk = blockFor(today), going = t.kind !== "complete";
+  const st = studyState(), {today, t} = st, blk = blockFor(today), going = t.kind !== "complete";
   let h = `<header class="ph"><p class="eyebrow mono">Mayo Board Review · Pass 1</p><h1 class="title">Study</h1>` +
-    `<div class="ph-meta mono"><b>${t.now}</b>/${S.total} pages${blk ? ` · Block ${blk.num} · ${esc(blk.name)}` : ""}</div></header>` +
+    (blk ? `<div class="ph-meta mono">Block ${blk.num} · ${esc(blk.name)}</div>` : "") + `</header>` +
     studySwitchHTML() + warningsHTML(today);
   if (studyTab === "p") {
     if (going) h += studyNextHTML(st);
@@ -447,8 +447,9 @@ function studyCardHTML() {
   else if (t.kind === "read" && !t.done) {
     const stops = studyStops(t.from, t.to, t.now), k = Math.max(0, stops.findIndex(x => !x.done)), x = stops[k];
     const nq = studyqFor(t.from, t.to).length;
-    lbl = "Tonight"; main = (x.a === x.z ? "p. " + x.a : "pp. " + x.a + "–" + x.z);
-    sub = (nq ? `${nq} questions after · ` : "") + (stops.length > 1 ? `Stop ${k + 1} of ${stops.length} · ` : "") + studyShort(x.item) + " · " + studyTitle(x.item);
+    // Tonight's pages from the stop you're on; the line under them names it.
+    lbl = "Tonight"; main = (t.to - x.from === 1 ? "p. " : "pp. ") + studyPP(x.from, t.to);
+    sub = (nq ? `${nq} question${nq === 1 ? "" : "s"} after · ` : "") + (stops.length > 1 ? `Stop ${k + 1} of ${stops.length} · ` : "") + studyShort(x.item) + " · " + studyTitle(x.item);
   } else if (t.kind === "read" && t.done) {
     lbl = "Tonight"; main = "Reading done"; cls = " done";
     sub = t.next ? `Next ${studyDay(t.next.day)} · pp. ${studyPP(t.next.from, t.next.to)}` : "Nothing more tonight";
@@ -531,7 +532,7 @@ function studySheetHTML() {
   const today = getToday(), k = fmtDate(today), d = n => fmtDate(studyAddDays(today, n));
   const wed = d((3 - today.getDay() + 7) % 7);
   const chip = (a, b, label) => `<button class="pick ghost${sh.a === a && sh.b === b ? " on" : ""}" data-action="studypausechip" data-a="${a}" data-b="${b}">${label}</button>`;
-  return head("Pause reading", "Those nights drop out and the pages re-spread over the rest of the block.") +
+  return head("Pause reading", "No pages on those nights. The finish date moves back; your other nights stay the same.") +
     `<div class="datechips">${chip(k, k, "Tonight")}${chip(k, wed, "To Wednesday")}${chip(k, d(6), "7 days")}${chip(k, d(13), "2 weeks")}</div>` +
     `<label class="lbl mono">From<input type="date" value="${esc(sh.a)}" data-studyfield="a"></label>` +
     `<label class="lbl mono">To<input type="date" value="${esc(sh.b)}" data-studyfield="b"></label>` +
