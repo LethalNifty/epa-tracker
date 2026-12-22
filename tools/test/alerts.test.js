@@ -165,6 +165,13 @@ test("no 20:00 reading reminder on a night you're on call", () => {
     ["2026-10-26", "2026-10-27", "2026-11-02", "2026-11-04", "2026-11-06"]);
 });
 
+test("nor on a night shift's night; the shift itself never counts as call", () => {
+  const shift = ev("n1", "ICU night shift", "2026-11-02", "16:00", "08:00", {d2: "2026-11-03", c: "work"}), h = phone("2026-10-26T07:00", [shift]);
+  assert.deepEqual(planOf(h, ["study"]).map(a => a[1].slice(0, 10)).filter(d => d <= "2026-11-06"),
+    ["2026-10-26", "2026-10-27", "2026-11-04", "2026-11-06"]);
+  assert.deepEqual(planOf(h, ["call"]), planOf(phone("2026-10-26T07:00"), ["call"]));
+});
+
 test("reading reminders run past June until the book is read", () => {
   const at0 = log => { const h = load({today: "2027-05-31", state: state({}, {study: {log, q: {}, pauses: []}})}); h.setNow("2027-05-31T07:00"); return h; };
   const days = planOf(at0({}), ["study"]).map(a => a[1].slice(0, 10));

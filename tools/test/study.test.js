@@ -95,6 +95,15 @@ test("a call night is one you're on call at 20:00; post-call is a reading night"
   assert.equal(v(`studyNightKind(${D("2026-10-06")}, ${s}, [])`), "read");
 });
 
+test("a work shift takes the night when it's on at 20:00 and runs three hours more", () => {
+  const k = (s, e, day = "2027-01-02") => v(`studyNightKind(${D(day)}, [{s: ${s}, e: ${e}, work: true}], [])`);
+  assert.equal(k(H("2027-01-02", 16), H("2027-01-03", 8)), "shift");
+  assert.equal(k(H("2027-01-02", 16), H("2027-01-03", 8), "2027-01-03"), "read", "the night after it");
+  assert.equal(k(H("2027-01-02", 15), H("2027-01-02", 23)), "shift");
+  assert.equal(k(H("2027-01-02", 18), H("2027-01-02", 21)), "read", "an evening meeting");
+  assert.equal(k(H("2027-01-02", 8), H("2027-01-02", 20)), "read", "a day shift to 20:00");
+});
+
 test("a pause covers its first and last day", () => {
   const p = `[{a: "2026-10-05", b: "2026-10-07"}]`;
   assert.equal(v(`studyNightKind(${D("2026-10-05")}, [], ${p})`), "pause");
@@ -289,6 +298,10 @@ test("the call schedule GI Hub knows runs to the end of the last block with call
   const h = v(`(() => { const h = studyCallHorizon([${nights}]); return {end: fmtDate(h.end), lost: h.lost, rate: h.rate}; })()`);
   assert.deepEqual(h, {end: "2026-12-16", lost: 5, rate: 5 / 24});
   assert.deepEqual(v("studyCallHorizon([])"), {end: null, lost: null, rate: 5 / 24});
+  // Shifts aren't call: they neither stretch the call schedule nor count in its share.
+  const shift = `{s: ${H("2027-01-02", 16)}, e: ${H("2027-01-03", 8)}, work: true}`;
+  assert.deepEqual(v(`studyCallHorizon([${shift}])`), {end: null, lost: null, rate: 5 / 24});
+  assert.deepEqual(v(`studyCallHorizon([${nights}, ${shift}]).lost`), h.lost);
 });
 
 test("finish: the last reading night, allowing for call past the schedule GI Hub knows", () => {

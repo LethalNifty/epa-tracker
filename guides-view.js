@@ -74,7 +74,7 @@ function guidesLinkHTML(d, alt) {
 // the fellows' edition, which has no Study).
 function guidesReadHTML(t) {
   const s = Store.state.study, now = FELLOWS || !t.ch.length ? 0 : studyCursorNow(s.log);
-  const f = FELLOWS || !t.ch.length ? null : studyFinish(getToday(), s, callStretches(CallStore.list())), out = [];
+  const f = FELLOWS || !t.ch.length ? null : studyFinish(getToday(), s, studyStretchList()), out = [];
   for (const ch of t.ch) {
     const c = typeof STUDY_CH !== "undefined" && STUDY_CH[ch];
     if (!c) continue;

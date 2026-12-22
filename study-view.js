@@ -7,13 +7,12 @@
 // ic, Store, showToast, render) when they run, never while this file loads.
 
 let studySheet = null, studySheetFresh = false, studyStain = null, studyIntroDone = false;
-const STUDY_WHY = {thu: "Thursday: soccer night.", weekend: "The weekend.", call: "You're on call tonight.",
+const STUDY_WHY = {thu: "Thursday: soccer night.", weekend: "The weekend.", call: "You're on call tonight.", shift: "You're on shift tonight.",
   pause: "Reading is paused.", skip: "Skipped tonight.", before: "The plan starts Wednesday."};
 let studyRevealed = new Set();
 let studyQuizOpen = null;   // "from-to" of a quiz started before the pages were marked read
 
 const studyDay = d => `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
-const studyStretchList = () => callStretches(CallStore.list());
 // Tonight is a reading night and its pages aren't read yet (Week leads with them in the evening).
 function studyDueTonight() {
   const {t} = studyState();
@@ -277,14 +276,14 @@ function studyNightsHTML(st) {
       let mark = "";
       if (x.state === "done" || (x.state === "today" && x.kind === "read" && t.done)) mark = ic("check");
       else if (x.kind === "read" && x.pages) mark = `<b>${x.pages}</b>`;
-      else if (x.kind === "call") mark = `<span class="ng-call"></span>`;
+      else if (x.kind === "call" || x.kind === "shift") mark = `<span class="ng-call"></span>`;
       else if (x.state === "extra") mark = `<span class="ng-dot"></span>`;
       rows += `<div class="${cls}" title="${studyDay(x.date)}"><span class="ng-d">${x.date.getDate()}</span>${mark}</div>`;
     }
     rows += `</div>`;
   }
   const legend = `<div class="ng-legend mono"><span><i class="lg read"></i>Pages planned</span><span><i class="lg done"></i>Read</span>` +
-    `<span><i class="lg call"></i>Call</span><span><i class="lg pause"></i>Paused</span></div>`;
+    `<span><i class="lg call"></i>Call</span>${nights.some(x => x.kind === "shift") ? `<span><i class="lg shift"></i>Shift</span>` : ""}<span><i class="lg pause"></i>Paused</span></div>`;
   return `<section class="sec"><div class="sec-head"><h2>Nights</h2><span class="mono">${b <= 13 ? `Block ${b} · ` : ""}${blockDates(b)}</span></div>` +
     `<div class="card nights"><div class="ng-days mono"><span></span>${heads}</div>${rows}${legend}</div></section>`;
 }
@@ -375,7 +374,7 @@ function studyFinishHTML(st) {
     `<span class="goal-line" style="left:${goal}%"></span><span class="today-line" style="left:${now}%"></span>` +
     `<div class="axis mono"><span>Sep 30</span>${now > 26 && now < goal - 16 ? `<span class="t" style="left:${now}%">Today</span>` : ""}` +
     `<span style="left:${goal}%">Jun 2</span></div></div></div>` +
-    `<p class="rnote">Thursdays, call nights and pauses are off. ${allow}A missed night moves this date; it never adds pages to tonight.</p></div></section>`;
+    `<p class="rnote">Thursdays, call nights, night shifts and pauses are off. ${allow}A missed night moves this date; it never adds pages to tonight.</p></div></section>`;
 }
 
 // ---- Questions by section -----------------------------------------------------------------------
@@ -437,7 +436,7 @@ function viewStudy() {
   if (going) h += studyNightsHTML(st);
   return h + `<p class="bfoot">Printed page numbers. Edge's page box counts PDF pages: in Mayo, printed + 15. ` +
     `Yamada's PDF page numbers are shown with each night's pages. ` +
-    `Reading nights are every night but Thursday; call nights are skipped. Reading extra on any night moves the finish date up.</p>`;
+    `Reading nights are every night but Thursday; call nights and night shifts are skipped. Reading extra on any night moves the finish date up.</p>`;
 }
 
 // ---- Week: the Tonight card -------------------------------------------------------------------------------

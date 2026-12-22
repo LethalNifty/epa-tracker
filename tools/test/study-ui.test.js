@@ -112,6 +112,35 @@ test("a call night is a night off", () => {
   assert.match(h.html(), /You're on call tonight\./);
 });
 
+// A phone with these events in Agenda, and its bookmark a few pages in.
+const NIGHT = {id: "n1", t: "ICU night shift", d: "2027-01-02", d2: "2027-01-03", s: "16:00", e: "08:00", c: "work"};
+const phoneWith = (today, items) => load({today, state: state({}, {study: {log: {"2026-12-30": 74}, q: {}, pauses: []}, agenda: {items}})});
+test("a night shift in Agenda is a night off: Study, its Nights, the day in Agenda, and the finish date", () => {
+  const h = phoneWith("2027-01-02", [NIGHT]);
+  h.click("tab", {page: "study"});
+  assert.match(h.html(), /You're on shift tonight\./);
+  assert.match(h.html(), /<div class="ng k-shift s-today" title="Sat 2 Jan"><span class="ng-d">2<\/span><span class="ng-call"><\/span><\/div>/);
+  assert.match(h.html(), /<span><i class="lg shift"><\/i>Shift<\/span>/);
+  assert.match(h.html(), /every night but Thursday; call nights and night shifts are skipped\./);
+  const row = h.val(`agDay("2027-01-02").find(r => r.k === "read")`);
+  assert.deepEqual([row.t, row.sub, row.off], ["No reading tonight", "On shift", true]);
+  // The brief, for a notification worded without the app open.
+  assert.equal(h.val(`remindBrief(callNow()).study.nights[0].kind`), "shift");
+  const nights = items => { const p = phoneWith("2026-12-31", items); return p.val(`studyAhead(getToday(), Store.state.study, studyStretchList(), {until: agDate("2027-01-06")}).map(n => fmtDate(n.day))`); };
+  assert.deepEqual(nights([]).filter(d => !nights([NIGHT]).includes(d)), ["2027-01-02"]);
+  // No shifts in the block, no key for one.
+  const g = phoneWith("2027-01-02", []);
+  g.click("tab", {page: "study"});
+  assert.doesNotMatch(g.html(), /lg shift|on shift/);
+});
+test("only work takes a reading night: not a party, an evening meeting, or a work day without hours; a repeating shift does each time", () => {
+  const kinds = (items, days) => { const h = phoneWith("2027-01-02", items); return days.map(d => h.val(`studyNightKind(agDate("${d}"), studyStretchList(), [])`)); };
+  const {c, ...plain} = NIGHT;
+  for (const x of [plain, {...NIGHT, c: "soc"}, {...NIGHT, d2: null, s: "18:00", e: "21:30"}, {...NIGHT, s: null, e: null}])
+    assert.deepEqual(kinds([x], ["2027-01-02"]), ["read"], JSON.stringify(x));
+  assert.deepEqual(kinds([{...NIGHT, rep: "w", until: "2027-01-10"}], ["2027-01-02", "2027-01-03", "2027-01-09", "2027-01-16"]), ["shift", "read", "shift", "read"]);
+});
+
 test("pause: the sheet saves a range and tonight becomes a night off", () => {
   const h = study("2026-10-05");
   h.click("studypause");

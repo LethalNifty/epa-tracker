@@ -127,6 +127,19 @@ function agAlertsClean(list) {
 const agAlerts = it => (Array.isArray(it.al) ? agAlertsClean(it.al) : AG_ALERT_DEFAULT).filter(c => agAlertDay(c) || !!it.s);
 // A day at a time ("HH:MM") by this phone's clock, as a moment.
 const agStamp = (iso, hm) => { const d = agDate(iso); d.setHours(+hm.slice(0, 2), +hm.slice(3)); return d.getTime(); };
+// Your work events that could take a reading night (an ICU night), start to
+// end, for Study: those that end at 23:00 or later, or on another day. One that
+// repeats is followed for two years from today.
+function agLateShifts() {
+  const out = [], last = agAddDays(fmtDate(getToday()), 730);
+  for (const it of (Store.state.agenda || {}).items || []) {
+    if (it.c !== "work" || !it.s || !it.e || (!it.d2 && it.e < "23:00")) continue;
+    const add = d => out.push({s: agStamp(d, it.s), e: agStamp(it.d2 ? agAddDays(d, agDiff(it.d, it.d2)) : d, it.e), work: true});
+    if (!it.rep) add(it.d);
+    else for (let d = it.d; d <= last && !(it.until && d > it.until); d = agAddDays(d, 1)) if (agStartsOn(it, d)) add(d);
+  }
+  return out;
+}
 // The same date n months before, or that month's last day.
 function agMonthsBack(iso, n) {
   const [y, m, d] = iso.split("-").map(Number);
@@ -425,7 +438,7 @@ function agSetUsual(u) { agState().usual = agUsualClean(u); Store.save(); }
 // What a day's rows read from: call, the study plan and today. One per
 // redraw, so each block's reading plan is worked out once.
 function agCtx() {
-  return {stretches: callStretches(CallStore.list()), study: Store.state.study, today: getToday(), nights: {}};
+  return {stretches: callStretches(CallStore.list()), taken: studyStretchList(), study: Store.state.study, today: getToday(), nights: {}};
 }
 const agHM = t => { const d = new Date(t); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
 // Usual-week blocks, named for the rotation ("Consults SBH"); none on a holiday.
@@ -450,15 +463,15 @@ function agCallRows(iso, ctx) {
 // The night's reading: its pages ahead, done once read, or why there's none.
 function agReadRow(iso, ctx) {
   const s = ctx.study, d = agDate(iso), today = fmtDate(ctx.today), b = studyBlockOf(d);
-  const nights = ctx.nights[b] || (ctx.nights[b] = studyNights(b, ctx.today, s, ctx.stretches));
+  const nights = ctx.nights[b] || (ctx.nights[b] = studyNights(b, ctx.today, s, ctx.taken));
   const x = nights.find(n => n.key === iso);
   if (!x) return null;
   const row = (t, sub, more) => ({k: "read", t, sub, from: "20:00", to: null, ...more});
   if (x.state === "done" || x.state === "extra") return row("Reading done", "", {done: true});
-  if (iso === today && x.kind === "read" && studyTonight(ctx.today, s, ctx.stretches).done) return row("Reading done", "", {done: true});
+  if (iso === today && x.kind === "read" && studyTonight(ctx.today, s, ctx.taken).done) return row("Reading done", "", {done: true});
   // A night off says why only when it would have been a reading night.
   if (iso < today || (x.kind !== "read" && !STUDY_NIGHTS.includes(d.getDay()))) return null;
-  if (x.kind === "call") return row("No reading tonight", "On call", {off: true});
+  if (x.kind === "call" || x.kind === "shift") return row("No reading tonight", x.kind === "call" ? "On call" : "On shift", {off: true});
   if (x.kind === "pause" || x.kind === "skip") return row("No reading tonight", x.kind === "skip" ? "Not tonight" : "Paused", {off: true});
   if (x.kind !== "read" || !x.run) return null;
   const pcs = studyPieces(x.run[0], x.run[1]);

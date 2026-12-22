@@ -201,10 +201,19 @@ function studyStops(from, to, now) {
 const studyMidnight = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const studyAddDays = (d, k) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + k);
 const studyEveningMs = d => new Date(d.getFullYear(), d.getMonth(), d.getDate(), STUDY_EVENING).getTime();
+// What can take a reading night: call, and the late shifts in Agenda, each
+// marked work: true.
+function studyStretchList() { return callStretches(CallStore.list()).concat(agLateShifts()); }
 // On call at 20:00 that day.
 function studyCallNight(day, stretches) {
   const t = studyEveningMs(day);
-  return (stretches || []).some(st => st.s <= t && t < st.e);
+  return (stretches || []).some(st => !st.work && st.s <= t && t < st.e);
+}
+// On a work shift at 20:00 that runs three hours more; an evening meeting
+// leaves time to read.
+function studyShiftNight(day, stretches) {
+  const t = studyEveningMs(day);
+  return (stretches || []).some(st => st.work && st.s <= t && t + 3 * HOUR_MS <= st.e);
 }
 // The pause covering a day, or null. A one-night "Not tonight" is a pause
 // with skip set.
@@ -219,6 +228,7 @@ function studyNightKind(day, stretches, pauses) {
   const p = studyPaused(day, pauses);
   if (p) return p.skip ? "skip" : "pause";
   if (studyCallNight(day, stretches)) return "call";
+  if (studyShiftNight(day, stretches)) return "shift";
   const wd = day.getDay();
   if (wd === 4) return "thu";
   if (!STUDY_NIGHTS.includes(wd)) return "weekend";
@@ -285,7 +295,7 @@ function studyNextNight(day, stretches, pauses) {
   return null;
 }
 // Everything the Study tab and the Week card say about tonight.
-// kind: "read" | "before" | "pause" | "skip" | "call" | "thu" | "complete"
+// kind: "read" | "before" | "pause" | "skip" | "call" | "shift" | "thu" | "complete"
 function studyTonight(day, st, stretches) {
   const S = studySeq(), s = st || studyBlank(), pauses = s.pauses, per = studyPer(s);
   const now = studyCursorNow(s.log), c0 = Math.min(studyCursorBefore(s.log, day), now);
@@ -346,7 +356,7 @@ function studyAhead(day, st, stretches, opts = {}) {
 // it knows. Past that, the finish date allows for call nights at that block's
 // share of its non-Thursday nights, or STUDY_CALL_GUESS with none known.
 function studyCallHorizon(stretches) {
-  const list = stretches || [];
+  const list = (stretches || []).filter(x => !x.work);
   if (!list.length) return {end: null, lost: null, rate: STUDY_CALL_GUESS};
   const b = studyBlockOf(new Date(Math.max(...list.map(x => x.s))));
   let nights = 0, lost = 0;

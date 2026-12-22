@@ -80,7 +80,7 @@ function remindBrief(now) {
   }
   const call = callStretches(CallStore.list()).filter(st => st.e > now).slice(0, 16)
     .map(st => ({s: st.s, e: st.e, segs: st.segs.map(x => ({s: x.s, e: x.e, hsc: x.hsc, stb: x.stb, so: x.so}))}));
-  const str = callStretches(CallStore.list()), day = new Date(now);
+  const str = studyStretchList(), day = new Date(now);
   const nights = studyBriefNights(day, Store.state.study, str).map(n => {
     const qn = n.to > n.from && typeof studyqFor === "function" ? studyqFor(n.from, n.to).length : 0;
     return qn ? {...n, qn} : n;

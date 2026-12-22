@@ -99,7 +99,7 @@ const guidesSearch = (topics, q) => guidesScored(topics, q).map(x => x.item);
 // The Mayo chapters (and Yamada readings) your bookmark covers in this block.
 // The fellows' edition has no Study, so none there.
 function guidesBlockReading(num) {
-  const its = FELLOWS || !num ? [] : studyBlockItems(num, getToday(), Store.state.study, callStretches(CallStore.list()));
+  const its = FELLOWS || !num ? [] : studyBlockItems(num, getToday(), Store.state.study, studyStretchList());
   return {ch: its.filter(it => it.ch).map(it => it.ch), items: its.map(it => it.id).filter(id => GUIDES_BY_ITEM[id])};
 }
 // Topics for this block: first what this block's reading covers, then what
