@@ -254,6 +254,80 @@ test("Neoral's card carries its label's boxed warning, interactions, IV reaction
   for (const re of [/creatinine over 30%/i, /PUVA/]) says("cyclosporine", "hcNeoral", "monitor", re);
 });
 
+test("all four anti-TNF cards carry the hepatitis B, fungal area, vaccine, blood count and demyelination warnings of their own label", () => {
+  const src = {infliximab: "hcRemicade", adalimumab: "hcHumira", golimumab: "hcSimponi", certolizumab: "hcCimzia"};
+  for (const [id, k] of Object.entries(src)) {
+    says(id, k, "avoid", /HBsAg-positive.*months after stopping/i);
+    says(id, k, "avoid", /histoplasmosis, blastomycosis or coccidioidomycosis/i);
+    says(id, k, "avoid", /live vaccines.*other biologics/i);
+    // The labels ask for caution, not great caution.
+    says(id, k, "avoid", /demyelinating disease.*: caution/i);
+    says(id, k, "avoid", /NYHA III or IV.*caution/i);
+    says(id, k, "harm", /blood: low counts/i);
+    says(id, k, "harm", /new psoriasis/i);
+  }
+  const ms = SITS.find(s => s.id === "ms");
+  for (const id of Object.keys(src)) {
+    assert.ok(ms.r[id], id + " is missing from MS or optic neuritis");
+    assert.equal(ms.r[id][0], "avoid", id);
+    assert.doesNotMatch(ms.r[id][1], /great caution/i, id);
+    assert.ok(keys(["", ms.r[id][2]]).includes(src[id]), id);
+  }
+});
+
+test("Remicade's card carries its label's allergy, liver, re-induction and after-infusion rules", () => {
+  says("infliximab", "hcRemicade", "avoid", /mouse protein/i);
+  says("infliximab", "hcRemicade", "avoid", /no more than 5 mg\/kg/i);
+  says("infliximab", "hcRemicade", "avoid", /BCG bladder/i);
+  says("infliximab", "hcRemicade", "harm", /ALT 5 times normal: stop/i);
+  says("infliximab", "hcRemicade", "harm", /advises against a new 3-dose induction/i);
+  says("infliximab", "hcRemicade", "harm", /stroke.*24 hours.*vision/i);
+  says("infliximab", "hcRemicade", "harm", /interstitial lung disease/i);
+  says("infliximab", "hcRemicade", "monitor", /1 to 2 hours after/i);
+  says("infliximab", "hcRemicade", "monitor", /TB.*negative/i);
+  says("infliximab", "hcRemicade", "monitor", /heart failure: stop.*demyelinating disease: consider stopping/i);
+  says("infliximab", "hcRemicade", "monitor", /warfarin or cyclosporine/i);
+  says("infliximab", "hcRemicade", "preg", /breastfed baby/i);
+});
+
+test("Humira's boxed warning starts with hepatosplenic T-cell lymphoma, and its card carries the liver, allergy and dysplasia lines", () => {
+  const w = byId.adalimumab.warn;
+  assert.deepEqual(keys(w), ["hcHumira"]);
+  assert.match(w[0], /^Hepatosplenic T-cell lymphoma.*thiopurine.*infliximab/);
+  assert.match(w[0], /TB and invasive fungal infections/);
+  says("adalimumab", "hcHumira", "avoid", /intermediate uveitis/i);
+  says("adalimumab", "hcHumira", "harm", /anaphylaxis/i);
+  says("adalimumab", "hcHumira", "harm", /liver failure/i);
+  says("adalimumab", "hcHumira", "monitor", /PSC.*dysplasia/i);
+  says("adalimumab", "hcHumira", "monitor", /demyelinating disease: consider stopping/i);
+  says("adalimumab", "hcHumira", "monitor", /warfarin or cyclosporine/i);
+});
+
+test("Simponi's card carries its label's latex, anaphylaxis, 5-month watch, dysplasia and pregnancy lines", () => {
+  says("golimumab", "hcSimponi", "avoid", /latex/i);
+  says("golimumab", "hcSimponi", "avoid", /BCG bladder/i);
+  says("golimumab", "hcSimponi", "harm", /agranulocytosis/i);
+  says("golimumab", "hcSimponi", "harm", /anaphylaxis.*first dose/i);
+  says("golimumab", "hcSimponi", "harm", /interstitial lung disease/i);
+  says("golimumab", "hcSimponi", "monitor", /5 months after the last dose/i);
+  says("golimumab", "hcSimponi", "monitor", /PSC.*dysplasia/i);
+  says("golimumab", "hcSimponi", "monitor", /heart failure: stop/i);
+  says("golimumab", "hcSimponi", "monitor", /warfarin or cyclosporine/i);
+  says("golimumab", "hcSimponi", "preg", /6 months after the mother's last dose/i);
+  says("golimumab", "hcSimponi", "differ", /contraception and no breastfeeding/i);
+  says("golimumab", "gc25", "differ", /contraception and no breastfeeding/i);
+});
+
+test("Cimzia's card carries its label's infection contraindication, allergy, latex and blood test lines", () => {
+  says("certolizumab", "hcCimzia", "avoid", /active TB or another severe infection/i);
+  says("certolizumab", "hcCimzia", "avoid", /allergy to another anti-TNF/i);
+  says("certolizumab", "hcCimzia", "avoid", /latex/i);
+  says("certolizumab", "hcCimzia", "harm", /allergic reactions.*first dose/i);
+  says("certolizumab", "hcCimzia", "monitor", /5 months after the last dose/i);
+  says("certolizumab", "hcCimzia", "monitor", /aPTT/);
+  says("certolizumab", "hcCimzia", "preg", /live vaccines/i);
+});
+
 test("the copied work-up reads like an order list", () => {
   const up = H.val("ibdWorkupText(IBD_BY_ID.upadacitinib)");
   assert.match(up, /^Before upadacitinib:\n- IGRA/);
