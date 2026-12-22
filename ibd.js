@@ -729,13 +729,14 @@ const IBD_DRUGS = [
       lv: [IBD_NO_LEVELS],
     },
     avoid: [
-      ["Active severe or opportunistic infection.", "hcEntyvio"],
-      ["Do not combine with an anti-TNF or natalizumab.", "hcEntyvio"],
+      ["Active severe infection (TB, sepsis, CMV, Listeria) or opportunistic infection, until it is controlled. Care with recurring severe infections.", "hcEntyvio"],
+      ["Do not combine with an anti-TNF, natalizumab or another biologic that suppresses the immune system.", "hcEntyvio"],
       ["Jaundice or other significant liver injury: stop.", "hcEntyvio"],
     ],
     harm: [
       ["Infusion reactions and anaphylaxis, sometimes hours later.", "hcEntyvio"],
-      ["PML: no confirmed case, but the label cannot rule it out; check new neurologic symptoms.", "hcEntyvio"],
+      ["Infections: serious in 4%, against 3% on placebo; more in Crohn's, where anal abscess led. Sepsis, TB, Listeria meningitis and CMV colitis reported.", "hcEntyvio"],
+      ["PML: the label cannot rule it out. New neurologic symptoms: consider a referral. Suspected, hold it; confirmed, stop for good.", "hcEntyvio"],
       ["Liver: raised transaminases or bilirubin; hepatitis in 3 trial patients.", "hcEntyvio"],
       ["Cancer: trial data do not suggest a higher risk, though long-term follow-up is limited.", "hcEntyvio"],
       ["Common: nasopharyngitis, joint pain, headache, nausea and fever.", "hcEntyvio"],
@@ -745,7 +746,12 @@ const IBD_DRUGS = [
       ["Label still asks for contraception until 18 weeks after the last dose.", "hcEntyvio"],
     ],
     before: {base: IBD_ADV, extra: [["TB: the label says to consider screening per local practice", "hcEntyvio"]]},
-    monitor: [["Live vaccines only when the benefit outweighs the risk.", "hcEntyvio"]],
+    monitor: [
+      ["Watch through each infusion. Mild or moderate reaction: slow or pause it, and consider premedication next time.", "hcEntyvio"],
+      ["First SC dose: given with a health professional present, who then watches for a severe reaction.", "hcEntyvio"],
+      ["Severe infection: hold it.", "hcEntyvio"],
+      ["Live vaccines only when the benefit outweighs the risk.", "hcEntyvio"],
+    ],
     differ: [
       ["Pregnancy: label asks for contraception to 18 weeks; the 2025 global consensus continues it.", "hcEntyvio gc25"],
       ["Hepatitis B: AGA rates integrin and cytokine blockers moderate risk when anti-HBc is positive.", "aga25h"],
@@ -782,20 +788,26 @@ const IBD_DRUGS = [
     },
     avoid: [
       ["Severe infection: sepsis, active TB, opportunistic infection.", "hcStelara"],
+      ["Live vaccines: none during treatment, and care when people at home get one.", "hcStelara"],
+      ["Alpha-gal syndrome or meat allergy: serious allergic reactions, mostly with the first dose.", "hcStelara"],
+      ["Latex allergy (the syringe's needle cover contains it) or allergy shots: caution.", "hcStelara"],
       ["Past cancer: not studied; use with caution.", "hcStelara"],
     ],
     harm: [
-      ["Serious infections, mostly common ones (pneumonia, abscess, sepsis); Listeria meningitis and eye herpes reported once each.", "hcStelara"],
+      ["Serious infections, mostly common ones (pneumonia, abscess, sepsis); CMV colitis in UC trials; Listeria meningitis and eye herpes reported once each.", "hcStelara"],
       ["Non-melanoma skin cancer: check the skin, especially over 60 or after long immunosuppression or PUVA. Other cancers matched the general population rate in trials.", "hcStelara"],
-      ["Lung: allergic alveolitis or eosinophilic pneumonia after 1 to 3 doses.", "hcStelara"],
-      ["Rare: anaphylaxis and angioedema; one case of PRES.", "hcStelara"],
+      ["Lung: allergic alveolitis or eosinophilic pneumonia after 1 to 3 doses. Stop it if confirmed.", "hcStelara"],
+      ["Rare: anaphylaxis and angioedema, and one case of PRES. Stop it for any of these.", "hcStelara"],
     ],
     preg: [
       ["Continue through pregnancy and breastfeeding.", "gc25"],
       ["Label: contraception until 15 weeks after the last dose; exposed babies wait 6 months for live vaccines.", "hcStelara"],
     ],
     before: {base: IBD_ADV, extra: [["Treat latent TB before the first dose", "hcStelara"]]},
-    monitor: [["Watch for TB during and after treatment.", "hcStelara"]],
+    monitor: [
+      ["Watch for TB during and after treatment.", "hcStelara"],
+      ["Serious infection: hold it until it clears.", "hcStelara"],
+    ],
     differ: [
       ["Hepatitis B: AGA rates it moderate risk when anti-HBc is positive (prophylaxis suggested); anti-TNF is low risk.", "aga25h"],
       ["After anti-TNF failure in Crohn's, ACG favours risankizumab or upadacitinib over it.", "acg25cd"],
@@ -877,19 +889,24 @@ const IBD_DRUGS = [
       lv: [IBD_NO_LEVELS],
     },
     avoid: [
-      ["Clinically important active infection. No data in hepatitis B, hepatitis C or HIV.", "hcOmvoh"],
+      ["Clinically important active infection: sepsis, active TB, hepatitis B, hepatitis C or HIV. The last three have no safety data.", "hcOmvoh"],
+      ["Past TB without proof of full treatment, latent or active: consider treating it first.", "hcOmvoh"],
       ["Live vaccines: avoid; if needed, give at least 4 weeks before starting.", "hcOmvoh"],
     ],
     harm: [
       ["Liver: ALT or AST over 3 times normal in about 2% in UC trials, over 10 times in 0.2%.", "hcOmvoh"],
       ["Infections and injection-site reactions. The label carries no cancer warning.", "hcOmvoh"],
+      ["Serious allergic reactions, including anaphylaxis: stop it.", "hcOmvoh"],
     ],
     preg: [
       ["Continue through pregnancy and breastfeeding.", "gc25"],
       ["Label: contraception until 12 weeks after the last dose.", "hcOmvoh"],
     ],
     before: {base: IBD_ADV, extra: []},
-    monitor: [["Liver enzymes and bilirubin every 1 to 4 months through induction, including extended induction; stop if drug liver injury is suspected.", "hcOmvoh"]],
+    monitor: [
+      ["Liver enzymes and bilirubin at baseline, every 1 to 4 months through induction, including extended induction, then as needed; stop if drug liver injury is suspected.", "hcOmvoh"],
+      ["Watch for TB during and after treatment. Serious infection: consider stopping until it clears.", "hcOmvoh"],
+    ],
     differ: [["Hepatitis B: AGA rates cytokine blockers moderate risk when anti-HBc is positive.", "aga25h"]],
   },
   {id: "guselkumab", cls: "il", n: "Guselkumab",
@@ -913,20 +930,24 @@ const IBD_DRUGS = [
       lv: [IBD_NO_LEVELS],
     },
     avoid: [
-      ["Clinically important active infection, including active TB.", "hcTremfya"],
+      ["Clinically important active infection, including active TB. Treat latent TB first.", "hcTremfya"],
       ["Acute liver disease or cirrhosis: consider other options.", "hcTremfya"],
       ["Live vaccines: avoid.", "hcTremfya"],
     ],
     harm: [
-      ["Liver: drug-induced liver injury in one Crohn's trial patient given more than the label's induction; interrupt it if suspected.", "hcTremfya"],
+      ["Liver: raised enzymes; drug-induced liver injury in one Crohn's trial patient given more than the label's induction. Interrupt it if suspected.", "hcTremfya"],
       ["Infections. The label carries no cancer warning.", "hcTremfya"],
+      ["Serious allergic reactions, including anaphylaxis, sometimes days after the dose: stop it.", "hcTremfya"],
     ],
     preg: [
       ["Continue through pregnancy and breastfeeding.", "gc25"],
       ["Label: contraception until 12 weeks after the last dose.", "hcTremfya"],
     ],
     before: {base: IBD_ADV, extra: []},
-    monitor: [["Liver enzymes and bilirubin periodically when clinically indicated.", "hcTremfya"]],
+    monitor: [
+      ["Liver enzymes and bilirubin at baseline and periodically, when clinically indicated.", "hcTremfya"],
+      ["Watch for TB during and after treatment. Serious infection: stop until it clears.", "hcTremfya"],
+    ],
     differ: [["Hepatitis B: AGA rates cytokine blockers moderate risk when anti-HBc is positive.", "aga25h"]],
   },
 

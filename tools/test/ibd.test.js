@@ -328,6 +328,43 @@ test("Cimzia's card carries its label's infection contraindication, allergy, lat
   says("certolizumab", "hcCimzia", "preg", /live vaccines/i);
 });
 
+test("Entyvio's card carries its label's infection, PML, infusion and first-injection lines", () => {
+  says("vedolizumab", "hcEntyvio", "avoid", /TB, sepsis, CMV, Listeria.*controlled/i);
+  says("vedolizumab", "hcEntyvio", "avoid", /anti-TNF, natalizumab or another biologic that suppresses/i);
+  says("vedolizumab", "hcEntyvio", "harm", /PML.*hold it.*confirmed, stop/i);
+  // The label only says the risk can't be ruled out; it never says there has been no case.
+  assert.ok(!byId.vedolizumab.harm.some(l => /no confirmed case/i.test(l[0])), "the label doesn't say there is no confirmed case of PML");
+  says("vedolizumab", "hcEntyvio", "harm", /infections: serious in 4%.*anal abscess/i);
+  says("vedolizumab", "hcEntyvio", "monitor", /each infusion.*premedication/i);
+  says("vedolizumab", "hcEntyvio", "monitor", /first SC dose/i);
+  says("vedolizumab", "hcEntyvio", "monitor", /severe infection: hold it/i);
+});
+
+test("Stelara's card carries its label's vaccine, meat allergy, latex, lung and hold-it lines", () => {
+  says("ustekinumab", "hcStelara", "avoid", /live vaccines.*at home/i);
+  says("ustekinumab", "hcStelara", "avoid", /alpha-gal.*first dose/i);
+  says("ustekinumab", "hcStelara", "avoid", /latex.*allergy shots/i);
+  says("ustekinumab", "hcStelara", "harm", /CMV colitis/i);
+  says("ustekinumab", "hcStelara", "harm", /eosinophilic pneumonia.*stop it/i);
+  says("ustekinumab", "hcStelara", "harm", /anaphylaxis.*PRES.*stop it/i);
+  says("ustekinumab", "hcStelara", "monitor", /serious infection: hold it/i);
+});
+
+test("Omvoh's card carries its label's infection, TB, allergy and baseline liver lines", () => {
+  says("mirikizumab", "hcOmvoh", "avoid", /sepsis, active TB, hepatitis B, hepatitis C or HIV/i);
+  says("mirikizumab", "hcOmvoh", "avoid", /past TB without proof of full treatment/i);
+  says("mirikizumab", "hcOmvoh", "harm", /anaphylaxis/i);
+  says("mirikizumab", "hcOmvoh", "monitor", /bilirubin at baseline/i);
+  says("mirikizumab", "hcOmvoh", "monitor", /TB during and after.*serious infection/i);
+});
+
+test("Tremfya's card carries its label's TB, allergy, liver and stop-for-infection lines", () => {
+  says("guselkumab", "hcTremfya", "avoid", /treat latent TB first/i);
+  says("guselkumab", "hcTremfya", "harm", /anaphylaxis.*days after/i);
+  says("guselkumab", "hcTremfya", "harm", /raised liver enzymes|liver:.*raised/i);
+  says("guselkumab", "hcTremfya", "monitor", /TB during and after.*serious infection/i);
+});
+
 test("the copied work-up reads like an order list", () => {
   const up = H.val("ibdWorkupText(IBD_BY_ID.upadacitinib)");
   assert.match(up, /^Before upadacitinib:\n- IGRA/);
