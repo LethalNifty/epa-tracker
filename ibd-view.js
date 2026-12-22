@@ -238,16 +238,17 @@ function viewIbd() {
     `Reference tool: check the monograph and use clinical judgment.</p>`;
 }
 
-// When the cards were last reviewed, and the Sunday watch's last check of
-// Health Canada's drug database, naming any newer monograph not yet reviewed.
+// When a card last changed, and the Sunday watch's last check of Health
+// Canada's drug database, naming any newer monograph not yet reviewed. It says
+// updated, not reviewed: one update rarely rereads every card.
 function ibdCheckedText() {
   const c = ibdChecked(Guides.data && Guides.data.ibd), r = c.reviewed;
-  const reviewed = `Cards reviewed ${guidesDay(r)}, ${r.slice(0, 4)}, against ${c.waiting.length ? "" : "current "}Health Canada monographs.`;
-  if (!c.watched) return reviewed;
+  const updated = `Cards last updated ${guidesDay(r)}, ${r.slice(0, 4)}, from ${c.waiting.length ? "" : "current "}Health Canada monographs.`;
+  if (!c.watched) return updated;
   const when = `Health Canada's drug database is rechecked every Sunday, last on ${guidesDay(c.watched)}`;
-  if (!c.waiting.length) return `${reviewed} ${when}.`;
+  if (!c.waiting.length) return `${updated} ${when}.`;
   const n = c.waiting.length;
-  return `${reviewed} ${when}, which found ${n === 1 ? "a newer monograph" : n + " newer monographs"} waiting for review: ${esc(c.waiting.join(", "))}.`;
+  return `${updated} ${when}, which found ${n === 1 ? "a newer monograph" : n + " newer monographs"} waiting for review: ${esc(c.waiting.join(", "))}.`;
 }
 
 // ---- Taps and typing ------------------------------------------------------------------------------

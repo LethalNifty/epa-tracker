@@ -710,7 +710,7 @@ const IBD_DRUGS = [
       ["Label: contraception until 20 weeks after the last dose.", "hcSkyrizi"],
     ],
     before: {base: IBD_ADV, extra: []},
-    monitor: [["Liver enzymes and bilirubin as clinically indicated, especially during induction.", "hcSkyrizi"]],
+    monitor: [["Liver enzymes and bilirubin: baseline, then as clinically indicated.", "hcSkyrizi"]],
     differ: [
       ["Hepatitis B: AGA rates cytokine blockers moderate risk when anti-HBc is positive.", "aga25h"],
       ["Crohn's maintenance: the Canadian label gives 360 mg only; AGA describes two maintenance doses, the higher for heavier disease or past anti-TNF failure.", "hcSkyrizi aga25cd"],
