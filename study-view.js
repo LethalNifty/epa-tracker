@@ -314,7 +314,7 @@ function studyNextHTML(st) {
 
 // ---- The book: every page as a pit, by section ----------------------------------------------
 function studyBookHTML(st) {
-  const {s, t} = st, now = t.now, S = studySeq(), tn = t.kind === "read" && !t.done ? t : null;
+  const {today, s, str, t} = st, now = t.now, S = studySeq(), tn = t.kind === "read" && !t.done ? t : null, f = studyFinish(today, s, str);
   let h = "";
   for (const sec of STUDY_SECTIONS) {
     const items = STUDY_ITEMS.filter(it => it.sec === sec.n).sort((x, y) => x.p[0] - y.p[0]);
@@ -333,7 +333,7 @@ function studyBookHTML(st) {
     const chs = items.map(it => {
       const a = studyItemStart(it), r = Math.max(0, Math.min(now - a, it.n));
       return `<li><span class="mono">${studyItemLabel(it)}</span><span class="bl-t">${esc(it.title)}</span>` +
-        `<span class="mono bl-b">Blk ${it.block}</span><span class="mono bl-n${r >= it.n ? " ok" : ""}">${r}/${it.n}</span></li>`;
+        `<span class="mono bl-b">${studyMonth(it, now, f && f.nights)}</span><span class="mono bl-n${r >= it.n ? " ok" : ""}">${r}/${it.n}</span></li>`;
     }).join("");
     h += `<details class="bsec${read >= tot ? " full" : read ? " some" : ""}"><summary><span class="bs-h">${ic(sec.glyph)}<span class="bs-n">${esc(sec.name)}</span>` +
       `<span class="mono bs-c"><b>${read}</b>/${tot}</span>${ic("chev", "chev")}</span><span class="bk-pits${studyIntroDone ? "" : " intro"}">${pits}</span></summary>` +
@@ -381,9 +381,7 @@ function studyFinishHTML(st) {
 // ---- Questions by section -----------------------------------------------------------------------
 function studyQuestionsHTML(st) {
   const {today, s, str, t} = st, done = studyDoneIds(s), f = studyFinish(today, s, str);
-  // The month a set comes up: the night that reads its next unread page.
-  const monthOf = it => { const i = Math.max(studyItemStart(it), t.now), n = f && f.nights.find(x => x.from <= i && i < x.to);
-    return n ? " · " + MONTHS[n.day.getMonth()] : ""; };
+  const monthOf = it => { const m = studyMonth(it, t.now, f && f.nights); return m ? " · " + m : ""; };
   const rows = STUDY_SECTIONS.map(sec => {
     const id = "q" + sec.n, it = STUDY_BY_ID[id], sc = s.q[id];
     let right;

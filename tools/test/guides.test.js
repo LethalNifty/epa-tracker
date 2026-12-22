@@ -101,8 +101,36 @@ test("this block: the reading's topics first, then the rotation's", () => {
   const b4 = ids(h, "guidesForBlock(Guides.data.topics, 4)");
   for (const id of ["achalasia", "esophageal-testing", "gastroparesis", "nutrition-support", "short-bowel", "peg"]) assert.ok(b4.includes(id), "block 4 " + id);
   assert.ok(b4.indexOf("achalasia") < b4.indexOf("ibs"), "reading before rotation");
-  const b5 = ids(h, "guidesForBlock(Guides.data.topics, 5)");
-  for (const id of ["celiac", "uc", "c-difficile", "diverticulitis"]) assert.ok(b5.includes(id), "block 5 " + id);
+});
+// The bookmark at a chapter's first page as of a day.
+const reads = log => state({}, {study: {log, q: {}, pauses: []}});
+const START = (() => { const h = load({today: "2026-12-22"}); return id => h.val(`studyItemStart(STUDY_BY_ID.${id})`); })();
+// The topics under "This block's reading" on the block's chip.
+function blockReading(h) {
+  h.click("guideschip", {chip: "block"});
+  const html = h.html(), i = html.indexOf("This block's reading");
+  return i < 0 ? null : [...html.slice(i, html.indexOf('class="bgrp"', i)).matchAll(/id="g-([^"]+)"/g)].map(m => m[1]);
+}
+test("this block's reading is what your bookmark reaches in it, not the first plan's chapters", () => {
+  // Block 7 (17 Dec to 13 Jan), with the bookmark at the first IBD chapter. The first plan had chapters 19 to 22 here.
+  const got = blockReading(phone("2026-12-22", reads({"2026-12-16": START("c15")})));
+  for (const id of ["uc", "c-difficile", "acute-pancreatitis"]) assert.ok(got.includes(id), "reads " + id);
+  for (const id of ["ibs", "constipation", "hemorrhoids", "crc-screening"]) assert.ok(!got.includes(id), "doesn't reach " + id);
+});
+test("a chapter read earlier in the block still counts, and one read before it doesn't", () => {
+  const got = blockReading(phone("2027-01-12", reads({"2026-12-16": START("c8"), "2026-12-20": START("c9"), "2027-01-11": START("c37")})));
+  for (const id of ["celiac", "uc", "acute-pancreatitis"]) assert.ok(got.includes(id), "chapters 8 to 37: " + id);
+  const later = blockReading(phone("2027-01-12", reads({"2026-12-16": START("c9"), "2027-01-11": START("c37")})));
+  assert.ok(!later.includes("celiac"), "chapter 8 was read before this block");
+});
+test("with the book read before this block, it's the rotation's topics alone", () => {
+  assert.equal(blockReading(phone("2026-12-22", reads({"2026-12-10": 460}))), null);
+});
+test("a topic's chapter says when your bookmark gets there, or that it's read", () => {
+  const line = st => { const h = phone("2026-12-22", st); h.click("guidestoggle", {id: "diverticulitis"}); return /Mayo ch\. 18 · Intestinal Infections · pp\. 207–220[^<]*/.exec(h.html())[0]; };
+  assert.match(line(reads({"2026-12-16": START("c15")})), / · comes up in Jan$/);
+  assert.match(line(reads({"2026-12-16": START("c18") + 5})), / · comes up in Dec$/, "part read: its next page");
+  assert.match(line(reads({"2026-12-16": START("c37")})), / · read$/);
 });
 
 // ---- New ------------------------------------------------------------------------------------------
@@ -184,7 +212,7 @@ test("a topic opens to its links, chapter and note; links open the publisher's p
   assert.match(body, /class="glink" href="https:\/\/doi\.org\/[^"]+" target="_blank" rel="noopener"><span class="who mono">ACG<span class="yr">2026<\/span>/);
   assert.match(body, /Also/);
   assert.match(body, /ASCRS<span class="yr">2026/);
-  assert.match(body, /Mayo ch\. 18 · Intestinal Infections · pp\. 207–220 · Block 5/);
+  assert.match(body, /Mayo ch\. 18 · Intestinal Infections · pp\. 207–220 · comes up in Nov/);
   h.click("guidestoggle", {id: "diverticulitis"});
   assert.doesNotMatch(h.html(), /<button class="gt-head"[^>]*aria-expanded="true"/);
 });

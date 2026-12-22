@@ -70,14 +70,17 @@ function guidesLinkHTML(d, alt) {
     `<span class="who mono">${esc(d.w)}<span class="yr">${d.y}</span></span><span class="tt">${esc(d.t)}` +
     `${d.ca && !alt ? '<span class="catag mono">CA</span>' : ""}</span>${ic("external", "sm")}</a>`;
 }
+// The topic's Mayo chapters, each with when your bookmark gets there (not in
+// the fellows' edition, which has no Study).
 function guidesReadHTML(t) {
-  const out = [];
+  const s = Store.state.study, now = FELLOWS || !t.ch.length ? 0 : studyCursorNow(s.log);
+  const f = FELLOWS || !t.ch.length ? null : studyFinish(getToday(), s, callStretches(CallStore.list())), out = [];
   for (const ch of t.ch) {
     const c = typeof STUDY_CH !== "undefined" && STUDY_CH[ch];
     if (!c) continue;
-    const it = STUDY_ITEMS.find(x => x.ch === ch);
+    const it = STUDY_BY_ID["c" + ch], m = f && studyMonth(it, now, f.nights);
     out.push(`<span class="gread">${ic("study", "sm")}<span>Mayo ch. ${ch} · ${esc(c[0])} · pp. ${c[1]}–${c[2]}` +
-      `${it ? ` · Block ${it.block}` : ""}</span></span>`);
+      `${FELLOWS ? "" : m ? ` · comes up in ${m}` : now >= studyItemEnd(it) ? " · read" : ""}</span></span>`);
   }
   return out.join("");
 }

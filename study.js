@@ -366,6 +366,27 @@ function studyFinish(day, st, stretches, per) {
   return nights.length ? {date: nights[nights.length - 1].day, nights} : null;
 }
 
+// How far through the run the end of a day is: as read for a day gone by, as
+// planned for today and those to come.
+function studyReach(d, day, st, stretches) {
+  const s = st || studyBlank();
+  if (fmtDate(d) < fmtDate(day)) return studyCursorBefore(s.log, studyAddDays(d, 1));
+  const n = studyAhead(day, s, stretches, {until: d});
+  return n.length ? n[n.length - 1].to : studyCursorNow(s.log);
+}
+// What block b's nights read: from your bookmark as it began to where its last
+// planned night gets to.
+function studyBlockItems(b, day, st, stretches) {
+  const reach = d => studyReach(d, day, st, stretches);
+  return studyPieces(reach(studyAddDays(blockStart(b), -1)), reach(blockEnd(b))).map(x => x.item);
+}
+// The month a reading comes up: the night (of studyFinish's) that gets to its
+// next unread page. "" once it's read.
+function studyMonth(it, now, nights) {
+  const i = Math.max(studyItemStart(it), now), n = i < studyItemEnd(it) && (nights || []).find(x => x.from <= i && i < x.to);
+  return n ? MONTHS[n.day.getMonth()] : "";
+}
+
 // The block in Monday-to-Sunday weeks: from the Monday before its first day
 // (a Thursday) to the Sunday after its last (a Wednesday), 35 days. The days
 // either side belong to the blocks around it (out); those after it show the

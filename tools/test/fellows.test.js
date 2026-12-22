@@ -154,6 +154,9 @@ test("Guides and Trials show no rotation chip in the fellows' edition", () => {
   h.click("tab", {page: "guides"});
   assert.match(h.html(), /Canadian first/);
   assert.doesNotMatch(h.html(), /data-chip="block"/);
+  // A topic's chapter is only the chapter: no one's reading plan.
+  h.click("guidestoggle", {id: "diverticulitis"});
+  assert.match(h.html(), /Mayo ch\. 18 · Intestinal Infections · pp\. 207–220<\/span>/);
   h.click("guidestab", {tab: "t"});
   assert.doesNotMatch(h.html(), /data-chip="block"/);
 });

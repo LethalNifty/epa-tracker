@@ -254,6 +254,18 @@ test("Plan: Up next lists the next chapters in book order, with the night each s
   assert.doesNotMatch(html, /from Block \d/);
 });
 
+test("The book gives the month each chapter comes up at your pace, and none for one that's read", () => {
+  const h = study("2026-12-22", withStudy({"2026-12-20": load({today: "2026-12-22"}).val("studyItemStart(STUDY_BY_ID.c15)")}));
+  h.click("studytab", {tab: "p"});
+  const html = h.html(), row = ch => new RegExp(`<li><span class="mono">Ch ${ch}</span>.*?</li>`).exec(html)[0].replace(/<[^>]+>/g, "|").split("|").filter(Boolean);
+  assert.doesNotMatch(html, /Blk \d+<\/span><span class="mono bl-n/);
+  assert.deepEqual(row(8).slice(2), ["13/13"]);
+  assert.deepEqual(row(15).slice(2), ["Dec", "0/6"]);
+  // The colon chapters, and their questions after them, as Questions has it.
+  assert.deepEqual([19, 22].map(ch => row(ch)[2]), ["Feb", "Feb"]);
+  assert.match(html, /Colon<\/span><span class="mono qdue">32 · Mar</);
+});
+
 test("Finish line: the date at your pages a night, and a 2 to 5 switch with each date", () => {
   const h = plan("2027-03-01", withStudy({"2027-02-28": 448}));
   const html = h.html();

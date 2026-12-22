@@ -10,7 +10,8 @@ const {load, state, ROOT} = require("./harness");
 const LIB = JSON.parse(fs.readFileSync(path.join(ROOT, "guides.json"), "utf8"));
 // A phone with the guideline library loaded, on the Guides tab unless told otherwise.
 function phone(today = "2026-10-12", page = "guides") {
-  const h = load({today});
+  // The reading bookmark is 20 pages in: this block's nights finish Mayo chapter 7.
+  const h = load({today, state: state({}, {study: {log: {"2026-10-11": 20}, q: {}, pauses: []}})});
   h.run(`guidesAccept(${JSON.stringify(LIB)}); guidesRedraw();`);
   if (page) h.click("tab", {page});
   return h;

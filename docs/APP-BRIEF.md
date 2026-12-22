@@ -57,7 +57,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 - the footer: pages read of the book and the finish date, which allows for call nights past the call schedule GI Hub has
 - Nights: the block's reading nights as a calendar, Monday to Sunday, with the days before and after the block faint
 - Pearls: teaching points caught on the wards, searchable, sent on as a text file to become Anki cards (`docs/PEARLS.md`)
-- Plan: Up next (the next chapters in book order, with the night each starts), the whole book, the finish date with a pages-a-night switch (2 to 5, each with its date), question scores (with the month each set comes up) and the bank, and pausing
+- Plan: Up next (the next chapters in book order, with the night each starts), the whole book (with the month each chapter comes up), the finish date with a pages-a-night switch (2 to 5, each with its date), question scores (with the month each set comes up) and the bank, and pausing
 
 **Endo:**
 - a scope log: say the case out loud and the app reads the procedure, staff surname, findings, interventions and how far you got; confirm and save
@@ -66,7 +66,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 - a PDF procedure log (totals, therapeutic techniques including EMR and ESD, cecal intubation, milestones, every case in full) for the program or a job application, and a spreadsheet export, both built in the app
 
 **Guides** (Guidelines | Trials | IBD drugs | Biopsy):
-- a guideline library (titles, years, links and our own one-line notes), opening on this block's topics with every section folded to one row
+- a guideline library (titles, years, links and our own one-line notes), opening on this block's topics (first what your reading bookmark covers in it, then the rotation's) with every section folded to one row
 - landmark trials, every IBD drug sold in Canada, and the local biopsy protocol
 - each trial opens to why they did it, the question, who was in it, who to use it for, the result, what it changed and two or three limitations; the trials the weekly check adds open the same way
 - one search box that finds guidelines, trials, drugs, biopsy protocols and your pearls together

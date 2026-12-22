@@ -96,10 +96,11 @@ const guidesScored = (topics, q) => searchScored(topics, q, t => [[t.hay.name, 6
 const guidesSearch = (topics, q) => guidesScored(topics, q).map(x => x.item);
 
 // ---- This block --------------------------------------------------------------------------
-// The Mayo chapters (and Yamada readings) the study plan puts in this block.
+// The Mayo chapters (and Yamada readings) your bookmark covers in this block.
+// The fellows' edition has no Study, so none there.
 function guidesBlockReading(num) {
-  const ids = (typeof STUDY_PLAN !== "undefined" && STUDY_PLAN[num]) || [];
-  return {ch: ids.filter(id => id[0] === "c").map(id => +id.slice(1)), items: ids.filter(id => GUIDES_BY_ITEM[id])};
+  const its = FELLOWS || !num ? [] : studyBlockItems(num, getToday(), Store.state.study, callStretches(CallStore.list()));
+  return {ch: its.filter(it => it.ch).map(it => it.ch), items: its.map(it => it.id).filter(id => GUIDES_BY_ITEM[id])};
 }
 // Topics for this block: first what this block's reading covers, then what
 // the rotation itself brings up.
