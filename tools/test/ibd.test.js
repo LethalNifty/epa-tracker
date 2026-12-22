@@ -147,6 +147,26 @@ test("serious side effects name the specific cancers and harms, not just 'cancer
   assert.equal(H.val(`ibdSearch(IBD_DRUGS, "pancreatitis")[0].id`), "thiopurines");
 });
 
+// A card's line on this, resting on its own monograph.
+const says = (id, src, part, re) =>
+  assert.ok(byId[id][part].some(l => re.test(l[0]) && keys(l).includes(src)), `${id} ${part} has no ${re} from ${src}`);
+
+test("Skyrizi's card carries its label's infection, liver and allergy warnings", () => {
+  says("risankizumab", "hcSkyrizi", "avoid", /active infection/i);
+  says("risankizumab", "hcSkyrizi", "avoid", /cirrhosis/i);
+  says("risankizumab", "hcSkyrizi", "harm", /drug-induced liver injury/i);
+  says("risankizumab", "hcSkyrizi", "harm", /anaphylaxis/i);
+  says("risankizumab", "hcSkyrizi", "monitor", /bilirubin/i);
+});
+
+test("Rinvoq's card says the liquid isn't for IBD, and carries the blood sugar and semen colour warnings", () => {
+  says("upadacitinib", "hcRinvoq", "use", /from age 2, juvenile idiopathic arthritis/i);
+  says("upadacitinib", "hcRinvoq", "use", /Rinvoq Junior.*juvenile arthritis only.*not IBD/i);
+  says("upadacitinib", "hcRinvoq", "harm", /low blood sugar/i);
+  says("upadacitinib", "hcRinvoq", "monitor", /semen/i);
+  assert.deepEqual(H.val(`ibdSearch(IBD_DRUGS, "Rinvoq Junior").map(d => d.id)`), ["upadacitinib"]);
+});
+
 test("the copied work-up reads like an order list", () => {
   const up = H.val("ibdWorkupText(IBD_BY_ID.upadacitinib)");
   assert.match(up, /^Before upadacitinib:\n- IGRA/);
@@ -203,7 +223,7 @@ test("the footer gives the Sunday check's date and names a newer monograph only 
   assert.match(f, /against Health Canada monographs\. .*last on Dec 13, which found 2 newer monographs waiting for review: Stelara, Skyrizi\.$/);
   // A malformed block is ignored.
   assert.doesNotMatch(foot({d: "Sunday", pm: {hcStelara: "2099-01-01"}}), /Sunday/);
-  assert.ok(reviewed >= stelara, "the review date is on or after the newest monograph it took");
+  for (const s of Object.values(SRC).filter(s => s.w === "HC")) assert.ok(reviewed >= s.d, `reviewed ${reviewed}, before the ${s.t} of ${s.d}`);
 });
 
 test("a card with a newer monograph waiting says so on its row and at its top, with the way to it", () => {
@@ -214,18 +234,19 @@ test("a card with a newer monograph waiting says so on its row and at its top, w
     return h;
   };
   const tag = /<span class="dr-new">.*?Newer monograph<\/span>/, art = (h, id) => new RegExp(`<article [^>]*id="d-${id}">.*?</article>`, "s").exec(h.html())[0];
-  const h = drugs({hcRinvoq: "2026-12-11"});
+  const h = drugs({hcRinvoq: "2099-01-02"}), mine = SRC.hcRinvoq.d;
   assert.match(art(h, "upadacitinib"), tag);
   assert.equal((h.html().match(/class="dr-new"/g) || []).length, 1, "only the card that rests on it");
   h.click("guidesdrug", {id: "upadacitinib"});
   const open = art(h, "upadacitinib"), at = open.indexOf(`<a class="dr-newer" href="${SRC.hcRinvoq.u.replace(/&/g, "&amp;")}" target="_blank" rel="noopener">`);
   assert.ok(at > 0 && at < open.indexOf("Health Canada boxed warning"), "before anything it would change");
-  assert.match(open.slice(at), /^.*?Health Canada has a newer Rinvoq monograph, dated Dec 11, 2026\. This card uses the one from Jul 14, 2026\./s);
+  assert.ok(open.slice(at).includes("Health Canada has a newer Rinvoq monograph, dated Jan 2, 2099. " +
+    `This card uses the one from ${H.val(`guidesDay("${mine}")`)}, ${mine.slice(0, 4)}.`));
   assert.doesNotMatch(open, tag, "said once");
   h.click("guidesdchip", {chip: "s:oral"});
   assert.match(h.html(), /Health Canada has a newer Rinvoq monograph/, "in a situation's list too");
   assert.doesNotMatch(drugs({}).html(), /dr-new/);
-  assert.doesNotMatch(drugs({hcRinvoq: SRC.hcRinvoq.d}).html(), /dr-new/, "gone once the card takes it");
+  assert.doesNotMatch(drugs({hcRinvoq: mine}).html(), /dr-new/, "gone once the card takes it");
 });
 
 test("the map plays its entrance once per visit", () => {

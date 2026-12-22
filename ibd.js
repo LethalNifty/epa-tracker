@@ -5,10 +5,12 @@
 // the guidelines named in IBD_SRC; nothing is quoted. Pure: no DOM and no
 // Store. Loaded after guides.js and before ibd-view.js.
 
-const IBD_CHECKED = "2026-12-09";
+const IBD_CHECKED = "2026-12-22";
 
 // Sources: w is the short tag shown beside a line. Health Canada monographs
-// link to the Drug Product Database page, which always opens the newest one.
+// link to the Drug Product Database page, which always opens the newest one;
+// d is the one the card was checked against. Move it only once every section
+// of the newer one has been compared with the card, not just the doses.
 const IBD_DPD = code => "https://health-products.canada.ca/dpd-bdpp/info?lang=eng&code=" + code;
 const IBD_SRC = {
   hcPentasa: {w: "HC", t: "Pentasa monograph", d: "2026-04-16", u: IBD_DPD(16855)},
@@ -30,11 +32,11 @@ const IBD_SRC = {
   hcCimzia: {w: "HC", t: "Cimzia monograph", d: "2019-11-13", u: IBD_DPD(81737)},
   hcEntyvio: {w: "HC", t: "Entyvio monograph", d: "2023-11-17", u: IBD_DPD(92117)},
   hcStelara: {w: "HC", t: "Stelara monograph", d: "2026-11-30", u: IBD_DPD(80608)},
-  hcSkyrizi: {w: "HC", t: "Skyrizi monograph", d: "2026-10-16", u: IBD_DPD(100855)},
+  hcSkyrizi: {w: "HC", t: "Skyrizi monograph", d: "2026-12-10", u: IBD_DPD(100855)},
   hcOmvoh: {w: "HC", t: "Omvoh monograph", d: "2026-06-16", u: IBD_DPD(102858)},
   hcTremfya: {w: "HC", t: "Tremfya monograph", d: "2026-08-14", u: IBD_DPD(95860)},
   hcXeljanz: {w: "HC", t: "Xeljanz monograph", d: "2026-10-29", u: IBD_DPD(90863)},
-  hcRinvoq: {w: "HC", t: "Rinvoq monograph", d: "2026-07-14", u: IBD_DPD(98509)},
+  hcRinvoq: {w: "HC", t: "Rinvoq monograph", d: "2026-12-11", u: IBD_DPD(98509)},
   hcZeposia: {w: "HC", t: "Zeposia monograph", d: "2024-08-28", u: IBD_DPD(99535)},
   hcVelsipity: {w: "HC", t: "Velsipity monograph", d: "2026-02-12", u: IBD_DPD(103353)},
 
@@ -692,11 +694,15 @@ const IBD_DRUGS = [
       lv: [IBD_NO_LEVELS],
     },
     avoid: [
+      ["Clinically important active infection, until it has cleared or been properly treated.", "hcSkyrizi"],
       ["Active TB; treat latent TB first.", "hcSkyrizi"],
+      ["Cirrhosis: consider other options (the label says so for Crohn's).", "hcSkyrizi"],
       ["Live vaccines during treatment; after a live vaccine, wait 4 weeks to start.", "hcSkyrizi"],
     ],
     harm: [
-      ["Liver enzymes can rise during induction, in Crohn's and in UC.", "hcSkyrizi"],
+      ["Liver: serious drug-induced liver injury, with a rash, in one Crohn's patient after two 600 mg IV doses; interrupt it if suspected.", "hcSkyrizi"],
+      ["Raised liver enzymes, in Crohn's during induction and in UC.", "hcSkyrizi"],
+      ["Serious allergic reactions, including anaphylaxis: stop it.", "hcSkyrizi"],
       ["Infections. The label carries no cancer warning.", "hcSkyrizi"],
     ],
     preg: [
@@ -704,7 +710,7 @@ const IBD_DRUGS = [
       ["Label: contraception until 20 weeks after the last dose.", "hcSkyrizi"],
     ],
     before: {base: IBD_ADV, extra: []},
-    monitor: [["Liver enzymes as clinically indicated, especially during induction.", "hcSkyrizi"]],
+    monitor: [["Liver enzymes and bilirubin as clinically indicated, especially during induction.", "hcSkyrizi"]],
     differ: [
       ["Hepatitis B: AGA rates cytokine blockers moderate risk when anti-HBc is positive.", "aga25h"],
       ["Crohn's maintenance: the Canadian label gives 360 mg only; AGA describes two maintenance doses, the higher for heavier disease or past anti-TNF failure.", "hcSkyrizi aga25cd"],
@@ -870,7 +876,8 @@ const IBD_DRUGS = [
       ["Moderate to severe UC and Crohn's.", "hcRinvoq"],
       ["UC: higher efficacy, whether naive or exposed.", "aga24uc"],
       ["Crohn's: higher efficacy after other advanced therapies; lower as a first one (US rules limit JAKs to after anti-TNF).", "aga25cd"],
-      ["Also approved for rheumatoid arthritis, psoriatic arthritis, axial spondyloarthritis, giant cell arteritis and atopic dermatitis.", "hcRinvoq"],
+      ["Also approved for rheumatoid arthritis, psoriatic arthritis, axial spondyloarthritis, giant cell arteritis, atopic dermatitis and, from age 2, juvenile idiopathic arthritis (polyarticular or psoriatic).", "hcRinvoq"],
+      ["Rinvoq Junior, the liquid, is for juvenile arthritis only, not IBD. Don't swap it mg for mg with the tablets.", "hcRinvoq"],
     ],
     dose: {
       ind: [
@@ -907,6 +914,7 @@ const IBD_DRUGS = [
       ["Shingles; serious and opportunistic infections, including TB, cryptococcus and Pneumocystis.", "hcRinvoq"],
       ["GI perforation; anaphylaxis and angioedema.", "hcRinvoq"],
       ["Low blood counts; higher lipids, liver enzymes and CK.", "hcRinvoq"],
+      ["Low blood sugar: reported with JAK inhibitors in people on diabetes drugs; the diabetes doses may need adjusting.", "hcRinvoq"],
     ],
     preg: [
       ["Avoid unless essential for the mother; stop at least 4 weeks before conception; don't breastfeed.", "gc25"],
@@ -922,6 +930,7 @@ const IBD_DRUGS = [
       ["Lipids at 12 weeks, then per lipid guidelines.", "hcRinvoq"],
       ["Liver tests in routine care.", "hcRinvoq"],
       ["Test for TB during therapy as well.", "hcRinvoq"],
+      ["Blue or green semen: mostly at 30 or 45 mg, cause unknown. Ask patients to report it.", "hcRinvoq"],
       ["Yearly skin check for non-melanoma skin cancer.", "acg25p"],
     ],
     differ: [["Crohn's: AGA calls it lower efficacy as a first advanced therapy, while ACG recommends it after anti-TNF failure.", "aga25cd acg25cd"]],

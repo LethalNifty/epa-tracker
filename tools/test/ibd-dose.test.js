@@ -158,8 +158,9 @@ test("where sources differ: tofacitinib's maintenance dose and risankizumab's Cr
   assert.deepEqual(keys(differ("risankizumab")), ["hcSkyrizi", "aga25cd"]);
 });
 
-test("sources: the Skyrizi monograph is the one the doses were checked against; the ustekinumab meta-analysis is listed", () => {
-  assert.equal(SRC.hcSkyrizi.d, "2026-10-16");
+test("sources: the Skyrizi and Rinvoq monographs are the ones the cards were checked against; the ustekinumab meta-analysis is listed", () => {
+  assert.equal(SRC.hcSkyrizi.d, "2026-12-10");
+  assert.equal(SRC.hcRinvoq.d, "2026-12-11");
   assert.equal(SRC.cgh22ust.u, "https://doi.org/10.1016/j.cgh.2021.10.002");
   assert.equal(SRC.cgh22ust.y, 2022);
 });
