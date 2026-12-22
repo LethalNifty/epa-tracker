@@ -260,10 +260,25 @@ export function resultLine(r) {
   else line = "Note: " + cut(r.t, 60);
   return r.chk ? line + " (check this)" : line;
 }
-const LINES = 6, RESULTS_MAX = 200, ACK_KEEP = 10 * MINUTE, RESULTS_KEEP = 30 * DAY, WAIT_SHOW = 15 * MINUTE;
+const LINES = 6, PUSH_MAX = 3900, RESULTS_MAX = 200, ACK_KEEP = 10 * MINUTE, RESULTS_KEEP = 30 * DAY, WAIT_SHOW = 15 * MINUTE;
 // Confirmed results go ten minutes after the phone confirmed them (by then
 // every copy of its new plan has the alerts); any result after 30 days.
 const fresh = (results, now) => results.filter(r => !(r.ack && r.ack <= now - ACK_KEEP) && r.at > now - RESULTS_KEEP);
+// The push that says what was filed: the first six lines, how many more, and
+// what each event says (ev, i its place), so the phone can tell a new one from
+// one it has. A push holds 4096 bytes sealed: a long list's events stop there.
+function notice(added, now) {
+  const msg = {kind: "added", t: now, lines: added.slice(0, LINES).map(r => r.line), more: Math.max(0, added.length - LINES), fin: added.some(r => r.kind === "change")};
+  const bytes = x => new TextEncoder().encode(JSON.stringify(x)).length, ev = [];
+  let room = PUSH_MAX - bytes({...msg, ev});
+  for (const [i, {kind, id, t, d, d2, s, e, n, al, shift}] of added.entries()) {
+    if (kind !== "event") continue;
+    const x = {i, id, t, d, d2, s, e, n, al, shift};
+    if ((room -= bytes(x) + 1) < 0) break;
+    ev.push(x);
+  }
+  return ev.length ? {...msg, ev} : msg;
+}
 
 // ---- Alerts before GI Hub opens --------------------------------------------------------------------
 // What a result reminds you of if GI Hub doesn't open before it's due, in the
@@ -420,6 +435,11 @@ const OPS = {
         const keep = [...new Set(r.sheets.map(x => x.file).filter(Boolean))];
         if (keep.length && !item.test) r.keep = keep;
       }
+      // A shift off a shared schedule that's the day's only one of its name: the
+      // phone takes a newer schedule's for the same shift, whatever its start.
+      const one = r => r.kind === "event" && r.c === "work" && r.s && /\bshift\b/i.test(r.t) &&
+        rs.filter(x => x.kind === "event" && x.d === r.d && x.t.toLowerCase() === r.t.toLowerCase()).length === 1;
+      if (item.file) for (const r of rs) if (one(r)) r.shift = true;
       kept += rs.length;
       for (const w of own) filed.add(w);
       if (item.test) { tests[id] = rs; continue; }
@@ -437,8 +457,7 @@ const OPS = {
     if (Object.keys(tests).length) await this.storage.put("tests", tests);
     await this.storage.put("run", left.length ? run : {});
     if (kept) await this.storage.put("last", now);
-    return [200, {ok: true, kept, skipped, left, drop, ideas, added: added.length ? {kind: "added", t: now, lines: added.slice(0, LINES).map(r => r.line),
-      more: Math.max(0, added.length - LINES), fin: added.some(r => r.kind === "change")} : null}];
+    return [200, {ok: true, kept, skipped, left, drop, ideas, added: added.length ? notice(added, now) : null}];
   }},
   // The phone picks up what it hasn't confirmed, and whether anything waits
   // too long for Claude (a quarter hour, or the last start failed).

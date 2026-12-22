@@ -232,6 +232,40 @@ test("the added notice lists six and counts the rest, and says Open GI Hub for a
   assert.equal(r2.data.added.more, 0);
 });
 
+test("the added notice carries what each event says, as many as a push holds", async () => {
+  const b = await ready(), te = new TextEncoder();
+  await say(b, "The dentist Friday at 9, and a note", at(0));
+  let [it] = await items(b);
+  const r = await file(b, [{item: it.id, kind: "note", t: "Bring the badge"},
+    {item: it.id, kind: "event", t: "Dentist", d: "2026-11-13", s: "09:00", e: "10:00", n: "Ask about the crown", al: ["1w@19:00"]}]);
+  assert.deepEqual(r.data.added.ev, [{i: 1, id: (await pick(b)).data.results[1].id, t: "Dentist", d: "2026-11-13", s: "09:00", e: "10:00", n: "Ask about the crown", al: ["1w@19:00"]}]);
+  // Apple takes 4096 bytes sealed: a long list says as many as fit, and still counts the rest.
+  await say(b, "A long list", at(1));
+  [it] = await items(b);
+  const many = (await file(b, Array.from({length: 60}, (_, k) => ({item: it.id, kind: "event", t: "Réunion ".repeat(9) + k, d: "2026-11-13", s: "09:00", n: "Salle ".repeat(20)})))).data.added;
+  assert.ok(te.encode(JSON.stringify(many)).length <= 3900, "the whole message fits");
+  assert.ok(many.ev.length >= 8 && many.ev.every((x, k) => x.i === k));
+  assert.equal(many.lines.length + many.more, 60);
+});
+
+test("a shift off a shared schedule is marked as that day's one shift of its name", async () => {
+  const b = await ready();
+  let n = 0;
+  const shared = async results => {
+    const id = "i" + String(++n).padStart(10, "0");
+    assert.equal((await op(b, "share", {key: SK, body: {id, type: "application/pdf", size: 9, at: AT}})).status, 200);
+    await file(b, results.map(x => ({item: id, kind: "event", d: "2026-11-15", c: "work", ...x})));
+    return (await pick(b)).data.results.filter(x => x.item === id).map(x => !!x.shift);
+  };
+  assert.deepEqual(await shared([{t: "ICU day shift: HSC MICU", s: "08:00"}, {t: "ICU night shift: HSC MICU", d: "2026-11-16", s: "16:00"}]), [true, true]);
+  assert.deepEqual(await shared([{t: "ICU day shift: HSC MICU", s: "08:00"}, {t: "ICU Day Shift: HSC MICU", s: "15:00"}]), [false, false], "two of one name that day are two");
+  assert.deepEqual(await shared([{t: "GI rounds", s: "12:00"}, {t: "Night shift party", s: "18:00", c: "soc"}]), [false, false], "other events aren't shifts");
+  await say(b, "ICU day shift Sunday at 8", at(2));
+  const [it] = await items(b);
+  await file(b, [{item: it.id, kind: "event", t: "ICU day shift: HSC MICU", d: "2026-11-15", s: "08:00", c: "work"}]);
+  assert.equal((await pick(b)).data.results.at(-1).shift, undefined, "said, not off a schedule");
+});
+
 test("confirmed results stop coming back, and go after ten minutes", async () => {
   const b = await ready();
   for (let k = 0; k < 3; k++) await say(b, "Note " + k, at(k));

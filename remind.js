@@ -2,7 +2,7 @@
 // GI Hub reminders on this phone: whether push notifications can work here,
 // what Week and Settings show about them, and the brief the service worker
 // reads to write each notification: this week's EPAs, the shifts to come and
-// who's on, the events with an alert. The brief stays on the phone, in Cache
+// who's on, the events to come. The brief stays on the phone, in Cache
 // Storage. Joining the reminder sender (tools/agenda) and the plan it is given
 // (alertsConnect, alertPlan) are the full app's own, loaded after this file; the
 // fellows' build has neither, so reminders never show there.
@@ -88,10 +88,14 @@ function remindBrief(now) {
   const study = {nights, weeks: studyReadWeeks(day, Store.state.study, str)};
   // How many pearls wait to be sent: never their words or who said them.
   const pearls = {unsent: Store.state.pearls.filter(p => !p.sent).length};
-  // Events with an alert, for their notifications (alertOccurrences, full app only).
-  const agenda = typeof alertOccurrences === "function" ? alertOccurrences(now) : [];
+  // Events with an alert, for their notifications (alertOccurrences), and every
+  // event from today on, so what Claude files says what's new (full app only).
+  const full = typeof alertOccurrences === "function", agenda = full ? alertOccurrences(now) : [], today = fmtDate(day);
+  const have = full ? agState().items.filter(x => !x.todo && x.d >= today).map(({t, d, d2, s, e, n, al, rep}) => ({t, d, d2, s, e, n, al, rep})) : [];
   // When each form worth chasing passes 14 days, for the icon badge: dates only.
-  return {v: 1, at: now, weeks, call, study, pearls, agenda, chase: chaseDue(Store.state.obs), seen: remindSeenAt};
+  // The last results picked up, by id: a push about them can come after.
+  const took = typeof tellLoad === "function" ? tellLoad().seen.slice(-60) : [];
+  return {v: 1, at: now, weeks, call, study, pearls, agenda, have, took, chase: chaseDue(Store.state.obs), seen: remindSeenAt};
 }
 // GI Hub opened or put away: clear the icon badge, and count everything up to
 // now as seen so a later reminder badges only what's new.

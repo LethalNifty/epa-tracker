@@ -143,17 +143,56 @@ function noteTodo(msg, brief) {
   const q = o ? o.q || "" : msg.q || "", t = o ? o.t : msg.w || "";
   return {title: q || t || "A to-do", body: (q ? "" : "Did you do it? ") + "Tap for Done, Tomorrow or Drop it.", tag: "gi-todo-" + (msg.id || ""), url: "./"};
 }
-// Claude filed what you said (Tell GI Hub): one thing names itself; several
-// are counted, then listed. fin: something waits in GI Hub for you to finish.
-function noteAdded(msg) {
-  const lines = (Array.isArray(msg.lines) ? msg.lines : []).filter(x => typeof x === "string" && x);
-  const more = Number.isInteger(msg.more) && msg.more > 0 ? msg.more : 0, fin = msg.fin ? "Open GI Hub to finish." : "";
-  const tag = "gi-added-" + (msg.t || 0), url = "./";
-  if (!lines.length) return {title: "Claude filed what you said", body: fin || "Open GI Hub to see it.", tag, url};
-  if (lines.length === 1 && !more) return {title: "Added: " + lines[0], body: fin, tag, url};
-  return {title: `Added ${lines.length + more} things`, body: lines.join(". ") + (more ? `, and ${more} more` : "") + "." + (fin ? " " + fin : ""), tag, url};
+// ---- An event filed again ----
+// The event Agenda has (one of list) that a filed one (r) is: the same name,
+// day and start, or the day's one shift of that name when r comes off a newer
+// schedule, whose start may have moved. GI Hub finds it the same way to change it.
+const noteName = x => String(x.t || "").trim().toLowerCase();
+function noteHas(list, r) {
+  const day = list.filter(x => !x.todo && x.d === r.d && noteName(x) === noteName(r));
+  return day.find(x => (x.s || null) === (r.s || null)) || (r.shift && day.length === 1 && day[0].s && !day[0].rep ? day[0] : null);
 }
-// msg: {kind: "week" | "ask" | "call" | "study" | "pearls" | "ev" | "eve" | "todo" | "added" | "test", t, s?, d?, id?, w?, q?, lines?, more?, fin?};
+// What r changes about that one (x): only what it gives and what's different,
+// and never a repeating event.
+function noteNew(x, r) {
+  const f = {};
+  if (x.rep) return f;
+  for (const k of ["s", "e", "d2"]) if (r[k] && r[k] !== x[k]) f[k] = r[k];
+  if (r.n && !(x.n || "").includes(r.n)) f.n = r.n;
+  if (Array.isArray(r.al) && JSON.stringify(r.al) !== JSON.stringify(x.al || null)) f.al = r.al;
+  return f;
+}
+// Those changes in words: "Sun 15 Nov, now 08:00 to 20:00. Attendings Birch and Cole".
+const noteNews = (x, f) => noteDate(x.d) + (f.s || f.e ? ", now " + [f.s || x.s, f.e || x.e].filter(Boolean).join(" to ") : "") +
+  (f.d2 ? ", now until " + noteDate(f.d2) : "") + (f.al ? ", new alerts" : "") + (f.n ? ". " + f.n.replace(/\.$/, "") : "");
+// Claude filed what you said (Tell GI Hub): one thing names itself; several
+// are counted, then listed. Events (ev) are held against what Agenda has (the
+// brief's have): one that's there is changed, or the same, never "added".
+// fin: something waits in GI Hub for you to finish.
+const NOTE_LINES = 6;
+function noteAdded(msg, brief) {
+  const lines = (Array.isArray(msg.lines) ? msg.lines : []).filter(x => typeof x === "string" && x), have = (brief && brief.have) || [];
+  const n = lines.length + (Number.isInteger(msg.more) && msg.more > 0 ? msg.more : 0), fin = msg.fin ? "Open GI Hub to finish." : "";
+  const tag = "gi-added-" + (msg.t || 0), url = "./", say = (title, ...body) => ({title, body: body.filter(Boolean).join(" "), tag, url});
+  if (!lines.length) return say("Claude filed what you said", fin || "Open GI Hub to see it.");
+  const ev = new Map((Array.isArray(msg.ev) ? msg.ev : []).map(r => [r.i, r])), took = (brief && brief.took) || [], added = [], changed = [];
+  // GI Hub took these in before the push came: what was new is there by now.
+  if ([...ev.values()].some(r => took.includes(r.id))) return say("Claude filed what you said", "It's in GI Hub now.", fin);
+  let same = 0;
+  for (let i = 0; i < n; i++) {
+    const r = ev.get(i), x = r && noteHas(have, r), f = x ? noteNew(x, r) : {};
+    if (Object.keys(f).length) changed.push([x.t, noteNews(x, f)]);
+    else if (x) same++;
+    else added.push(lines[i] || (r ? `${r.t}, ${noteDate(r.d)}${r.s ? ", " + r.s : ""}` : ""));
+  }
+  const all = added.length + changed.length, rest = same ? `${same} other${same === 1 ? "" : "s"} didn't change.` : "";
+  if (!all) return say("Already in Agenda", n === 1 ? lines[0] + "." : `${n} things, nothing changed.`);
+  if (all === 1) return changed.length ? say("Changed: " + changed[0][0], changed[0][1] + ".", rest, fin) : say("Added: " + added[0], rest, fin);
+  const words = [...changed.map(x => x.join(", ")), ...added.filter(Boolean)].slice(0, NOTE_LINES), more = all - words.length;
+  return say(!changed.length ? `Added ${all} things` : !added.length ? `Changed ${all} things` : `Changed ${changed.length}, added ${added.length}`,
+    words.join(". ") + (more ? `, and ${more} more` : "") + ".", rest, fin);
+}
+// msg: {kind: "week" | "ask" | "call" | "study" | "pearls" | "ev" | "eve" | "todo" | "added" | "test", t, s?, d?, id?, w?, q?, lines?, more?, fin?, ev?};
 // brief: what the app saved, or null.
 function noticeFor(msg, brief, now) {
   const kind = msg && msg.kind, b = brief && brief.v === 1 ? brief : null;
@@ -164,7 +203,7 @@ function noticeFor(msg, brief, now) {
   if (kind === "ev") return noteEv(msg, b, now);
   if (kind === "eve") return noteEve(msg, b, now);
   if (kind === "todo") return noteTodo(msg, b);
-  if (kind === "added") return noteAdded(msg);
+  if (kind === "added") return noteAdded(msg, b);
   if (kind === "study") return b ? noteStudy(b, now) : NOTE_STUDY_GENERIC;
   if (kind === "pearls") return b ? notePearls(b, now) : NOTE_PEARLS_GENERIC;
   if (kind === "call") {

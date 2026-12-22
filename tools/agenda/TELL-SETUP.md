@@ -169,7 +169,9 @@ check. The first check asks which fellow is you.
 
 A shift schedule (the ICU's) goes the same way, once that first check is
 done: GI Hub then knows your name, and Claude adds only your shifts to
-Agenda. A revised one shared later adds only its new shifts.
+Agenda. A revised one shared later changes the shifts that differ and adds
+new ones, each with Undo on Week. A shift that's no longer on it stays:
+delete that one yourself.
 
 A shared file waits in the sender until GI Hub picks it up: minutes, and
 never more than 3 days. Then it's deleted there; GI Hub keeps the call

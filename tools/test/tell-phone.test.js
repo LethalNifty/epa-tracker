@@ -37,8 +37,8 @@ function tellNs() {
 // c.block: requests that don't get through.
 async function sender(now) {
   const w = await mod("worker.mjs");
-  const c = {w, env: {AGENDA: kv(), TELL: tellNs()}, calls: [], sent: [], now, block: null, pushed: []};
-  c.pushFetch = async url => { c.pushed.push(url); return {status: 201}; };
+  const c = {w, env: {AGENDA: kv(), TELL: tellNs()}, calls: [], sent: [], now, block: null, pushed: [], sealed: []};
+  c.pushFetch = async (url, init) => { c.pushed.push(url); c.sealed.push(init.body); return {status: 201}; };
   c.fetch = async (url, init = {}) => {
     const u = new URL(url), what = (init.method || "GET") + " " + u.pathname;
     if (!u.hostname.startsWith("gi-hub-agenda.")) throw new TypeError("Load failed");
@@ -60,15 +60,33 @@ async function files(c, results, text = "Flight on the 11th at 9:35", said = SAI
   assert.equal(r.status, 200);
   return (await c.env.TELL.storage.get("results")).slice(-results.length);
 }
-// iPhone's push for the home-screen app.
+// A shift schedule shared to Add to GI Hub, and the shifts Claude filed from it.
+async function shares(c, shifts) {
+  const r = await c.w.handle(new Request(SENDER + "/inbox", {method: "POST", body: new TextEncoder().encode("%PDF-1.7\n"),
+    headers: {Authorization: "Bearer " + c.keys.shortcut, "Content-Type": "application/pdf", "X-At": SAID}}), c.env, c.now, c.pushFetch);
+  assert.equal(r.status, 200);
+  const {items} = await (await c.as(c.keys.claude, "GET", "/inbox")).json();
+  const f = await c.as(c.keys.claude, "POST", "/results", {results: shifts.map(x => ({item: items.at(-1).id, kind: "event", c: "work", ...x}))});
+  assert.equal(f.status, 200);
+  return (await c.env.TELL.storage.get("results")).slice(-shifts.length);
+}
+// iPhone's push for the home-screen app. p.open: the message in a push sealed for it (RFC 8291).
 function iphone() {
   let n = 0;
   const p = {perm: "default", sub: null};
   p.make = key => {
-    const ecdh = nodeCrypto.createECDH("prime256v1");
+    const ecdh = nodeCrypto.createECDH("prime256v1"), auth = nodeCrypto.randomBytes(16);
     ecdh.generateKeys();
+    p.open = body => {
+      const b = Buffer.from(body), salt = b.subarray(0, 16), as = b.subarray(21, 86), sealed = b.subarray(86);
+      const hk = (k, s, info, len) => Buffer.from(nodeCrypto.hkdfSync("sha256", k, s, info, len)), info = t => Buffer.from(`Content-Encoding: ${t}\0`);
+      const ikm = hk(ecdh.computeSecret(as), auth, Buffer.concat([Buffer.from("WebPush: info\0"), ecdh.getPublicKey(), as]), 32);
+      const d = nodeCrypto.createDecipheriv("aes-128-gcm", hk(ikm, salt, info("aes128gcm"), 16), hk(ikm, salt, info("nonce"), 12));
+      d.setAuthTag(sealed.subarray(-16));
+      return JSON.parse(Buffer.concat([d.update(sealed.subarray(0, -16)), d.final()]).subarray(0, -1).toString());
+    };
     const json = {endpoint: "https://web.push.apple.com/Q" + (++n), expirationTime: null,
-      keys: {p256dh: ecdh.getPublicKey().toString("base64url"), auth: nodeCrypto.randomBytes(16).toString("base64url")}};
+      keys: {p256dh: ecdh.getPublicKey().toString("base64url"), auth: auth.toString("base64url")}};
     const sub = {key, toJSON: () => json, unsubscribe: async () => { if (p.sub === sub) p.sub = null; return true; }};
     return sub;
   };
@@ -88,7 +106,8 @@ async function settle(h) {
 async function openApp(c, items = [], now = "2026-11-09T14:00") {
   const h = load({today: now.slice(0, 10), state: state({}, {agenda: {items}}), fetch: c.fetch});
   h.setNow(now);
-  install(h, iphone());
+  h.phone = iphone();
+  install(h, h.phone);
   await h.run("remindInit()");
   await settle(h);
   return h;
@@ -215,6 +234,128 @@ test("a shift filed twice from a revised schedule goes in Agenda once, and a nig
     ["ICU night shift: HSC MICU", "2026-11-20", "16:00", "08:00", "2026-11-21"]]);
   assert.equal(a.items.filter(x => x.todo).length, 1, "the to-do of the same words stays, beside the shift");
   assert.equal(kept(h).added.length, 2, "the repeats add nothing to the Claude added card");
+});
+
+// ---- A revised shift schedule ----------------------------------------------------------------------
+const DAY = {t: "ICU day shift: HSC MICU", d: "2026-11-15", s: "08:00", e: "17:00", n: "Attendings Ames and Birch"};
+const NIGHT = {t: "ICU night shift: HSC MICU", d: "2026-11-20", s: "16:00", e: "08:00", n: "Attendings Cole and Dunn"};
+const shifts = h => h.saved().agenda.items.map(x => [x.id, x.t, x.d, x.s, x.e, x.d2 || null, x.n]);
+
+test("a revised schedule changes the shift Agenda has to its new hours and names, with Undo", async () => {
+  const {c, h} = await tellPhone();
+  await shares(c, [DAY, NIGHT]);
+  await pick(h, "2026-11-09T14:05");
+  const [day, night] = shifts(h);
+  const r = await shares(c, [{...DAY, e: "20:00", n: "Attendings Birch and Cole"}, NIGHT]);
+  await pick(h, "2026-11-09T14:06");
+  assert.deepEqual(shifts(h), [[day[0], DAY.t, DAY.d, "08:00", "20:00", null, "Attendings Birch and Cole"], night]);
+  const card = cardOf(week(h));
+  assert.match(card, new RegExp(`data-action="agopen" data-id="${day[0]}"><b>Changed: ICU day shift: HSC MICU, Sun 15 Nov, now 08:00 to 20:00\\. Attendings Birch and Cole</b>`),
+    "the row says what's new and opens the shift");
+  assert.equal(kept(h).added.length, 3, "the night that's the same adds no row");
+  h.click("telundo", {id: r[0].id});
+  assert.deepEqual(shifts(h), [day, night], "Undo puts back its old hours and names");
+});
+
+test("a shift whose start moved on a revised schedule moves, and isn't doubled", async () => {
+  const {c, h} = await tellPhone();
+  await shares(c, [DAY, NIGHT]);
+  await pick(h, "2026-11-09T14:05");
+  const [day, night] = shifts(h);
+  await shares(c, [{...DAY, s: "07:00", e: "19:00"}, {...NIGHT, s: "17:00"}]);
+  await pick(h, "2026-11-09T14:06");
+  assert.deepEqual(shifts(h), [[day[0], DAY.t, DAY.d, "07:00", "19:00", null, DAY.n], [night[0], NIGHT.t, NIGHT.d, "17:00", "08:00", "2026-11-21", NIGHT.n]]);
+  assert.match(cardOf(week(h)), /<b>Changed: ICU night shift: HSC MICU, Fri 20 Nov, now 17:00 to 08:00</);
+});
+
+test("a night cut short ends the same day, and an event over several days keeps its last", async () => {
+  const {c, h} = await tellPhone([ev("a1", "Conference", "2026-11-24", "17:00", "12:00", {d2: "2026-11-27"})]);
+  await shares(c, [NIGHT]);
+  await pick(h, "2026-11-09T14:05");
+  await shares(c, [{...NIGHT, e: "23:00"}]);
+  await files(c, [{kind: "event", t: "Conference", d: "2026-11-24", s: "17:00", e: "13:00"}], "The conference starting the 24th at 5 ends at 1");
+  await pick(h, "2026-11-09T14:06");
+  assert.deepEqual(shifts(h).map(x => x.slice(1, 6)), [["Conference", "2026-11-24", "17:00", "13:00", "2026-11-27"], [NIGHT.t, NIGHT.d, "16:00", "23:00", null]]);
+});
+
+test("two shifts of one name on one day of a schedule both go in", async () => {
+  const {c, h} = await tellPhone();
+  await shares(c, [{...DAY, e: "12:00"}, {...DAY, s: "15:00", e: "20:00"}]);
+  await pick(h, "2026-11-09T14:05");
+  assert.deepEqual(shifts(h).map(x => [x[3], x[4]]), [["08:00", "12:00"], ["15:00", "20:00"]]);
+});
+
+test("words added to a shift's note stay when the schedule comes back the same", async () => {
+  const {c, h} = await tellPhone();
+  await shares(c, [DAY]);
+  await pick(h, "2026-11-09T14:05");
+  h.run(`agUpdate(agState().items[0].id, {n: "Attendings Ames and Birch. Bring the slides"})`);
+  await shares(c, [DAY]);
+  await pick(h, "2026-11-09T14:06");
+  assert.deepEqual(shifts(h).map(x => x[6]), ["Attendings Ames and Birch. Bring the slides"]);
+  assert.equal(kept(h).added.length, 1);
+});
+
+test("an event said again takes on what's new about it, and at another time it's another event", async () => {
+  const {c, h} = await tellPhone([ev("a1", "Dentist", "2026-11-13", "09:00", null, {n: "Bring the card"})]);
+  const again = {kind: "event", t: "dentist", d: "2026-11-13", s: "09:00", e: "10:00", n: "Ask about the crown", al: ["1w@19:00"]};
+  await files(c, [again], "The dentist Friday at 9 runs an hour, ask about the crown, remind me a week before");
+  await pick(h, "2026-11-09T14:05");
+  const has = () => h.saved().agenda.items.map(x => [x.id, x.s, x.e, x.n, x.al]), once = [["a1", "09:00", "10:00", "Bring the card · Ask about the crown", ["1w@19:00"]]];
+  assert.deepEqual(has(), once, "the note you had stays");
+  assert.match(cardOf(week(h)), /<b>Changed: Dentist, Fri 13 Nov, now 09:00 to 10:00, new alerts\. Ask about the crown</);
+  await files(c, [again], "The dentist again");
+  await pick(h, "2026-11-09T14:06");
+  assert.deepEqual(has(), once);
+  assert.equal(kept(h).added.length, 1, "nothing new, no row");
+  await files(c, [{kind: "event", t: "Dentist", d: "2026-11-13", s: "15:00"}], "And the dentist at 3");
+  await pick(h, "2026-11-09T14:07");
+  assert.deepEqual(h.saved().agenda.items.map(x => x.s), ["09:00", "15:00"]);
+});
+
+test("a repeating event is never changed by one time of it filed again", async () => {
+  const {c, h} = await tellPhone([ev("a1", "Soccer", "2026-11-12", "20:00", "21:30", {rep: "w"})]);
+  await files(c, [{kind: "event", t: "Soccer", d: "2026-11-12", s: "20:00", e: "22:00"}], "Soccer Thursday 8 to 10");
+  await pick(h, "2026-11-09T14:05");
+  assert.deepEqual(h.saved().agenda.items.map(x => [x.id, x.e, x.rep]), [["a1", "21:30", "w"]]);
+  assert.equal(kept(h).added.length, 0);
+});
+
+test("the notification says which shifts are new, changed or already there", async () => {
+  const {c, h} = await tellPhone(), now = at(2026, 11, 9, 14, 6), EXTRA = {...DAY, d: "2026-12-20"};
+  const says = async list => {
+    await shares(c, list);
+    const n = h.val(`noticeFor(${JSON.stringify(h.phone.open(c.sealed.at(-1)))}, remindBrief(${now}), ${now})`);
+    return [n.title, n.body];
+  };
+  assert.deepEqual(await says([DAY, NIGHT]), ["Added 2 things", "ICU day shift: HSC MICU, Sun 15 Nov, 08:00. ICU night shift: HSC MICU, Fri 20 Nov, 16:00."]);
+  await pick(h, "2026-11-09T14:06");
+  assert.deepEqual(await says([DAY]), ["Already in Agenda", "ICU day shift: HSC MICU, Sun 15 Nov, 08:00."]);
+  assert.deepEqual(await says([DAY, NIGHT]), ["Already in Agenda", "2 things, nothing changed."]);
+  assert.deepEqual(await says([{...DAY, e: "20:00", n: "Attendings Birch and Cole"}, NIGHT]),
+    ["Changed: ICU day shift: HSC MICU", "Sun 15 Nov, now 08:00 to 20:00. Attendings Birch and Cole. 1 other didn't change."]);
+  assert.deepEqual(await says([{...DAY, n: "Attendings Birch and Cole"}]), ["Changed: ICU day shift: HSC MICU", "Sun 15 Nov. Attendings Birch and Cole."]);
+  assert.deepEqual(await says([DAY, NIGHT, EXTRA]), ["Added: ICU day shift: HSC MICU, Sun 20 Dec, 08:00", "2 others didn't change."]);
+  assert.deepEqual(await says([NIGHT, EXTRA, {...DAY, s: "07:00"}]),
+    ["Changed 1, added 1", "ICU day shift: HSC MICU, Sun 15 Nov, now 07:00 to 17:00. ICU day shift: HSC MICU, Sun 20 Dec, 08:00. 1 other didn't change."]);
+});
+
+test("a push that comes after GI Hub took its results in never calls them old", async () => {
+  const {c, h} = await tellPhone(), now = at(2026, 11, 9, 14, 6);
+  await shares(c, [DAY]);
+  await pick(h, "2026-11-09T14:06");
+  const n = h.val(`noticeFor(${JSON.stringify(h.phone.open(c.sealed.at(-1)))}, remindBrief(${now}), ${now})`);
+  assert.deepEqual([n.title, n.body], ["Claude filed what you said", "It's in GI Hub now."]);
+});
+
+test("a long schedule's one changed shift is named, wherever it is on it", async () => {
+  const {c, h} = await tellPhone(), now = at(2026, 11, 9, 14, 6);
+  const all = Array.from({length: 14}, (_, k) => ({...DAY, d: `2026-11-${16 + k}`}));
+  await shares(c, all);
+  await pick(h, "2026-11-09T14:06");
+  await shares(c, all.map((x, k) => k === 12 ? {...x, e: "20:00"} : x));
+  const n = h.val(`noticeFor(${JSON.stringify(h.phone.open(c.sealed.at(-1)))}, remindBrief(${now}), ${now})`);
+  assert.deepEqual([n.title, n.body], ["Changed: ICU day shift: HSC MICU", "Sat 28 Nov, now 08:00 to 20:00. 13 others didn't change."]);
 });
 
 test("the next plan upload confirms what was picked up, even when the plan is unchanged", async () => {

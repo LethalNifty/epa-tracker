@@ -136,8 +136,19 @@ const tellDay = iso => { const d = agDate(iso); return `${DAYS[d.getDay()]} ${d.
 const tellWhen = (d, s) => tellDay(d) + (s ? ", " + s : "");
 const tellHM = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
 // The same event: the same title (case aside), day and start.
-const tellSame = (x, r) => String(x.t || "").trim().toLowerCase() === String(r.t || "").trim().toLowerCase() &&
-  x.d === r.d && (x.s || null) === (r.s || null);
+// An event Agenda has, filed again (a revised shift schedule, or said twice):
+// it takes on what's new, and Undo puts back what it was. Null with nothing new.
+function tellAgain(x, r, e) {
+  const f = noteNew(x, r), before = JSON.parse(JSON.stringify(x));
+  if (!Object.keys(f).length) return null;
+  const line = `Changed: ${x.t}, ${noteNews(x, f)}` + (r.chk ? " (check this)" : "");
+  // A newer schedule's names take the old ones' place; words said since go after the note you had.
+  if (f.n && !r.shift && x.n) f.n = `${x.n} · ${f.n}`;
+  // A last day that was only an end past midnight follows the new hours.
+  if (!f.d2 && x.e && x.e <= x.s && x.d2 === agAddDays(x.d, 1)) f.d2 = null;
+  agUpdate(x.id, f);
+  return {...e, line, undo: {put: before}};
+}
 // One result into GI Hub, once: the entry for the Claude added card
 // {id, kind, line, at, chk?, undo?, ask?, scope?}, or null when it's already
 // here. Events and to-dos keep the result's id; a pearl and a note take it
@@ -148,8 +159,8 @@ function tellApply(r, now) {
   if (r.chk) e.chk = true;
   if (r.kind === "event" || r.kind === "todo") {
     if (a.items.some(x => x.id === r.id)) return null;
-    // An event Agenda already has (a revised shift schedule shared again): only the new ones go in.
-    if (r.kind === "event" && a.items.some(x => !x.todo && tellSame(x, r))) return null;
+    const has = r.kind === "event" ? noteHas(a.items, r) : null;
+    if (has) return tellAgain(has, r, e);
     const it = agItemClean(r.kind === "todo" ? {id: r.id, t: r.t, d: r.d, s: r.s, ts, todo: {q: r.q || "", tom: 0, done: null}}
       : {id: r.id, t: r.t, d: r.d, d2: r.d2 || null, s: r.s || null, e: r.e || null, n: r.n || "", al: Array.isArray(r.al) ? r.al : null, c: r.c, ts});
     if (!it || it.id !== r.id) return null;
@@ -246,8 +257,10 @@ function tellTrim(list) {
 function tellRowHTML(e) {
   if (e.call && typeof rosterRowHTML === "function") return rosterRowHTML(e);
   const id = esc(e.id), line = esc(e.line.replace(/ \(check this\)$/, ""));
-  const open = (e.kind === "event" || e.kind === "todo") && agState().items.some(x => x.id === e.id);
-  const what = open ? `<button class="tellopen" data-action="agopen" data-id="${id}"><b>${line}</b></button>` : `<b>${line}</b>`;
+  // A changed event's row opens the one it changed.
+  const item = e.kind === "event" && e.undo && e.undo.put ? e.undo.put.id : e.id;
+  const open = (e.kind === "event" || e.kind === "todo") && agState().items.some(x => x.id === item);
+  const what = open ? `<button class="tellopen" data-action="agopen" data-id="${esc(item)}"><b>${line}</b></button>` : `<b>${line}</b>`;
   const undo = `<button class="textbtn" data-action="telundo" data-id="${id}">Undo</button>`;
   const acts = e.ask ? "" : e.scope ? `<button class="pick ghost" data-action="telscope" data-id="${id}">Check in Endo</button>${undo}` : undo;
   const picks = e.ask ? `<div class="tellpicks">` + e.ask.choices.map(c =>
