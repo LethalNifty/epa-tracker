@@ -182,6 +182,10 @@ test("the thiopurine card carries both labels' boxed warnings, interactions and 
   says("thiopurines", "hcPurinethol", "dose", /6-MP to a third or a quarter/i);
   says("thiopurines", "hcPurinethol", "dose", /kidney or liver impairment/i);
   for (const re of [/febuxostat/i, /live vaccines/i, /warfarin/i]) says("thiopurines", "hcImuran", "avoid", re);
+  // Neither label says to avoid both drugs after pancreatitis, or when it comes on; these two studies do.
+  says("thiopurines", "apt13mp", "avoid", /past pancreatitis on either drug: use neither/i);
+  says("thiopurines", "jcc16aza", "harm", /pancreatitis.*7%.*first weeks.*smokers/i);
+  says("thiopurines", "hcImuran", "harm", /EBV or CMV can trigger/);
   for (const re of [/platelets with a big spleen/i, /myelodysplastic/i, /pellagra/i]) says("thiopurines", "hcImuran", "harm", re);
   says("thiopurines", "hcImuran", "preg", /cholestasis of pregnancy/i);
   assert.ok(byId.thiopurines.before.base.includes("renal"), "thiopurines start from kidney function");
@@ -207,6 +211,8 @@ test("the mesalamine card carries its labels' ulcer, urinary, allergy and blood 
   says("mesalamine", "hcMezavant", "harm", /pancreatitis/i);
   // Neither label calls it rare.
   assert.ok(!byId.mesalamine.harm.some(l => /intracranial hypertension, rare/i.test(l[0])), "raised intracranial pressure isn't called rare");
+  assert.ok(!byId.mesalamine.harm.some(l => /interstitial nephritis.*rare/i.test(l[0])), "kidney injury isn't called rare");
+  says("mesalamine", "hcMezavant", "harm", /kidney failure/i);
   says("mesalamine", "hcPentasa", "monitor", /kidney-toxic drugs.*stop/i);
   says("mesalamine", "hcPentasa", "monitor", /CBC and liver tests/);
   for (const id of ["cbc", "liver"]) assert.ok(byId.mesalamine.before.base.includes(id), "mesalamine starts from " + id);
@@ -224,6 +230,7 @@ test("the budesonide card says which product each contraindication belongs to", 
   says("budesonide", "hcUceris", "avoid", /Uceris.*latent TB.*ocular herpes/i);
   says("budesonide", "hcCortiment", "avoid", /soy or peanut/i);
   says("budesonide", "hcEntEnema", "avoid", /perforation.*Entocort Enema/i);
+  says("budesonide", "hcEntEnema", "avoid", /untreated infection/i);
   says("budesonide", "hcEntocort", "avoid", /grapefruit/i);
   says("budesonide", "hcUceris", "avoid", /severe liver impairment/i);
   says("budesonide", "hcEntocort", "avoid", /6 mg a day at most/i);
@@ -249,6 +256,8 @@ test("Neoral's card carries its label's boxed warning, interactions, IV reaction
   assert.deepEqual(keys(w), ["hcNeoral"]);
   for (const re of [/experienced/i, /drug levels/i, /infection/i, /lymphoma/i]) assert.match(w[0], re);
   for (const re of [/kidney or liver function/i, /dabigatran/i, /colchicine/i, /NSAIDs/, /live vaccines/i]) says("cyclosporine", "hcNeoral", "avoid", re);
+  // A lower dose is the label's advice for statins; digoxin and colchicine it says to watch.
+  says("cyclosporine", "hcNeoral", "avoid", /lower the statin dose/i);
   for (const re of [/castor oil/i, /liver failure/i, /BK virus/i, /PML/, /thrombotic microangiopathy/i, /ACE inhibitors/i]) says("cyclosporine", "hcNeoral", "harm", re);
   for (const re of [/benefit outweighs the risk/i, /breastfeed/i]) says("cyclosporine", "hcNeoral", "preg", re);
   for (const re of [/creatinine over 30%/i, /PUVA/]) says("cyclosporine", "hcNeoral", "monitor", re);
@@ -277,6 +286,8 @@ test("all four anti-TNF cards carry the hepatitis B, fungal area, vaccine, blood
 
 test("Remicade's card carries its label's allergy, liver, re-induction and after-infusion rules", () => {
   says("infliximab", "hcRemicade", "avoid", /mouse protein/i);
+  assert.match(byId.infliximab.warn[0], /cancers.*children and teenagers/i);
+  assert.ok(byId.infliximab.dose.ind.some(l => /week 14: consider stopping/i.test(l[0])), "no fistula response by week 14 is a reason to consider stopping");
   says("infliximab", "hcRemicade", "avoid", /no more than 5 mg\/kg/i);
   says("infliximab", "hcRemicade", "avoid", /BCG bladder/i);
   says("infliximab", "hcRemicade", "harm", /ALT 5 times normal: stop/i);
@@ -296,6 +307,7 @@ test("Humira's boxed warning starts with hepatosplenic T-cell lymphoma, and its 
   assert.match(w[0], /^Hepatosplenic T-cell lymphoma.*thiopurine.*infliximab/);
   assert.match(w[0], /TB and invasive fungal infections/);
   says("adalimumab", "hcHumira", "avoid", /intermediate uveitis/i);
+  says("adalimumab", "hcHumira", "monitor", /TB.*during and after treatment.*falsely negative/i);
   says("adalimumab", "hcHumira", "harm", /anaphylaxis/i);
   says("adalimumab", "hcHumira", "harm", /liver failure/i);
   says("adalimumab", "hcHumira", "monitor", /PSC.*dysplasia/i);

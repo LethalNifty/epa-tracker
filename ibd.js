@@ -68,6 +68,8 @@ const IBD_SRC = {
   cgh25up: {w: "CGH", y: 2025, t: "Upadacitinib for perianal fistulas: post hoc analysis of 3 phase 3 trials (Colombel)", u: "https://doi.org/10.1016/j.cgh.2024.08.032"},
   cgh22ust: {w: "CGH", y: 2022, t: "Ustekinumab reinduction or a shorter interval in Crohn's: meta-analysis of 15 cohorts (Meserve)",
     u: "https://doi.org/10.1016/j.cgh.2021.10.002"},
+  jcc16aza: {w: "JCC", y: 2016, t: "Azathioprine pancreatitis: registry of 510 IBD patients (Teich)", u: "https://doi.org/10.1093/ecco-jcc/jjv188"},
+  apt13mp: {w: "APT", y: 2013, t: "6-MP after azathioprine intolerance: meta-analysis (Kennedy)", u: "https://doi.org/10.1111/apt.12511"},
   ddw26fz: {w: "DDW", y: 2026, t: "FUZION CD: guselkumab for perianal fistulas, week 24 (conference abstract)",
     u: "https://www.hcplive.com/view/guselkumab-shows-efficacy-in-perianal-fistulizing-crohn-s-disease-in-phase-3-fuz"},
   acg25p: {w: "ACG", y: 2025, t: "Preventive care in IBD", u: "https://doi.org/10.14309/ajg.0000000000003541"},
@@ -154,7 +156,7 @@ const IBD_DRUGS = [
     ],
     harm: [
       ["Acute intolerance in about 3%: cramps, bloody diarrhea and fever that mimic a flare. Stop it.", "hcMezavant"],
-      ["Kidney: interstitial nephritis and kidney stones, both rare; keep fluid intake up.", "hcMezavant"],
+      ["Kidney: interstitial nephritis, kidney failure and stones have been reported; keep fluid intake up.", "hcMezavant hcPentasa"],
       ["Heart: myocarditis or pericarditis, a rare allergic reaction.", "hcMezavant hcPentasa"],
       ["Blood: serious blood dyscrasias, rare; more likely alongside azathioprine or 6-MP.", "hcMezavant hcPentasa"],
       ["Skin: DRESS, Stevens-Johnson syndrome or toxic epidermal necrolysis; stop at the first sign.", "hcMezavant hcPentasa"],
@@ -231,7 +233,7 @@ const IBD_DRUGS = [
       ["Entocort Enema nightly for 4 weeks, up to 8. Uceris foam twice daily for 2 weeks, then daily for 4.", "hcEntEnema hcUceris"],
     ],
     avoid: [
-      ["Active TB or other untreated infection. Uceris also rules out latent TB and ocular herpes.", "hcEntocort hcUceris"],
+      ["Active TB or other untreated infection. Uceris also rules out latent TB and ocular herpes.", "hcEntocort hcEntEnema hcUceris"],
       ["Threatened perforation, obstruction, abscess or a fresh anastomosis: contraindicated for Entocort Enema, as are extensive fistulas; caution with the capsules.", "hcEntEnema hcEntocort"],
       ["Cortiment: not with a soy or peanut allergy.", "hcCortiment"],
       ["Ketoconazole raises exposure 4 to 7 times; cobicistat and other azoles may too. Avoid grapefruit, which about doubles it.", "hcEntocort"],
@@ -328,20 +330,20 @@ const IBD_DRUGS = [
       ["TPMT or NUDT15 poor metabolizers: severe, possibly fatal marrow suppression.", "cpic hcImuran"],
       ["Allopurinol without a dose cut; febuxostat at all, as no safe dose is known.", "hcImuran"],
       ["5-ASA inhibits TPMT and can deepen marrow suppression.", "hcImuran"],
-      ["Past pancreatitis on either drug: use neither. An allergy to 6-MP rules out azathioprine too.", "hcImuran hcPurinethol"],
+      ["Past pancreatitis on either drug: use neither. An allergy to 6-MP rules out azathioprine too.", "apt13mp hcImuran"],
       ["Live vaccines: none during treatment or for 3 months after.", "hcImuran hcPurinethol"],
       ["TMP-SMX and ACE inhibitors can deepen low white cells. Warfarin works less well: check the INR.", "hcImuran hcPurinethol"],
       ["Past lymphoma or skin cancer: weigh carefully; both are linked to thiopurines.", "hcImuran"],
     ],
     harm: [
       ["Marrow suppression: low white cells and platelets, worst with low TPMT or NUDT15 activity; hair loss with NUDT15 variants.", "hcImuran"],
-      ["Pancreatitis: common in IBD, usually in the first weeks. Stop for good.", "hcPurinethol hcImuran"],
+      ["Pancreatitis: common in IBD (7% in one registry), mostly in the first weeks and more often in smokers. Stop for good.", "hcPurinethol jcc16aza"],
       ["Early hypersensitivity, in the first weeks: severe nausea and vomiting, fever, rash and raised liver tests; it returns within hours of a rechallenge.", "hcImuran"],
       ["Liver: cholestatic hepatitis, veno-occlusive disease, nodular regenerative hyperplasia and non-cirrhotic portal hypertension. Low platelets with a big spleen are an early clue.", "hcImuran hcPurinethol"],
       ["Lymphoma: lymphoproliferative disorders, more with age; hepatosplenic T-cell lymphoma, rare and usually fatal, mostly in young men also on an anti-TNF.", "hcImuran aga20old hcRemicade"],
       ["Skin: non-melanoma skin cancer and melanoma. Also cervical carcinoma in situ and Kaposi sarcoma.", "hcImuran acg25p"],
       ["Myeloid leukemia has been reported with either drug, and myelodysplastic syndrome with azathioprine.", "hcImuran hcPurinethol"],
-      ["Infections, including PML. Macrophage activation syndrome, often set off by EBV or CMV: stop it.", "hcImuran"],
+      ["Infections, including PML. Macrophage activation syndrome, which EBV or CMV can trigger: stop it.", "hcImuran"],
       ["Pellagra, reported mostly in IBD: pigmented rash, diarrhea or confusion. Give niacin, and consider a lower dose or stopping.", "hcImuran"],
     ],
     preg: [
@@ -430,7 +432,7 @@ const IBD_DRUGS = [
     avoid: [
       ["Abnormal kidney or liver function, uncontrolled hypertension, active cancer, uncontrolled infection or immunodeficiency (label, for its other uses).", "hcNeoral"],
       ["Bosentan (contraindicated), dabigatran, aliskiren, tacrolimus and grapefruit. St. John's wort lowers levels. Many other CYP3A4 interactions.", "hcNeoral"],
-      ["Statins, digoxin and colchicine build up: lower the dose and watch for toxicity.", "hcNeoral"],
+      ["Statins, digoxin and colchicine build up: lower the statin dose, and watch all three for toxicity.", "hcNeoral"],
       ["NSAIDs, aminoglycosides, amphotericin, vancomycin, ciprofloxacin and TMP-SMX add to the kidney damage.", "hcNeoral"],
       ["Live vaccines: avoid.", "hcNeoral"],
       ["Low cholesterol or magnesium raise the seizure risk; correct them first.", "ecco"],
@@ -475,7 +477,7 @@ const IBD_DRUGS = [
     dose: {
       ind: [
         ["5 mg/kg IV at weeks 0, 2 and 6.", "hcRemicade"],
-        ["Fistulas: no response by week 14, stop.", "hcRemicade"],
+        ["Fistulas: no response by week 14: consider stopping.", "hcRemicade"],
       ],
       main: [
         ["5 mg/kg IV every 8 weeks.", "hcRemicade"],
@@ -496,7 +498,7 @@ const IBD_DRUGS = [
         ["Perianal fistulas: higher levels go with better healing; no target is set.", "acg25cd"],
       ]),
     },
-    warn: ["Serious infections including TB and invasive fungal infections; lymphoma, including hepatosplenic T-cell lymphoma, mostly in young men also on a thiopurine.", "hcRemicade"],
+    warn: ["Serious infections, including TB and invasive fungal infections. Hepatosplenic T-cell lymphoma, mostly in teenage and young adult males with IBD also on a thiopurine. Lymphoma and other cancers, some fatal, in children and teenagers on TNF blockers.", "hcRemicade"],
     avoid: [
       ["Serious or active infection: sepsis, abscess, TB, opportunistic infection.", "hcRemicade"],
       ["Moderate to severe heart failure (NYHA III or IV). Milder: caution, and no more than 5 mg/kg.", "hcRemicade"],
@@ -594,7 +596,7 @@ const IBD_DRUGS = [
     before: {base: IBD_ADV, extra: [["TB skin test: 5 mm is positive even after BCG", "hcHumira"]]},
     monitor: [
       ["Drug level and antibodies when disease is active.", "aga17"],
-      ["Watch for TB during and after treatment; retest if exposure risk continues.", "hcHumira"],
+      ["TB: keep testing and watching during and after treatment, as a skin test can be falsely negative.", "hcHumira"],
       ["Yearly skin check.", "acg25p"],
       ["UC that is long-standing or with PSC: colonoscopy with biopsies for dysplasia before starting, then regularly.", "hcHumira"],
       ["New demyelinating disease: consider stopping.", "hcHumira"],
