@@ -1291,9 +1291,9 @@ function go(next, restore) {
   if (next.page === "biopsy") { next = {...next, page: "guides"}; guidesTab = "b"; }
   if (next.page === "agenda" && FELLOWS) next = {...next, page: "week"};
   if (route.page !== "epa") scrollMemo[route.page] = window.scrollY || 0;
-  const kind = liveKind(route.page, next.page);
+  const kind = liveKind(route.page, next.page), top = next.page === "agenda" && agOpened();
   route = next; callError = null;
-  if (restore && scrollMemo[next.page]) route.restoreY = scrollMemo[next.page];
+  if (restore && !top && scrollMemo[next.page]) route.restoreY = scrollMemo[next.page];
   enterNext = true;
   liveSwap(render, kind);
 }
@@ -1523,7 +1523,7 @@ if (document.addEventListener) document.addEventListener("visibilitychange", () 
       !(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA"))) {
     if (updateNow()) return;
     if (route.page === "week" && hiddenAt && Date.now() - hiddenAt > 5000) introDone = false;
-    route.keepScroll = true; render(); remindInit(); studyqInit(); guidesInit(); }
+    route.keepScroll = !(route.page === "agenda" && hiddenAt && agBack(Date.now() - hiddenAt)); render(); remindInit(); studyqInit(); guidesInit(); }
 });
 // A tapped reminder opens its screen (Call, Study or Pearls): by link when
 // the app was closed, by message from the service worker when it was open.

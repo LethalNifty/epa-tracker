@@ -3,6 +3,7 @@
 // file and call requests, over agenda.js. Full app only.
 
 let agView = "d", agWd = 7, agSel = null, agMonth = null, agSheet = null, agSheetFresh = false, agUsual = null, agError = null, agReq = null;
+let agFull = false, agWas = null; // the hours tapped open to their start; today, as Agenda last drew it
 const agToday = () => fmtDate(getToday());
 const agDayWords = iso => { const d = agDate(iso); return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 const agHeading = iso => { const t = agToday();
@@ -54,6 +55,8 @@ const agTimed = r => (r.k === "ev" || r.k === "todo" || (r.k === "read" && !r.of
 // Where a block ends, in minutes from midnight: midnight when it runs on; a
 // to-do takes half an hour, a time with no end 45 minutes.
 const agEndMins = (r, a) => { const e = agMins(r.to); return r.more ? 1440 : e !== null && e > a ? e : a + (r.k === "todo" ? 30 : 45); };
+// The same for any row with hours; call to midnight ends there.
+const agEnds = r => r.k === "call" ? (r.more ? 1440 : agMins(r.to) || 1440) : agEndMins(r, r.cont ? 0 : agMins(r.from) || 0);
 const agAlertCount = id => { const it = agState().items.find(x => x.id === id); return it ? agAlerts(it).length : 0; };
 
 // Back, the day, week or month shown, on, and Today.
@@ -89,24 +92,42 @@ function agWeekHTML(ctx) {
 }
 
 // The hours of one day or several, H pixels to the hour: 07:00 to 22:00, wider
-// for anything earlier or later.
+// for anything earlier or later. They start further down, with one row for the
+// hours above, when that hides three hours or more: Day starts today just before
+// now, and a night shift's morning doesn't open its day (or week) at midnight.
 function agGridHTML(days, ctx, H) {
   const rowsBy = days.map(iso => agDay(iso, ctx)), n = days.length;
-  let lo = 7 * 60, hi = 22 * 60;
+  let lo = 7 * 60, hi = 22 * 60, from = lo;
   for (const rows of rowsBy) for (const r of rows) {
     if (!agTimed(r)) continue;
     const a = r.cont ? 0 : agMins(r.from);
     if (a === null) continue;
-    lo = Math.min(lo, Math.floor(a / 60) * 60);
+    const top = Math.floor(a / 60) * 60;
+    lo = Math.min(lo, top);
+    if (!r.cont) from = Math.min(from, top);
     hi = Math.max(hi, Math.min(1440, Math.ceil(agEndMins(r, a) / 60) * 60));
   }
+  if (n === 1 && days[0] === agToday()) {
+    const now = agMin(agHM(callNow()));
+    hi = Math.max(hi, Math.floor(now / 60) * 60 + 60);
+    from = Math.min(Math.floor((now - 30) / 60) * 60, hi - 180);
+  }
+  const early = from - lo >= 180 && !agFull ? agEarlyHTML(rowsBy.flat(), from) : "";
+  if (early) lo = from;
   const px = m => (m - lo) / 60 * H, g = {lo, hi, px, H, n};
   let gut = "";
   for (let m = lo; m <= hi; m += 60) gut += `<span style="top:${px(m)}px">${m === 1440 ? "00:00" : agMinsHM(m)}</span>`;
   const heads = n > 1 ? `<div class="kal-heads" style="--n:${n}"><i></i>${days.map(agHeadHTML).join("")}</div>` : "";
-  return `<div class="card kal-grid${n > 1 ? " multi" : ""}${n > 3 ? " narrow" : ""}" lang="en" style="--n:${n};--h:${H}px">${heads}${agAllDayHTML(days, rowsBy)}` +
+  return `<div class="card kal-grid${n > 1 ? " multi" : ""}${n > 3 ? " narrow" : ""}" lang="en" style="--n:${n};--h:${H}px">${heads}${agAllDayHTML(days, rowsBy)}${early}` +
     `<div class="kal-body" style="height:${px(hi)}px"><div class="kal-gut mono">${gut}</div>` +
     days.map((iso, i) => agColHTML(iso, rowsBy[i], g)).join("") + `</div></div>`;
+}
+
+// The hours above the ones drawn, in one row that opens them: from when, and
+// what was over by then.
+function agEarlyHTML(rows, from) {
+  const at = agMinsHM(from), names = [...new Set(rows.filter(r => (agTimed(r) || r.k === "work" || r.k === "call") && agEnds(r) <= from).map(r => r.t))];
+  return `<button class="kal-early" data-action="agearly" aria-label="Show the hours before ${at}">${ic("chev", "sm")}<b class="mono">Before ${at}</b><span>${esc(names.join(", "))}</span></button>`;
 }
 
 // A day's head in Week: it opens the day.
@@ -164,14 +185,14 @@ function agColHTML(iso, rows, g) {
       if (b > a) bands += `<div class="kal-band work" style="top:${px(a)}px;height:${px(b) - px(a)}px">${n === 1 ? `<span class="mono">${esc(r.t)}</span>` : ""}</div>`;
     } else if (r.k === "call") {
       // A call to midnight ends at the bottom, not the top.
-      const a = Math.max(lo, r.cont ? 0 : agMins(r.from)), b = Math.min(hi, r.more ? 1440 : agMins(r.to) || 1440);
+      const a = Math.max(lo, r.cont ? 0 : agMins(r.from)), b = Math.min(hi, agEnds(r));
       const words = n > 3 ? "Call" : "On call" + (n === 1 && r.sub ? " · " + r.sub.split(" · ")[0] : "");
       if (b > a) bands += `<div class="kal-band call" style="top:${px(a)}px;height:${px(b) - px(a)}px">` +
         (r.allDay || r.cont ? "" : `<button class="kal-calllbl mono" data-action="agcall">${esc(words)}</button>`) + `</div>`;
     } else if (agTimed(r)) {
-      const a = r.cont ? lo : agMins(r.from);
-      if (a === null) continue;
-      blocks.push({r, a: Math.max(lo, a), b: Math.min(hi, Math.max(agEndMins(r, a), a + 25))});
+      const a = r.cont ? 0 : agMins(r.from), b = agEnds(r);
+      if (a === null || b <= lo) continue;
+      blocks.push({r, a: Math.max(lo, a), b: Math.min(hi, Math.max(b, a + 25))});
     }
   }
   agLanes(blocks);
@@ -258,8 +279,19 @@ const agLegendHTML = () =>
   `<div class="cm-leg kal-leg mono">${AG_COLOUR_CHIPS.map(([k, label]) => `<span><i class="kal-sw c-${k}"></i>${label}</span>`).join("")}</div>`;
 
 // ---- The page --------------------------------------------------------------------------------
+// The day shown is today until you pick another, and left open overnight it
+// moves on with the date.
+function agFollow() {
+  const t = agToday();
+  if (!agSel || (agSel === agWas && t !== agWas)) { agSel = t; agMonth = t.slice(0, 7); }
+  agWas = t;
+}
+// Opening the tab, or coming back to the app on it after ten minutes away:
+// the hours fold again, and today opens at the top of the page, where now is.
+function agOpened() { agFull = false; agFollow(); return agView === "d" && agSel === agToday(); }
+const agBack = away => away > 600000 && agOpened();
 function viewAgenda() {
-  if (!agSel) agSel = agToday();
+  agFollow();
   if (!agMonth) agMonth = agSel.slice(0, 7);
   const blk = blockFor(getToday()), ctx = agCtx(), seg = (v, label) =>
     `<button class="${agView === v ? "on" : ""}" data-action="agview" data-view="${v}"${agView === v ? ` aria-current="page"` : ""}>${label}</button>`;
@@ -604,6 +636,8 @@ function agTodoDueHTML() {
 // ---- Taps --------------------------------------------------------------------------------------
 // Returns false when it redraws by itself.
 function agDispatch(act, d) {
+  // Another day or view folds the hours again.
+  if (["agview", "agday", "agstep", "agtoday", "agwd"].includes(act)) agFull = false;
   // Day, Week or Month, on a day when one is given (a head in Week, Open the day).
   if (act === "agview") {
     agView = ["d", "w", "m"].includes(d.view) ? d.view : "d";
@@ -623,6 +657,7 @@ function agDispatch(act, d) {
   }
   else if (act === "agtoday") { agSel = agToday(); agMonth = agSel.slice(0, 7); }
   else if (act === "agwd") agWd = d.n === "3" ? 3 : 7;
+  else if (act === "agearly") agFull = true;
   // An empty hour tapped: a new event there, for an hour.
   else if (act === "agslot") {
     agOpen(null);

@@ -59,7 +59,7 @@ test("Day, Week and Month, opening on Day", () => {
 });
 
 test("Day: the week strip, then the day's hours to scale: work as a band, your events as long as they last", () => {
-  const h = agenda("2026-10-27", [ev("a1", "Dentist", "2026-10-29", "16:30", "17:30")], {call: true});
+  const h = agenda("2026-10-27", [ev("a1", "Dentist", "2026-10-29", "16:30", "17:30")], {call: true, now: "2026-10-27T08:00"});
   let html = h.html();
   assert.equal(title(html), "Today · Tue 27 Oct");
   assert.deepEqual(strip(html), [["2026-10-26", ""], ["2026-10-27", "today sel"], ["2026-10-28", ""], ["2026-10-29", ""],
@@ -100,10 +100,96 @@ test("Day: events that overlap sit side by side, or one over the other when it s
 });
 
 test("Day: the hours widen for an early event, and an all-day event sits above them", () => {
-  const h = agenda("2026-11-23", [ev("a1", "Flight", "2026-11-23", "05:30", "07:00"), ev("a2", "Away", "2026-11-23", null, null, {d2: "2026-11-25"})]);
+  const h = agenda("2026-11-23", [ev("a1", "Flight", "2026-11-23", "05:30", "07:00"), ev("a2", "Away", "2026-11-23", null, null, {d2: "2026-11-25"})], {now: "2026-11-23T05:00"});
   const html = h.html();
   assert.match(html, /<div class="kal-gut mono"><span style="top:0px">05:00<\/span>/);
   assert.match(html, /<div class="kal-allday" style="--n:1"><span class="mono">all day<\/span><div class="kal-lanes"><button class="kal-bar k-all" data-action="agopen" data-id="a2" style="grid-column:1 \/ span 1;grid-row:1">Away<\/button>/);
+});
+
+// The hours drawn, the row for the ones above them (its hour and what it names), and the line at now.
+const hours = html => { const g = [...html.slice(html.indexOf('class="kal-gut')).split("</div>")[0].matchAll(/>(\d\d:\d\d)</g)].map(m => m[1]); return [g[0], g[g.length - 1]]; };
+const early = html => { const m = /<button class="kal-early" data-action="agearly" aria-label="Show the hours before ([\d:]+)">.*?<\/button>/.exec(html);
+  return m && m[0].replace(/<svg.*?<\/svg>/g, "").replace(/<[^>]+>/g, "|").split("|").filter(Boolean); };
+const nowAt = html => (/<div class="kal-now" style="top:(\d+)px">/.exec(html) || [])[1];
+
+test("Day: today starts just before now, with the hours gone by in one row that names them and opens", () => {
+  const items = [ev("a1", "Journal club", "2026-10-27", "12:00", "13:00"), ev("a2", "Dinner", "2026-10-27", "19:00", "21:00")];
+  const h = agenda("2026-10-27", items, {now: "2026-10-27T18:40"});
+  let html = h.html();
+  assert.deepEqual(hours(html), ["18:00", "22:00"]);
+  assert.deepEqual(early(html), ["Before 18:00", "Consults SBH, Journal club"]);
+  assert.equal(nowAt(html), "36");
+  assert.match(html, /data-id="a2" style="top:55px;/);
+  assert.doesNotMatch(html, /data-id="a1" style|kal-band work/);
+  h.click("agearly");
+  html = h.html();
+  assert.deepEqual([hours(html), early(html)], [["07:00", "22:00"], null]);
+  assert.match(html, /data-id="a1" style="top:271px;/);
+  // A redraw keeps it open; another day, or coming back to the tab, starts at now again.
+  h.click("agopen", {id: "a2"}); h.click("agclose");
+  assert.equal(early(h.html()), null);
+  h.click("tab", {page: "week"}); h.click("tab", {page: "agenda"});
+  assert.equal(hours(h.html())[0], "18:00");
+  h.click("agearly"); h.click("agstep", {step: "1"});
+  assert.deepEqual([hours(h.html()), early(h.html())], [["07:00", "22:00"], null], "other days open in the morning");
+  h.click("agstep", {step: "-1"});
+  assert.equal(hours(h.html())[0], "18:00");
+});
+test("Day: what's under way keeps its name; a couple of hours gone by don't fold", () => {
+  const items = [ev("a1", "ICU day shift", "2026-10-27", "08:00", "20:00")];
+  const block = html => (/data-id="a1" style="top:(\d+)px;height:(\d+)px;[^"]*"><b>ICU day shift<\/b>/.exec(html) || []).slice(1);
+  assert.deepEqual(block(agenda("2026-10-27", items, {now: "2026-10-27T18:40"}).html()), ["1", "106"]);
+  assert.deepEqual(hours(agenda("2026-10-27", items, {now: "2026-10-27T10:20"}).html()), ["07:00", "22:00"]);
+  assert.deepEqual(hours(agenda("2026-10-27", items, {now: "2026-10-27T10:40"}).html()), ["10:00", "22:00"]);
+});
+test("Day: late at night today's hours run on to now", () => {
+  const html = agenda("2026-10-27", [], {now: "2026-10-27T22:40"}).html();
+  assert.deepEqual(hours(html), ["20:00", "23:00"]);
+  assert.equal(nowAt(html), "144");
+});
+test("a night shift's morning doesn't open the day after it, or its week, at midnight", () => {
+  const night = e => [ev("a1", "ICU night shift", "2026-10-28", "16:00", e, {d2: "2026-10-29"})];
+  const h = agenda("2026-10-27", night("08:00"), {now: "2026-10-27T09:00"});
+  h.click("agday", {day: "2026-10-29"});
+  assert.deepEqual([hours(h.html()), early(h.html())], [["07:00", "22:00"], ["Before 07:00"]]);
+  assert.match(h.html(), /data-id="a1" style="top:1px;height:52px;/);
+  h.click("agview", {view: "w"});
+  assert.deepEqual([hours(h.html()), early(h.html())], [["07:00", "00:00"], ["Before 07:00"]]);
+  h.click("agearly");
+  assert.deepEqual([hours(h.html()), early(h.html())], [["00:00", "00:00"], null]);
+  // Over by 06:00: only the row names it.
+  const g = agenda("2026-10-27", night("06:00"), {now: "2026-10-27T09:00"});
+  g.click("agday", {day: "2026-10-29"});
+  assert.deepEqual(early(g.html()), ["Before 07:00", "ICU night shift"]);
+  assert.doesNotMatch(g.html(), /data-id="a1" style/);
+  // Overnight itself, the hours run from midnight to where you are.
+  assert.equal(hours(agenda("2026-10-29", night("08:00"), {now: "2026-10-29T02:30"}).html())[0], "00:00");
+});
+test("left open overnight, Agenda moves on to the new day, unless you'd picked another", () => {
+  const next = h => { h.run(`window.__today = new Date(2026, 9, 28, 12); render()`); return h.val("agSel"); };
+  assert.equal(next(agenda("2026-10-27")), "2026-10-28");
+  const h = agenda("2026-10-27");
+  h.click("agday", {day: "2026-10-30"});
+  assert.equal(next(h), "2026-10-30");
+});
+test("back in the app on Agenda: after ten minutes away today opens at now again, sooner it stays as you left it", () => {
+  const h = agenda("2026-10-27", [], {now: "2026-10-27T18:40"});
+  h.click("agearly");
+  assert.equal(h.val("agBack(60000)"), false);
+  h.run("render()");
+  assert.equal(hours(h.html())[0], "07:00");
+  assert.equal(h.val("agBack(11 * 60000)"), true);
+  h.run("render()");
+  assert.equal(hours(h.html())[0], "18:00");
+});
+test("today opens at the top, where now is; another day opens where it was scrolled", () => {
+  const h = agenda("2026-10-27", [], {now: "2026-10-27T18:40"}), at = [];
+  h.ctx.scrollTo = (x, y) => { at.push(y); h.ctx.scrollY = y; };
+  h.ctx.scrollY = 400; h.click("tab", {page: "week"}); h.click("tab", {page: "agenda"});
+  assert.equal(at.pop(), 0);
+  h.click("agday", {day: "2026-10-30"});
+  h.ctx.scrollY = 400; h.click("tab", {page: "week"}); h.click("tab", {page: "agenda"});
+  assert.equal(at.pop(), 400);
 });
 
 test("Week: 7 days from Monday, or 3 from the chosen day; a day's head opens it", () => {

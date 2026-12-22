@@ -1430,6 +1430,12 @@ a.src:active { background: var(--wall-3); }
 .kal-bar.k-hol { background: color-mix(in srgb, var(--kc-hol) 14%, transparent); color: var(--kc-hol); font-weight: 600; }
 .kal-bar.k-call { background: var(--kc-stripes), var(--solid); color: color-mix(in srgb, var(--kc-call) 50%, white); }
 .narrow .kal-bar { font-size: 10px; padding: 0 4px; }
+.kal-early { display: grid; grid-template-columns: 40px auto minmax(0, 1fr); align-items: center; width: calc(100% + 8px); min-height: 40px; margin: 0 -8px 0 0; padding-right: 12px;
+  border-bottom: 1px solid var(--fold); text-align: left; color: var(--dim); }
+.kal-early:active { background: var(--wall-2); }
+.kal-early .ic { justify-self: end; margin-right: 9px; transform: rotate(180deg); }
+.kal-early b { padding-left: 8px; font-size: 11px; font-weight: 500; color: var(--light); }
+.kal-early span { margin-left: 10px; font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .kal-body { position: relative; display: grid; grid-template-columns: 40px repeat(var(--n), minmax(0, 1fr)); margin-top: 8px; }
 .kal-gut { position: relative; }
 .kal-gut span { position: absolute; right: 7px; transform: translateY(-50%); font-size: 10px; color: var(--faint); letter-spacing: .02em; }

@@ -33,6 +33,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 
 **Agenda (calendar):**
 - Day: this week from Monday with marks, then the chosen day's hours drawn to scale (07:00 to 22:00, wider for anything earlier or later): work hours from your usual week named for the rotation and call as bands, your events, to-dos and the night's reading as blocks as long as they last, all-day events and Manitoba's holidays above, a line at now; tap an empty hour for a new event there
+- today's hours start just before now, with the ones gone by in one row that names what was in them and opens them; other days start in the morning, and a night shift's last hours don't open the next day (or the week) at midnight
 - Week: the same for 7 days from Monday, or 3 days from the chosen one; a day's head opens it
 - Month: a Monday-first grid with each day's things by name (up to three, then +N), all-day events as bars, a key to the colours, and the chosen day's rows under it
 - back, on and Today in each; colours by kind: call in blue stripes, reading an amber outline, holidays red, to-dos an outline, work hours grey
