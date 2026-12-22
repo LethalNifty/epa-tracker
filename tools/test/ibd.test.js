@@ -206,6 +206,28 @@ test("the footer gives the Sunday check's date and names a newer monograph only 
   assert.ok(reviewed >= stelara, "the review date is on or after the newest monograph it took");
 });
 
+test("a card with a newer monograph waiting says so on its row and at its top, with the way to it", () => {
+  const drugs = pm => {
+    const h = load({today: "2026-12-22"});
+    h.run(`guidesAccept(${JSON.stringify({...LIB, ibd: {d: "2026-12-21", pm}})}); guidesRedraw();`);
+    h.click("tab", {page: "guides"}); h.click("guidestab", {tab: "d"});
+    return h;
+  };
+  const tag = /<span class="dr-new">.*?Newer monograph<\/span>/, art = (h, id) => new RegExp(`<article [^>]*id="d-${id}">.*?</article>`, "s").exec(h.html())[0];
+  const h = drugs({hcRinvoq: "2026-12-11"});
+  assert.match(art(h, "upadacitinib"), tag);
+  assert.equal((h.html().match(/class="dr-new"/g) || []).length, 1, "only the card that rests on it");
+  h.click("guidesdrug", {id: "upadacitinib"});
+  const open = art(h, "upadacitinib"), at = open.indexOf(`<a class="dr-newer" href="${SRC.hcRinvoq.u.replace(/&/g, "&amp;")}" target="_blank" rel="noopener">`);
+  assert.ok(at > 0 && at < open.indexOf("Health Canada boxed warning"), "before anything it would change");
+  assert.match(open.slice(at), /^.*?Health Canada has a newer Rinvoq monograph, dated Dec 11, 2026\. This card uses the one from Jul 14, 2026\./s);
+  assert.doesNotMatch(open, tag, "said once");
+  h.click("guidesdchip", {chip: "s:oral"});
+  assert.match(h.html(), /Health Canada has a newer Rinvoq monograph/, "in a situation's list too");
+  assert.doesNotMatch(drugs({}).html(), /dr-new/);
+  assert.doesNotMatch(drugs({hcRinvoq: SRC.hcRinvoq.d}).html(), /dr-new/, "gone once the card takes it");
+});
+
 test("the map plays its entrance once per visit", () => {
   const h = phone();
   assert.match(h.html(), /<animateMotion/);

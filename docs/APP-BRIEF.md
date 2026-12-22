@@ -67,7 +67,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 
 **Guides** (Guidelines | Trials | IBD drugs | Biopsy):
 - a guideline library (titles, years, links and our own one-line notes), opening on this block's topics (first what your reading bookmark covers in it, then the rotation's) with every section folded to one row
-- landmark trials, every IBD drug sold in Canada, and the local biopsy protocol
+- landmark trials, every IBD drug sold in Canada (a card says so when Health Canada has a newer monograph than the one it uses), and the local biopsy protocol
 - each trial opens to why they did it, the question, who was in it, who to use it for, the result, what it changed and two or three limitations; the trials the weekly check adds open the same way
 - one search box that finds guidelines, trials, drugs, biopsy protocols and your pearls together
 - a weekly check adds new guidelines without an app update

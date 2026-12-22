@@ -143,15 +143,24 @@ function ibdPrepHTML(open) {
 }
 
 // ---- One drug ---------------------------------------------------------------------------------
+// The newer monographs waiting that a card's lines don't have yet, each a
+// link to Health Canada's page for it.
+function ibdNewerHTML(d) {
+  const newer = ibdChecked(Guides.data && Guides.data.ibd).newer, day = iso => guidesDay(iso) + ", " + iso.slice(0, 4);
+  return !Object.keys(newer).length ? "" : ibdRefs(d).filter(k => newer[k]).map(k =>
+    `<a class="dr-newer" href="${esc(IBD_SRC[k].u)}" target="_blank" rel="noopener">${ic("clock", "sm")}<span>Health Canada has a newer ${esc(ibdMono(k))} monograph, ` +
+    `dated ${day(newer[k])}. This card uses the one from ${day(IBD_SRC[k].d)}.</span>${ic("external", "sm")}</a>`).join("");
+}
 function ibdDrugHTML(d, opts = {}) {
-  const open = ibdOpen.has(d.id) || !!opts.only, c = IBD_CLASS_BY_ID[d.cls];
+  const open = ibdOpen.has(d.id) || !!opts.only, c = IBD_CLASS_BY_ID[d.cls], newer = ibdNewerHTML(d);
   let h = `<article class="dr c-${d.cls}${open ? " open" : ""}${ibdFresh === d.id ? " fresh" : ""}" id="d-${esc(d.id)}">` +
     `<button class="dr-head" data-action="guidesdrug" data-id="${esc(d.id)}" aria-expanded="${open}"><i class="dr-bar"></i>` +
-    `<span class="dr-name">${ibdHi(esc(d.n))}<span class="dr-sub${opts.why ? " why" : ""}">${opts.why ? esc(opts.why) : ibdHi(esc(d.brands))}</span></span>` +
+    `<span class="dr-name">${ibdHi(esc(d.n))}<span class="dr-sub${opts.why ? " why" : ""}">${opts.why ? esc(opts.why) : ibdHi(esc(d.brands))}</span>` +
+    `${newer && !open ? `<span class="dr-new">${ic("clock", "sm")}Newer monograph</span>` : ""}</span>` +
     `<span class="dr-dz mono">${d.dz.includes("uc") ? "<b>UC</b>" : ""}${d.dz.includes("cd") ? "<b>CD</b>" : ""}</span>` +
     `${d.off ? '<i class="dr-off" aria-label="Off-label in Canada"></i>' : ""}${ic("chev", "sm chev")}</button>`;
   if (!open) return h + `</article>`;
-  h += `<div class="dr-body">`;
+  h += `<div class="dr-body">${newer}`;
   if (opts.why && opts.src) h += `<p class="dr-why">${esc(opts.why)}<span class="sts">${ibdTags(opts.src)}</span></p>`;
   h += `<p class="dr-how"><span class="dr-cls mono">${esc(c.n)} · ${ibdRoute(d)}</span>${ibdHi(esc(d.how[0]))}<span class="sts">${ibdTags(d.how[1])}</span></p>`;
   if (opts.why) h += `<p class="dr-brands">${ibdHi(esc(d.brands))}</p>`;

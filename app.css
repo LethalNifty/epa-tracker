@@ -878,6 +878,13 @@ a.srcrow:active { background: var(--wall-2); }
 .dr-offnote { display: flex; gap: 8px; margin-top: 10px; padding: 9px 11px; border-radius: 10px; background: var(--offlabel-wash);
   color: #c9f5e6; font-size: 13px; line-height: 1.45; }
 .dr-offnote .ic { flex: 0 0 auto; margin-top: 2px; color: var(--offlabel); }
+/* Health Canada has a newer monograph than the card's: on the closed row, then
+   at the top of the open card, where it links to it. */
+.dr-new { display: flex; align-items: center; gap: 5px; margin-top: 4px; color: var(--capillary); font-size: 12px; line-height: 1.4; font-weight: 500; letter-spacing: 0; }
+.dr-newer { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; padding: 10px 11px; border-radius: 10px;
+  background: var(--capillary-wash); color: var(--light); font-size: 13px; line-height: 1.45; text-decoration: none; }
+.dr-newer span { flex: 1; min-width: 0; }
+.dr-newer .ic { flex: 0 0 auto; margin-top: 2px; color: var(--capillary); }
 .dr-warn { margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--mucosa) 42%, transparent);
   background: color-mix(in srgb, var(--mucosa) 9%, transparent); }
 .dr-warn > .mono { color: var(--mucosa); font-size: 11px; }

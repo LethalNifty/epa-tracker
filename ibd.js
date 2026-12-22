@@ -1236,13 +1236,15 @@ const IBD_CLASS_BY_ID = Object.fromEntries(IBD_CLASSES.map(c => [c.id, c]));
 // The footer's dates. watch is guides.json's ibd: the Sunday watch's last
 // check of Health Canada's drug database (d) and each source it found a newer
 // monograph for ({source key: monograph date}). A source updated here since
-// then drops out by itself, so the list is only what still waits.
+// then drops out by itself, so newer (the same shape) and waiting (their
+// names) are only what still waits.
+const ibdMono = k => IBD_SRC[k].t.replace(/ monograph$/, "");
 function ibdChecked(watch) {
-  const out = {reviewed: IBD_CHECKED, watched: null, waiting: []};
+  const out = {reviewed: IBD_CHECKED, watched: null, newer: {}, waiting: []};
   if (!watch || !watch.d) return out;
   out.watched = watch.d;
-  out.waiting = Object.entries(watch.pm || {}).filter(([k, d]) => IBD_SRC[k] && IBD_SRC[k].d < d)
-    .map(([k]) => IBD_SRC[k].t.replace(/ monograph$/, ""));
+  out.newer = Object.fromEntries(Object.entries(watch.pm || {}).filter(([k, d]) => IBD_SRC[k] && IBD_SRC[k].d < d));
+  out.waiting = Object.keys(out.newer).map(ibdMono);
   return out;
 }
 function ibdKeys(line) { return String(line && line[1] || "").split(/\s+/).filter(Boolean); }
