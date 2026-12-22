@@ -37,9 +37,13 @@ test("one box finds every kind, with a count for each", () => {
 test("the kind that matches best comes first", () => {
   const h = phone(), html = search(h, "vedolizumab");
   assert.ok(html.indexOf('data-action="guidesdopen" data-id="vedolizumab"') < html.indexOf('class="gt"'), "the drug leads the guideline topics");
-  const html2 = search(h, "diverticulitis");
-  assert.ok(html2.indexOf('id="g-diverticulitis"') > 0);
-  assert.doesNotMatch(html2, /data-action="guidesdopen"/);
+  // A topic leads the drug cards that only mention it.
+  const html2 = search(h, "diverticulitis"), topic = html2.indexOf('id="g-diverticulitis"');
+  assert.ok(topic > 0 && topic < html2.indexOf('data-action="guidesdopen"'), "the topic leads the drugs that mention it");
+  // A topic no drug card mentions brings up none of them.
+  const html3 = search(h, "achalasia");
+  assert.ok(html3.indexOf('id="g-achalasia"') > 0);
+  assert.doesNotMatch(html3, /data-action="guidesdopen"/);
 });
 
 test("a count jumps to that part of Guides with the search carried over", () => {

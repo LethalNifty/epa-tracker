@@ -167,6 +167,40 @@ test("Rinvoq's card says the liquid isn't for IBD, and carries the blood sugar a
   assert.deepEqual(H.val(`ibdSearch(IBD_DRUGS, "Rinvoq Junior").map(d => d.id)`), ["upadacitinib"]);
 });
 
+test("Xeljanz's card carries its label's heart rate, infection, hepatitis, fracture and blood sugar warnings", () => {
+  for (const re of [/active infection/i, /hepatitis B or C/i, /resting rate is under 60/i, /beta blockers/i, /other JAK inhibitors/i, /grapefruit/i, /diverticulitis/i])
+    says("tofacitinib", "hcXeljanz", "avoid", re);
+  for (const re of [/low blood sugar/i, /fractures/i, /PML/, /retinal vein/i, /\bCK\b/]) says("tofacitinib", "hcXeljanz", "harm", re);
+  for (const re of [/pulse and blood pressure/i, /once a year/i, /muscle pain or weakness/i]) says("tofacitinib", "hcXeljanz", "monitor", re);
+});
+
+test("the thiopurine card carries both labels' boxed warnings, interactions and later harms", () => {
+  const w = byId.thiopurines.warn;
+  assert.ok(w, "thiopurines have no boxed warning");
+  assert.deepEqual(keys(w), ["hcImuran", "hcPurinethol"]);
+  for (const re of [/hepatosplenic T-cell lymphoma/i, /marrow/i, /infection/i, /macrophage activation/i, /fetus/i, /liver/i]) assert.match(w[0], re);
+  says("thiopurines", "hcPurinethol", "dose", /6-MP to a third or a quarter/i);
+  says("thiopurines", "hcPurinethol", "dose", /kidney or liver impairment/i);
+  for (const re of [/febuxostat/i, /live vaccines/i, /warfarin/i]) says("thiopurines", "hcImuran", "avoid", re);
+  for (const re of [/platelets with a big spleen/i, /myelodysplastic/i, /pellagra/i]) says("thiopurines", "hcImuran", "harm", re);
+  says("thiopurines", "hcImuran", "preg", /cholestasis of pregnancy/i);
+  assert.ok(byId.thiopurines.before.base.includes("renal"), "thiopurines start from kidney function");
+  for (const re of [/fall in counts/i, /chickenpox or shingles/i]) says("thiopurines", "hcImuran", "monitor", re);
+  says("thiopurines", "hcPurinethol", "differ", /contraception/i);
+});
+
+test("Metoject's card carries its label's boxed warning, infection, fluid and interaction warnings", () => {
+  const w = byId.mtx.warn;
+  assert.ok(w, "methotrexate has no boxed warning");
+  assert.deepEqual(keys(w), ["hcMetoject"]);
+  for (const re of [/once a week/i, /death/i, /birth defects/i, /exclude pregnancy/i]) assert.match(w[0], re);
+  says("mtx", "hcMetoject", "dose", /creatinine clearance/i);
+  for (const re of [/hepatitis B or C/i, /active infection/i, /peptic ulcer/i, /ascites/i, /TMP-SMX/]) says("mtx", "hcMetoject", "avoid", re);
+  for (const re of [/fatty liver/i, /PML/, /Stevens-Johnson/i, /sperm/i]) says("mtx", "hcMetoject", "harm", re);
+  says("mtx", "hcMetoject", "monitor", /albumin/i);
+  for (const re of [/6 months to a year/i, /every 1 to 2 months/i]) says("mtx", "hcMetoject", "differ", re);
+});
+
 test("the copied work-up reads like an order list", () => {
   const up = H.val("ibdWorkupText(IBD_BY_ID.upadacitinib)");
   assert.match(up, /^Before upadacitinib:\n- IGRA/);
