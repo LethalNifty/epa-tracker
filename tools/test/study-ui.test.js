@@ -262,7 +262,7 @@ test("Tonight's footer gives the book and the finish date, never ahead or behind
   const html = study("2026-12-02", withStudy({"2026-10-19": 39})).html();
   assert.match(html, /<div class="ov mono sm-foot"><span>39 of 460 pages<\/span><span class="ok">Finish [A-Z][a-z]{2} \d{1,2}<\/span><\/div>/);
   assert.doesNotMatch(html, /behind|ahead|On plan/);
-  assert.match(html, /Reading nights are every night but Thursday; call nights are skipped\. Reading extra on any night moves the finish date up\./);
+  assert.match(html, /Reading nights are every night but Thursday; call nights and night shifts are skipped\. Reading extra on any night moves the finish date up\./);
 });
 
 test("a night not read is just past in the grid", () => {
