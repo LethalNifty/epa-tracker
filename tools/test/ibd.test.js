@@ -386,7 +386,6 @@ test("Stelara's card carries its label's vaccine, meat allergy, latex, lung and 
 
 test("Omvoh's card carries its label's infection, TB, allergy and baseline liver lines", () => {
   says("mirikizumab", "hcOmvoh", "avoid", /sepsis, active TB, hepatitis B, hepatitis C or HIV/i);
-  says("mirikizumab", "hcOmvoh", "avoid", /past TB without proof of full treatment/i);
   says("mirikizumab", "hcOmvoh", "harm", /anaphylaxis/i);
   says("mirikizumab", "hcOmvoh", "monitor", /bilirubin at baseline/i);
   says("mirikizumab", "hcOmvoh", "monitor", /TB during and after.*serious infection/i);
@@ -435,6 +434,75 @@ test("Velsipity's card carries its label's cardiology, infection, eye and missed
   assert.ok(byId.etrasimod.dose.adj.some(l => /missed doses.*how to restart/i.test(l[0]) && keys(l).includes("hcVelsipity")), "no missed-dose rule");
 });
 
+// The first read-back asked whether each line was true. These came from the second question, asked
+// of every "avoid", "hold" and "stop" sentence in the labels: is it on the card at all?
+test("the anti-TNF cards rule out any important active infection, and say what to stop for, as each label does", () => {
+  says("infliximab", "hcRemicade", "avoid", /severe infection.*any other important active infection.*chronic or recurring/i);
+  for (const [id, k] of [["adalimumab", "hcHumira"], ["golimumab", "hcSimponi"]])
+    says(id, k, "avoid", /severe infection.*any active infection, even a chronic or localized one.*recurring infections/i);
+  says("certolizumab", "hcCimzia", "avoid", /any important one, even chronic or localized.*recurring infections/i);
+  for (const [id, k] of [["infliximab", "hcRemicade"], ["adalimumab", "hcHumira"], ["golimumab", "hcSimponi"], ["certolizumab", "hcCimzia"]])
+    says(id, k, "monitor", /serious infection.*lupus-like syndrome.*: stop\./i);
+  says("certolizumab", "hcCimzia", "monitor", /hepatitis B reactivation: stop, and start antiviral/i);
+  says("infliximab", "hcRemicade", "harm", /^Infusion reactions.*stop it for a severe one/i);
+  // Two of the four labels ask for care after past low counts.
+  for (const [id, k] of [["infliximab", "hcRemicade"], ["golimumab", "hcSimponi"]]) says(id, k, "harm", /blood: low counts.*low before/i);
+  says("golimumab", "hcSimponi", "avoid", /liver impairment: not studied/i);
+  says("adalimumab", "hcHumira", "monitor", /crohn's.*fixed stricture.*surgery/i);
+});
+
+test("the other biologic cards say to stop for a severe reaction, and take care with infections that keep coming back", () => {
+  says("vedolizumab", "hcEntyvio", "harm", /^Infusion reactions and anaphylaxis.*stop it for a severe one/i);
+  says("ustekinumab", "hcStelara", "avoid", /severe infection.*any other important active infection.*chronic or recurring/i);
+  says("mirikizumab", "hcOmvoh", "avoid", /care with a chronic or recurring infection/i);
+});
+
+test("the S1P and JAK cards say to stop for confirmed PML or liver injury, and who gets more infections", () => {
+  says("ozanimod", "hcZeposia", "harm", /liver: .*stop it if significant injury is confirmed/i);
+  says("ozanimod", "hcZeposia", "avoid", /severe liver impairment: not recommended\. milder liver disease: care/i);
+  for (const [id, k] of [["ozanimod", "hcZeposia"], ["etrasimod", "hcVelsipity"]]) says(id, k, "monitor", /suspected PML.*hold it.*confirmed PML: stop/i);
+  says("tofacitinib", "hcXeljanz", "avoid", /asian patients.*shingles and opportunistic infections/i);
+});
+
+test("past TB without proof of treatment sits on the shared card, with every label that asks about it", () => {
+  const l = PREP.positive.find(x => /past TB without proof of full treatment/i.test(x[0]));
+  assert.ok(l, "the shared card says nothing on past TB");
+  assert.match(l[0], /despite a negative test/i);
+  for (const k of ["hcRemicade", "hcHumira", "hcSimponi", "hcStelara", "hcSkyrizi", "hcOmvoh", "hcTremfya", "hcXeljanz", "hcRinvoq"]) assert.ok(keys(l).includes(k), k);
+  // On one card alone it read as if the other labels didn't ask.
+  assert.deepEqual(DRUGS.filter(d => d.avoid.some(x => /past TB/i.test(x[0]))).map(d => d.id), []);
+});
+
+test("the older immunosuppressant cards carry their labels' hold, stop and check-first rules", () => {
+  const first = (id, src, re) => assert.ok(byId[id].before.extra.some(l => re.test(l[0]) && keys(l).includes(src)), `${id} work-up has no ${re} from ${src}`);
+  says("thiopurines", "hcImuran", "dose", /azathioprine tablets: not with milk or dairy/i);
+  says("thiopurines", "hcImuran", "harm", /^Infections, including PML.*lower dose or another drug/);
+  for (const k of ["hcImuran", "hcPurinethol"]) says("thiopurines", k, "monitor", /jaundice, hepatitis or cholestasis: hold it/i);
+  says("thiopurines", "hcImuran", "monitor", /anesthetist/i);
+  says("thiopurines", "hcImuran", "preg", /blood counts more often in pregnancy/i);
+  says("mtx", "hcMetoject", "avoid", /^Alcohol: .*none/);
+  says("mtx", "hcMetoject", "avoid", /azathioprine, sulfasalazine.*watch the liver/i);
+  says("mtx", "hcMetoject", "harm", /^Marrow: .*stop at once for a significant fall in counts/i);
+  says("mtx", "hcMetoject", "dose", /^First SC injection: .*supervision/);
+  first("mtx", "hcMetoject", /B12 before folic acid/);
+  says("cyclosporine", "hcNeoral", "harm", /^Nerves: .*if severe, consider a lower dose or stopping/i);
+  says("cyclosporine", "hcNeoral", "harm", /lymphoma and skin cancers.*stop if a cancer develops/i);
+  says("cyclosporine", "hcNeoral", "monitor", /creatinine over 30%.*half if over 50%.*a month later/i);
+  says("cyclosporine", "hcNeoral", "monitor", /high blood pressure: no diuretics.*diltiazem, verapamil or nicardipine/i);
+  first("cyclosporine", "hcNeoral", /creatinine at least twice/i);
+  assert.ok((byId.cyclosporine.differ || []).some(l => /IV form for transplant/i.test(l[0]) && keys(l).includes("hcNeoral")), "the label keeps the IV form for transplant");
+});
+
+test("the steroid and 5-ASA cards name the drugs to keep apart, who needs care, and when to check the blood", () => {
+  for (const k of ["hcEntocort", "hcCortiment", "hcUceris"]) says("budesonide", k, "avoid", /ketoconazole, itraconazole, ritonavir, cobicistat, erythromycin and grapefruit: avoid/i);
+  says("budesonide", "hcCortiment", "harm", /infection: .*lower dose or stopping/i);
+  says("steroids", "hcPred", "avoid", /hypertension, kidney impairment, osteoporosis or myasthenia gravis.*cirrhosis and hypothyroidism/i);
+  says("mesalamine", "hcPentasa", "avoid", /severe kidney impairment.*milder: only if the benefit outweighs the risk/i);
+  says("mesalamine", "hcMezavant", "harm", /^Heart: .*prone to either/);
+  for (const k of ["hcMezavant", "hcPentasa"]) says("mesalamine", k, "monitor", /^Bleeding, bruising, fever or sore throat: .*stop it/);
+  says("sulfasalazine", "hcSalaz", "avoid", /^Digoxin: .*methenamine: not together/i);
+});
+
 test("the situations carry what the labels say on age, heart failure, pregnancy and breastfeeding", () => {
   const r = id => SITS.find(s => s.id === id).r;
   const is = (sit, id, verdict, re, src) => {
@@ -446,6 +514,9 @@ test("the situations carry what the labels say on age, heart failure, pregnancy 
   };
   is("old", "ozanimod", "care", /not authorized to maintain UC/i, "hcZeposia");
   is("old", "etrasimod", "care", /65 or older/i, "hcVelsipity");
+  is("old", "mesalamine", "care", /twice as high.*start low.*kidneys/i, "hcMezavant hcPentasa");
+  is("old", "mtx", "care", /lower dose/i, "hcMetoject");
+  is("old", "cyclosporine", "care", /kidney/i, "hcNeoral");
   is("hf", "steroids", "care", /strictly necessary/i, "hcPred");
   is("preg", "cyclosporine", "care", /benefit outweighs the risk/i, "hcNeoral");
   is("bf", "cyclosporine", "avoid", /label/i, "hcNeoral");
