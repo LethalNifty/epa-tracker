@@ -200,9 +200,17 @@ test("Study gives the book's page count once, in tonight's card", () => {
 });
 test("Week's Study card gives every page left tonight, not only the first stop's", () => {
   const card = log => /class="card studycard.*?<\/section>/.exec(load({today: "2026-12-21", state: withStudy(log)}).html())[0];
-  assert.match(card({"2026-12-20": 76}), /<b>pp\. 190, 191–192<\/b><span class="sc-sub">Stop 1 of 2 · Mayo 15 · /);
+  assert.match(card({"2026-12-20": 76}), /<b>pp\. 190–192<\/b><span class="sc-sub">Stop 1 of 2 · Mayo 15 · /);
   assert.match(card({"2026-12-20": 76, "2026-12-21": 77}), /<b>pp\. 191–192<\/b><span class="sc-sub">Stop 2 of 2 · Mayo 16 · /);
   assert.match(card({"2026-12-20": 79}), /<b>pp\. 193–195<\/b>/);
+});
+test("pages that run on across a chapter change read as one range; a jump, or another book, doesn't", () => {
+  const h = study("2026-12-21", withStudy({"2026-12-20": 76})), pp = (a, b) => h.val(`studyPP(${a}, ${b})`);
+  assert.equal(pp(76, 79), "190–192", "the end of Mayo 15 and the start of Mayo 16");
+  assert.equal(pp(76, 77), "190");
+  // The end of Mayo 3 (p. 44), then Yamada from p. 463.
+  const i = h.val(`studyItemEnd(STUDY_BY_ID.c3)`) - 1;
+  assert.equal(pp(i, i + 3), "44, 463–464");
 });
 test("Week keeps the Study card past June 2027, while the book has pages left", () => {
   const h = load({today: "2027-07-02", state: withStudy({"2027-07-01": 440})});

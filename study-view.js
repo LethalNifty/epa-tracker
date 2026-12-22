@@ -56,8 +56,9 @@ function studyPitsHTML(it, cur, tn, opts = {}) {
 // ---- Tonight: the hero ---------------------------------------------------------------
 // A reading night leads with the stop you're on (the first reading not yet
 // read): its book and chapter, title, pages, PDF pages, and a pit for each of
-// tonight's pages there (filled once read, an outline for the one you're on). A night across readings lists every stop below,
-// those read ticked, so the order through the books is plain.
+// tonight's pages there (filled once read, an outline for the one you're on).
+// A night across readings lists every stop below, those read ticked, so the
+// order through the books is plain.
 function studyStopsHTML(t) {
   const stops = studyStops(t.from, t.to, t.now), k = Math.max(0, stops.findIndex(x => !x.done)), x = stops[k];
   const one = x.a === x.z, pp = one ? String(x.a) : x.a + "–" + x.z;

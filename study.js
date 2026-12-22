@@ -171,9 +171,16 @@ function studyPieces(from, to) {
   }
   return out;
 }
-// "35–38", or "43–44, 83–84" across a chapter change.
+// "35–38", one range where a chapter follows on; "43–44, 463–464" where the
+// pages jump or the book changes.
 function studyPP(from, to) {
-  return studyPieces(from, to).map(x => x.a === x.z ? String(x.a) : x.a + "–" + x.z).join(", ");
+  const runs = [];
+  for (const {item, a, z} of studyPieces(from, to)) {
+    const last = runs[runs.length - 1], book = studyBook(item);
+    if (last && last.book === book && a === last.z + 1) last.z = z;
+    else runs.push({book, a, z});
+  }
+  return runs.map(x => x.a === x.z ? String(x.a) : x.a + "–" + x.z).join(", ");
 }
 const studyPdfOf = it => it.pdf === undefined ? STUDY_PDF : it.pdf;
 const studyPdfPiece = x => { const k = studyPdfOf(x.item); return x.a === x.z ? String(x.a + k) : (x.a + k) + "–" + (x.z + k); };

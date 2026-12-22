@@ -135,7 +135,6 @@ function tellAcked(ids) {
 const tellDay = iso => { const d = agDate(iso); return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 const tellWhen = (d, s) => tellDay(d) + (s ? ", " + s : "");
 const tellHM = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
-// The same event: the same title (case aside), day and start.
 // An event Agenda has, filed again (a revised shift schedule, or said twice):
 // it takes on what's new, and Undo puts back what it was. Null with nothing new.
 function tellAgain(x, r, e) {
