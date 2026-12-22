@@ -67,6 +67,20 @@ test("every card has the parts a card needs", () => {
   }
 });
 
+test("no line on a card is too long to scan on a phone", () => {
+  for (const d of DRUGS)
+    for (const part of ["use", "avoid", "harm", "preg", "monitor", "differ"])
+      for (const l of d[part] || []) assert.ok(l[0].length <= 240, `${d.id} ${part}, ${l[0].length} characters: ${l[0].slice(0, 60)}`);
+});
+
+test("only drugs that suppress the immune system point to the shared vaccine advice", () => {
+  const h = phone();
+  const card = id => { h.click("guidesdrug", {id}); return h.html().split(`id="d-${id}"`)[1].split("</article>")[0]; };
+  // The 5-ASAs list as many blood tests as some immunosuppressants do.
+  for (const id of ["mesalamine", "sulfasalazine"]) assert.doesNotMatch(card(id), /Vaccines: see/, id);
+  for (const id of ["thiopurines", "mtx", "cyclosporine", "infliximab", "etrasimod"]) assert.match(card(id), /Vaccines: see/, id);
+});
+
 test("every line names its source, and every source is cited", () => {
   const used = new Set();
   for (const {where, l} of allLines()) {
@@ -291,7 +305,8 @@ test("Remicade's card carries its label's allergy, liver, re-induction and after
   says("infliximab", "hcRemicade", "avoid", /no more than 5 mg\/kg/i);
   says("infliximab", "hcRemicade", "avoid", /BCG bladder/i);
   says("infliximab", "hcRemicade", "harm", /ALT 5 times normal: stop/i);
-  says("infliximab", "hcRemicade", "harm", /advises against a new 3-dose induction/i);
+  says("infliximab", "hcRemicade", "harm", /^Infusion reactions.*anaphylaxis/);
+  says("infliximab", "hcRemicade", "harm", /^Restarted after a long gap: .*advises against a new 3-dose induction/);
   says("infliximab", "hcRemicade", "harm", /stroke.*24 hours.*vision/i);
   says("infliximab", "hcRemicade", "harm", /interstitial lung disease/i);
   says("infliximab", "hcRemicade", "monitor", /1 to 2 hours after/i);
@@ -379,7 +394,7 @@ test("Tremfya's card carries its label's TB, allergy, liver and stop-for-infecti
 
 test("Zeposia's card carries its label's age, heart, infection, serotonin and liver test rules", () => {
   says("ozanimod", "hcZeposia", "avoid", /65 or older.*not authorized.*maintenance/i);
-  says("ozanimod", "hcZeposia", "avoid", /ischemic heart disease.*cardiac arrest.*the label says not to use it/i);
+  says("ozanimod", "hcZeposia", "avoid", /^The label also says not to use it with: ischemic heart disease.*cardiac arrest.*sleep apnea.*cardiology first/);
   says("ozanimod", "hcZeposia", "avoid", /ask cardiology first.*QTc over 450.*recurrent syncope/i);
   says("ozanimod", "hcZeposia", "avoid", /severe active infection.*until it resolves/i);
   says("ozanimod", "hcZeposia", "avoid", /linezolid and methylene blue/i);
@@ -399,7 +414,9 @@ test("Zeposia's card carries its label's age, heart, infection, serotonin and li
 
 test("Velsipity's card carries its label's cardiology, infection, eye and missed-dose rules", () => {
   says("etrasimod", "hcVelsipity", "avoid", /any active infection/i);
-  says("etrasimod", "hcVelsipity", "avoid", /ask cardiology first.*QTc.*ischemic heart disease/i);
+  // Two lists, by what to look for: as one line it ran nine rows on a phone.
+  says("etrasimod", "hcVelsipity", "avoid", /^Ask cardiology first, rhythm: QTc.*antiarrhythmics.*under 50.*Mobitz I/);
+  says("etrasimod", "hcVelsipity", "avoid", /^Ask cardiology first, heart and vessels: ischemic heart disease.*stroke.*hypertension.*sleep apnea/);
   says("etrasimod", "hcVelsipity", "avoid", /^Pregnant, breastfeeding/);
   // It read as if breastfeeding were part of the contraception rule.
   assert.ok(!byId.etrasimod.avoid.some(l => /Pregnancy without effective contraception/.test(l[0])), "pregnancy itself is a contraindication");
@@ -425,6 +442,17 @@ test("the situations carry what the labels say on age, heart failure, pregnancy 
   is("hf", "steroids", "care", /strictly necessary/i, "hcPred");
   is("preg", "cyclosporine", "care", /benefit outweighs the risk/i, "hcNeoral");
   is("bf", "cyclosporine", "avoid", /label/i, "hcNeoral");
+  // "Contraindicated in NYHA III or IV" on its own reads as if milder failure were fine.
+  for (const [id, k] of [["infliximab", "hcRemicade"], ["adalimumab", "hcHumira"], ["golimumab", "hcSimponi"], ["certolizumab", "hcCimzia"]])
+    is("hf", id, "avoid", /milder: caution/i, k);
+  is("hf", "infliximab", "avoid", /no more than 5 mg\/kg/, "hcRemicade");
+  is("hf", "ozanimod", "avoid", /milder: the label says not to use it/i, "hcZeposia");
+  is("hf", "etrasimod", "avoid", /milder: ask cardiology first/i, "hcVelsipity");
+  const hf = SITS.find(s => s.id === "hf");
+  for (const k of ["hcRemicade", "hcZeposia"]) assert.ok(keys(["", hf.src]).includes(k), "the heart failure summary doesn't cite " + k);
+  // All four anti-TNF labels report new psoriasis.
+  is("pso", "certolizumab", "care", /new psoriasis/i, "hcCimzia");
+  is("pso", "golimumab", "care", /new psoriasis/i, "hcSimponi");
 });
 
 test("the labels' live-vaccine waits for babies count from birth or from the mother's last dose, as each label does", () => {

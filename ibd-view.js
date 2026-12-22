@@ -175,7 +175,7 @@ function ibdDrugHTML(d, opts = {}) {
   const wk = ibdWorkup(d);
   h += `<section class="ds"><h4 class="mono">Before starting</h4>` +
     (wk.length ? `<ul class="dl ck">${wk.map(x => `<li class="${x.own ? "own" : ""}">${ibdHi(esc(x.line[0]))}<span class="sts">${ibdTags(x.line[1])}</span></li>`).join("")}</ul>` : "") +
-    (d.before.base.length > 2 ? `<p class="dl-note">Vaccines: see Before any advanced therapy above.</p>` : "") +
+    (d.cls !== "asa" && d.before.base.length > 2 ? `<p class="dl-note">Vaccines: see Before any advanced therapy above.</p>` : "") +
     `<button class="textbtn sm dcopy" data-action="guidesdcopy" data-id="${esc(d.id)}">${ic("copy", "sm")}Copy for a note</button></section>`;
   h += ibdSec("Once started", d.monitor);
   h += ibdSec(`${ic("alert", "sm")}Where sources differ`, d.differ, "differ");
