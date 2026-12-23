@@ -188,6 +188,40 @@ test("Rinvoq's card says the liquid isn't for IBD, and carries the blood sugar a
   assert.deepEqual(H.val(`ibdSearch(IBD_DRUGS, "Rinvoq Junior").map(d => d.id)`), ["upadacitinib"]);
 });
 
+test("Rinvoq's card says who shouldn't start it, as its label does", () => {
+  for (const re of [/any active infection, even chronic or localized, or active TB: don't start/i, /hepatitis B or C: .*reactivated.*liver specialist/i,
+    /raised clot risk: weigh first.*clot symptoms: stop it/i, /65 or older.*smokers.*cardiac or cancer risk/i, /asian patients.*shingles/i,
+    /non-melanoma skin cancer.*return.*30 mg/i, /live vaccines: none during treatment or just before/i, /azathioprine, 6-MP, cyclosporine, tacrolimus/,
+    /rifampin.*St\. John's wort.*grapefruit/i, /stoma output.*consider another drug/i])
+    says("upadacitinib", "hcRinvoq", "avoid", re);
+  says("upadacitinib", "hcRinvoq", "preg", /no breastfeeding until 6 days/i);
+});
+
+test("Rinvoq's card says when to hold it or stop it, as its label does", () => {
+  says("upadacitinib", "hcRinvoq", "harm", /anaphylaxis and angioedema: stop it/i);
+  for (const re of [/serious or opportunistic infection: hold it until controlled.*shingles: consider a pause/i, /pause if drug liver injury is suspected/i,
+    /muscle pain or weakness: check CK.*belly pain: look for perforation/i, /new cancer, heart attack or stroke: weigh whether to continue/i])
+    says("upadacitinib", "hcRinvoq", "monitor", re);
+});
+
+test("Skyrizi's card says to hold it for an important infection, and to keep watching for TB", () => {
+  says("risankizumab", "hcSkyrizi", "avoid", /active infection.*care with a chronic or recurring one/i);
+  says("risankizumab", "hcSkyrizi", "monitor", /TB during and after treatment.*infection: hold it until it clears/i);
+});
+
+test("both JAK cards ask about past infections, TB exposure and time where TB or fungi are endemic", () => {
+  for (const [id, k] of [["tofacitinib", "hcXeljanz"], ["upadacitinib", "hcRinvoq"]])
+    says(id, k, "avoid", /opportunistic infection.*recurring infections.*TB exposure.*endemic TB or fungi/i);
+});
+
+test("both JAK cards say to keep watching for infection after stopping, to rethink after a new cancer, and to take care after a skin cancer", () => {
+  for (const [id, k] of [["tofacitinib", "hcXeljanz"], ["upadacitinib", "hcRinvoq"]]) {
+    says(id, k, "monitor", /watch for infection.*during and after treatment/i);
+    says(id, k, "monitor", /new cancer.*weigh whether to continue/i);
+    says(id, k, "avoid", /weigh carefully\. care after non-melanoma skin cancer too/i);
+  }
+});
+
 test("Xeljanz's card carries its label's heart rate, infection, hepatitis, fracture and blood sugar warnings", () => {
   for (const re of [/active infection/i, /hepatitis B or C/i, /resting rate is under 60/i, /beta blockers/i, /other JAK inhibitors/i, /grapefruit/i, /diverticulitis/i])
     says("tofacitinib", "hcXeljanz", "avoid", re);
@@ -318,7 +352,7 @@ test("Remicade's card carries its label's allergy, liver, re-induction and after
   says("infliximab", "hcRemicade", "harm", /interstitial lung disease/i);
   says("infliximab", "hcRemicade", "monitor", /1 to 2 hours after/i);
   says("infliximab", "hcRemicade", "monitor", /TB.*negative/i);
-  says("infliximab", "hcRemicade", "monitor", /heart failure: stop.*demyelinating disease: consider stopping/i);
+  says("infliximab", "hcRemicade", "monitor", /heart failure: stop.*demyelinating disease( or seizures)?: consider stopping/i);
   says("infliximab", "hcRemicade", "monitor", /warfarin or cyclosporine/i);
   says("infliximab", "hcRemicade", "preg", /breastfed baby/i);
 });
@@ -451,6 +485,17 @@ test("the anti-TNF cards rule out any important active infection, and say what t
   says("adalimumab", "hcHumira", "monitor", /crohn's.*fixed stricture.*surgery/i);
 });
 
+test("the biologic cards ask about TB areas, seizures, earlier drugs and a new cancer where their labels do", () => {
+  says("adalimumab", "hcHumira", "avoid", /^TB exposure, or time in areas with endemic TB, histoplasmosis/);
+  says("golimumab", "hcSimponi", "avoid", /^Time in areas with endemic TB, histoplasmosis/);
+  says("certolizumab", "hcCimzia", "avoid", /^Past opportunistic infection, TB exposure, or time in areas with endemic TB, histoplasmosis/);
+  for (const [id, k] of [["infliximab", "hcRemicade"], ["adalimumab", "hcHumira"], ["golimumab", "hcSimponi"], ["ustekinumab", "hcStelara"]])
+    says(id, k, "avoid", /^Past cancer, or a new one on treatment: /);
+  says("infliximab", "hcRemicade", "avoid", /demyelinating disease.*seizure disorder: caution/i);
+  says("infliximab", "hcRemicade", "monitor", /new demyelinating disease or seizures: consider stopping/i);
+  says("vedolizumab", "hcEntyvio", "avoid", /^Past natalizumab or rituximab: not recommended/);
+});
+
 test("the other biologic cards say to stop for a severe reaction, and take care with infections that keep coming back", () => {
   says("vedolizumab", "hcEntyvio", "harm", /^Infusion reactions and anaphylaxis.*stop it for a severe one/i);
   says("ustekinumab", "hcStelara", "avoid", /severe infection.*any other important active infection.*chronic or recurring/i);
@@ -517,6 +562,7 @@ test("the situations carry what the labels say on age, heart failure, pregnancy 
   is("old", "mesalamine", "care", /twice as high.*start low.*kidneys/i, "hcMezavant hcPentasa");
   is("old", "mtx", "care", /lower dose/i, "hcMetoject");
   is("old", "cyclosporine", "care", /kidney/i, "hcNeoral");
+  is("old", "upadacitinib", "care", /only maintenance dose.*serious infections/i, "hcRinvoq");
   is("hf", "steroids", "care", /strictly necessary/i, "hcPred");
   is("preg", "cyclosporine", "care", /benefit outweighs the risk/i, "hcNeoral");
   is("bf", "cyclosporine", "avoid", /label/i, "hcNeoral");

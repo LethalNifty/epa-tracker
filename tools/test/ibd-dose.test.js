@@ -144,7 +144,7 @@ test("adjust for: the label's changes for kidney, liver, age, other drugs and bl
   const tofa = words("tofacitinib", "adj");
   for (const re of [/Kidney/, /liver/, /fluconazole/, /5 mg once daily/, /Hemoglobin/, /Neutrophils/]) assert.match(tofa, re);
   const upa = words("upadacitinib", "adj");
-  for (const re of [/65 or older/, /kidney/, /CYP3A4/, /hemoglobin/]) assert.match(upa, re);
+  for (const re of [/65 or older/, /kidney/, /CYP3A4/, /hemoglobin/, /End-stage kidney disease: not studied/, /clarithromycin/]) assert.match(upa, re);
   assert.match(words("ozanimod", "adj"), /every other day/);
   assert.match(words("ozanimod", "adj"), /restart the titration/);
   assert.match(words("etrasimod", "adj"), /Severe liver impairment/);
