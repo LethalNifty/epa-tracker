@@ -1518,7 +1518,7 @@ if (window.visualViewport && window.visualViewport.addEventListener) {
 let hiddenAt = 0;
 if (document.addEventListener) document.addEventListener("visibilitychange", () => {
   if (!FELLOWS) remindOpened();
-  if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
+  if (document.visibilityState === "hidden") { hiddenAt = Date.now(); if (!FELLOWS) cardsLetGo(); return; }
   const a = document.activeElement;
   if (document.visibilityState === "visible") { updateCheck(); if (!FELLOWS) { watchCheck(); backupDaily(); tellPick(); cardsPick(); } }
   if (document.visibilityState === "visible" && !anySheet() &&

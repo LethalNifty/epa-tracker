@@ -353,6 +353,22 @@ test("a card back from the reviewers: theirs beside yours, and you pick", async 
   assert.deepEqual((await c.oks()).map(o => o.cards), [{k002: {d: "mine", h: "h2"}}]);
 });
 
+test("an answer goes at once when the app is put away: Undo is moot by then", async () => {
+  const {c, p} = await ready([pile(B, [card(1, {why: "W", theirs: {text: "{{c1::T}}", extra: ""}})], {kind: "back"})]);
+  await p.run(`dispatch("cardsback", {id: "${B}", c: "k001"})`); await p.run("cardsOpening");
+  p.click("cardstheirs");
+  assert.match(require("node:fs").readFileSync(path.join(ROOT, "app.js"), "utf8"), /=== "hidden"\) \{ hiddenAt = Date\.now\(\); if \(!FELLOWS\) cardsLetGo\(\); return; \}/);
+  p.run("cardsLetGo()"); await p.flushed();
+  assert.equal((await c.oks()).length, 1);
+});
+
+test("with the sender turned off, Study is back to Tonight and Plan", async () => {
+  const {p} = await ready();
+  p.run("alertsKept.tok = null; render()");
+  assert.doesNotMatch(p.html(), /data-tab="c"/);
+  assert.match(p.html(), /class="on" data-action="studytab" data-tab="t"/);
+});
+
 test("neither is right: edit it once more", async () => {
   const {c, p} = await ready([pile(B, [card(1, {why: "W", theirs: {text: "{{c1::T}}", extra: ""}})], {kind: "back"})]);
   await p.run(`dispatch("cardsback", {id: "${B}", c: "k001"})`); await p.run("cardsOpening");

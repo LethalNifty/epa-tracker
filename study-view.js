@@ -421,6 +421,7 @@ function studyPauseHTML(st) {
 let studyTab = "t";
 function studySwitchHTML() {
   const cards = !FELLOWS && cardsShown(), n = cards ? cardsCount() : 0;
+  if (studyTab === "c" && !cards) studyTab = "t";
   const b = (k, label) => `<button class="${studyTab === k ? "on" : ""}" data-action="studytab" data-tab="${k}"${studyTab === k ? ` aria-current="page"` : ""}>${label}</button>`;
   return `<div class="segtabs${cards ? " three" : ""}" role="group" aria-label="Study views">${b("t", "Tonight")}${b("p", "Plan")}` +
     (cards ? b("c", "Cards" + (n ? `<span class="cdn">${n}</span>` : "")) : "") + `</div>`;
