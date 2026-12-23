@@ -112,16 +112,16 @@
 
 **Interfaces consumed:** Task 6. The draft in the scratchpad (`cards-draft/draft.js`, `draft.css`) is the look the user saw: same layout, same words where they still hold.
 
-- [ ] Tests on the HTML: Tonight, Plan and Cards with the count; each kind of pile says the right thing at the end (new, second look, fix); back rows show the topic; each row of On their way; the empty state; a problem row; no Cards for the fellows.
-- [ ] Fail, write, pass, commit.
-- [ ] Look at every screen at 375, 393 and 440 wide, and a 63-card pile.
+- [x] Tests on the HTML: Tonight, Plan and Cards with the count; each kind of pile says the right thing at the end (new, second look, fix); back rows show the topic; each row of On their way; the empty state; a problem row; no Cards for the fellows.
+- [x] Fail, write, pass, commit.
+- [x] Look at every screen at 375, 393 and 440 wide, and a 63-card pile.
 
 ### Task 8: The whole loop
 
 **Files:** Create `tools/preview/cards-loop.mjs` (the real Worker code on a local port with KV in memory).
 
-- [ ] Run it: Python sends two made-up batches; the real app in Chrome opens Cards, keeps, edits, asks, cuts and approves; Python takes it, banks into a fake Anki, answers as the reviewers; the phone shows the card back; use theirs; Python banks it. Check the fake Anki holds exactly the right cards, once each.
-- [ ] Full suites in both repos.
+- [x] Run it: Python sends two made-up batches; the real app in Chrome opens Cards, keeps, edits, asks, cuts and approves; Python takes it, banks into a fake Anki, answers as the reviewers; the phone shows the card back; use theirs; Python banks it. Check the fake Anki holds exactly the right cards, once each.
+- [x] Full suites in both repos.
 
 ### Task 9: Review, preview, notes
 
