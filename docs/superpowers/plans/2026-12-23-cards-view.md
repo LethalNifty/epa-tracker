@@ -125,6 +125,6 @@
 
 ### Task 9: Review, preview, notes
 
-- [ ] Read the whole diff cold against the spec's "What must never happen"; fix what turns up.
-- [ ] Build the fellows' edition: no `cards` file, no new strings.
-- [ ] Dry run of `ship.py`; update the private draft page with the built screens; write the turn-on steps for the user.
+- [x] Read the whole diff cold against the spec's "What must never happen"; fix what turns up.
+- [x] Build the fellows' edition: no `cards` file, no new strings.
+- [x] Dry run of `ship.py`; update the private draft page with the built screens; write the turn-on steps for the user.
