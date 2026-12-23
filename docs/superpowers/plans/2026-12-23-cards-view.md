@@ -103,8 +103,8 @@
 - `cardsPick(force)`, `cardsFlush()`, `cardsLeft(pileId)`, `cardsDecide(pileId, id, d)`, `cardsApprove(pileId)`, `cardsAnswer(pileId, id, theirs)`, `cardsCount()`, `cardsWay()`, `cardsShown()`
 - `cardFace(text, shown)`, `cardClean(html)`, `cardToPlain(text)`, `cardFromPlain(plain, was)`, `cardEditText(text)`
 
-- [ ] Tests: the round trips in Review Focus 3; blank numbers kept; a pile is fetched once per version; decisions survive a restart; approve offline then online posts once; approved cards leave the pile at once and come back undecided if the PC skipped them; markup from a pile can't run (`<img onerror>`, `<script>`); nothing in the fellows' edition; the switch has no Cards until a list has come.
-- [ ] Fail, write, pass, commit.
+- [x] Tests: the round trips in Review Focus 3; blank numbers kept; a pile is fetched once per version; decisions survive a restart; approve offline then online posts once; approved cards leave the pile at once and come back undecided if the PC skipped them; markup from a pile can't run (`<img onerror>`, `<script>`); nothing in the fellows' edition; the switch has no Cards until a list has come.
+- [x] Fail, write, pass, commit.
 
 ### Task 7: The screens
 

@@ -1187,7 +1187,7 @@ function render() {
       (sheet && plusShows("e") ? sheetHTML() : "") + (studySheet ? studySheetHTML() : "") + (scopeSheet && plusShows("c") ? scopeSheetHTML() : "") +
       (scopePick ? scopePickHTML() : "") + (pearlSheet && plusShows("p") ? pearlSheetHTML() : "") + (!FELLOWS && tellSheet && plusShows("t") ? tellSheetHTML() : "") + (setSheet ? setSheetHTML() : "") +
       (reviewSheet ? reviewSheetHTML() : "") + (workSheet ? workSheetHTML() : "") + (agSheet ? agSheetHTML() : "") + (agUsual ? agUsualHTML() : "") + (agReq ? agReqHTML() : "") +
-      (!FELLOWS && route.rostPic ? rosterPicHTML() : "") + (toast ? toastHTML() : "");
+      (!FELLOWS && route.rostPic ? rosterPicHTML() : "") + (!FELLOWS && cardsUp ? cardsUpHTML() : "") + (toast ? toastHTML() : "");
   } catch (err) {
     console.error(err);
     html = `<main class="page">${crashHTML()}</main>`;
@@ -1212,7 +1212,7 @@ function render() {
   remindAfterRender();
   guidesAfterRender();
   pearlsAfterRender();
-  if (!FELLOWS) { tellAfterRender(); rosterAfterRender(); }
+  if (!FELLOWS) { tellAfterRender(); rosterAfterRender(); cardsAfterRender(); }
   setAfterRender();
   reviewAfterRender();
   liveAfterRender(p);
@@ -1233,7 +1233,7 @@ function holdPage(on) {
 // the app, the library or the questions arriving, the call clock) while one is
 // open: see quietRedraw.
 const sheetsUp = () => [sheet, studySheet, scopeSheet, scopePick, pearlSheet, setSheet, reviewSheet, workSheet, agSheet, agUsual, agReq,
-  !FELLOWS && tellSheet, !FELLOWS && route.rostPic].filter(Boolean).length;
+  !FELLOWS && tellSheet, !FELLOWS && route.rostPic, !FELLOWS && cardsUp, !FELLOWS && cardsForm].filter(Boolean).length;
 const anySheet = () => sheetsUp() > 0;
 // A field has the keyboard: a redraw rebuilds the field, which drops the
 // keyboard and stops dictation mid-sentence.
@@ -1249,7 +1249,7 @@ function quietRedraw(setOk) {
 function closeSheets() {
   sheet = null; sheetError = null; studySheet = null; scopeSheet = null; scopePick = null; pearlSheet = null; setSheet = null; reviewSheet = null; workSheet = null;
   agSheet = null; agUsual = null; agReq = null;
-  if (!FELLOWS) { tellSheet = null; route.rostPic = null; }
+  if (!FELLOWS) { tellSheet = null; route.rostPic = null; cardsClose(); }
 }
 // Redrawing replaces every sheet, so each keeps where it was scrolled to; one
 // just opened (fresh) starts at its top, and a different sheet in the same
@@ -1306,6 +1306,7 @@ function dispatch(act, d) {
   if (act.startsWith("set")) { if (setDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
   if (act.startsWith("tel")) { if (!FELLOWS && tellDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
   if (act.startsWith("rost")) { if (!FELLOWS && rosterDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
+  if (act.startsWith("cards")) { if (!FELLOWS && cardsDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
   if (act.startsWith("bk")) { if (!FELLOWS && bkDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
   if (act.startsWith("watch")) { if (watchDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
   if (act.startsWith("review")) { if (reviewDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
@@ -1418,7 +1419,7 @@ document.getElementById("app").addEventListener("submit", ev => {
 document.getElementById("app").addEventListener("input", ev => {
   // The backup passphrase stays in memory, out of every draft.
   if (!FELLOWS && bkField(ev.target)) return;
-  if (agField(ev.target) || workField(ev.target) || felField(ev.target) || (!FELLOWS && (watchField(ev.target) || tellField(ev.target) || rosterField(ev.target))) || sheetField(ev.target) || callField(ev.target) || studyField(ev.target) || scopeField(ev.target) || guidesField(ev.target) || pearlField(ev.target)) { draftsKeep(); return; }
+  if (agField(ev.target) || workField(ev.target) || felField(ev.target) || (!FELLOWS && (watchField(ev.target) || tellField(ev.target) || rosterField(ev.target) || cardsField(ev.target))) || sheetField(ev.target) || callField(ev.target) || studyField(ev.target) || scopeField(ev.target) || guidesField(ev.target) || pearlField(ev.target)) { draftsKeep(); return; }
   if (ev.target.id !== "biopsyq") return;
   const caret = ev.target.selectionStart;
   biopsyTerm = ev.target.value;
@@ -1519,7 +1520,7 @@ if (document.addEventListener) document.addEventListener("visibilitychange", () 
   if (!FELLOWS) remindOpened();
   if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
   const a = document.activeElement;
-  if (document.visibilityState === "visible") { updateCheck(); if (!FELLOWS) { watchCheck(); backupDaily(); tellPick(); } }
+  if (document.visibilityState === "visible") { updateCheck(); if (!FELLOWS) { watchCheck(); backupDaily(); tellPick(); cardsPick(); } }
   if (document.visibilityState === "visible" && !anySheet() &&
       !(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA"))) {
     if (updateNow()) return;
@@ -1562,7 +1563,7 @@ render();
 if (navigator.storage && navigator.storage.persist)
   navigator.storage.persisted().then(kept => kept || navigator.storage.persist()).catch(() => {});
 // The fellows' edition has no reminders, study questions or daily backup; it checks its invite code instead.
-if (!FELLOWS) { remindInit(); studyqInit(); watchCheck(); remindOpened(); backupDaily(); tellPick();
+if (!FELLOWS) { remindInit(); studyqInit(); watchCheck(); remindOpened(); backupDaily(); tellPick(); cardsPick();
   if (typeof rosterTidy === "function") rosterTidy(callNow()).catch(() => {}); }
 else felCheckAccess();
 guidesInit();

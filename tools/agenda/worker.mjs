@@ -357,7 +357,7 @@ async function route(req, env, now, fetchImpl) {
   }
   if (["/inbox", "/results", "/tell", "/tell/me", "/tell/test"].includes(path) || path.startsWith("/idea/") || path.startsWith("/file/"))
     return tellRoute(req, env, now, fetchImpl, path, m);
-  if (path === "/cards" || path.startsWith("/cards/")) return cardsRoute(req, env, await caller(req, env), path, m, reply, HEADERS);
+  if (path === "/cards" || path.startsWith("/cards/")) return cardsRoute(req, env, await caller(req, env), path, m, reply, HEADERS, now);
   if (!["/alerts", "/test", "/status", "/sub"].includes(path)) return reply(404, {error: "not found"});
   if (!(await allowed(req, env, false))) return reply(401, {error: "locked"});
   if (path === "/alerts" && m === "PUT") {

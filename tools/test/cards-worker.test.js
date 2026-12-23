@@ -37,7 +37,7 @@ async function phoneAndPc() {
     const headers = tok ? {Authorization: "Bearer " + tok} : {};
     if (body !== undefined) headers["Content-Type"] = "application/json";
     const res = await handle(new Request("https://sender" + p, {method, headers,
-      body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body)}), env);
+      body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body)}), env, 1790000000000);
     const text = await res.text();
     let data = null;
     try { data = JSON.parse(text); } catch (e) {}
@@ -52,7 +52,9 @@ test("the PC's list and piles reach the phone exactly as sent", async () => {
   assert.deepEqual((await phone("GET", "/cards")).data, {list: null});
   const list = {v: 1, piles: [{id: PILE, v: "aa", label: "Pile one", n: 2}], taken: []};
   assert.equal((await pc("PUT", "/cards", list)).status, 200);
-  assert.deepEqual((await phone("GET", "/cards")).data, {list});
+  const {got: when, ...there} = (await phone("GET", "/cards")).data.list;
+  assert.deepEqual(there, list);
+  assert.equal(when, 1790000000000, "when it came in, by the sender's clock: the PC's own can be wrong");
   const pile = '{"v":"aa", "cards":[{"id":"k001","text":"µ, é and {{c1::x}}"}]}';
   assert.equal((await pc("PUT", "/cards/pile/" + PILE, pile)).status, 200);
   const got = await phone("GET", "/cards/pile/" + PILE);

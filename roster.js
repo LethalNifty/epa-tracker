@@ -42,13 +42,14 @@ const RosterStore = {
   restore(s) { this.state = {...rosterBlank(), ...s}; this.save(); },
 };
 
-// The sheets' pictures, megabytes each: IndexedDB as ArrayBuffers, or a Map
-// where there's no IndexedDB (the tests). Every call answers a promise.
-const rosterPics = (() => {
+// Files of megabytes each, by name: IndexedDB as ArrayBuffers, or a Map where
+// there's no IndexedDB (the tests). Every call answers a promise. The sheets'
+// pictures have one; so do the piles of cards in Study (cards.js).
+const fileStore = name => {
   const mem = new Map(), idb = () => typeof indexedDB !== "undefined" && indexedDB ? indexedDB : null;
   let open = null;
   const db = () => open || (open = new Promise((ok, no) => {
-    const rq = idb().open("gi-roster-pics", 1);
+    const rq = idb().open(name, 1);
     rq.onupgradeneeded = () => rq.result.createObjectStore("pics");
     rq.onsuccess = () => ok(rq.result);
     rq.onerror = () => { open = null; no(rq.error); };
@@ -67,7 +68,8 @@ const rosterPics = (() => {
     del(id) { return idb() ? run("readwrite", s => s.delete(id)).then(() => {}) : Promise.resolve(void mem.delete(id)); },
     keys() { return idb() ? run("readonly", s => s.getAllKeys()).then(k => (k || []).map(String)) : Promise.resolve([...mem.keys()]); },
   };
-})();
+};
+const rosterPics = fileStore("gi-roster-pics");
 
 // ---- Small helpers ------------------------------------------------------------------------
 const rosterSame = (a, b) => !!a && !!b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase();

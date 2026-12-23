@@ -416,17 +416,21 @@ function studyPauseHTML(st) {
 // ---- The tab --------------------------------------------------------------------------------------------
 // Two views under one switch, like EPAs' Checklist | Year plan: Tonight is what
 // to read now (pages, questions, pearls, this week's nights); Plan is the block,
-// the whole book, the finish, question scores and pausing.
+// the whole book, the finish, question scores and pausing. The full
+// app has a third, Cards, once there are any to check.
 let studyTab = "t";
 function studySwitchHTML() {
+  const cards = !FELLOWS && cardsShown(), n = cards ? cardsCount() : 0;
   const b = (k, label) => `<button class="${studyTab === k ? "on" : ""}" data-action="studytab" data-tab="${k}"${studyTab === k ? ` aria-current="page"` : ""}>${label}</button>`;
-  return `<div class="segtabs" role="group" aria-label="Study views">${b("t", "Tonight")}${b("p", "Plan")}</div>`;
+  return `<div class="segtabs${cards ? " three" : ""}" role="group" aria-label="Study views">${b("t", "Tonight")}${b("p", "Plan")}` +
+    (cards ? b("c", "Cards" + (n ? `<span class="cdn">${n}</span>` : "")) : "") + `</div>`;
 }
 function viewStudy() {
   const st = studyState(), {today, t} = st, blk = blockFor(today), going = t.kind !== "complete";
   let h = `<header class="ph"><p class="eyebrow mono">Mayo Board Review · Pass 1</p><h1 class="title">Study</h1>` +
     (blk ? `<div class="ph-meta mono">Block ${blk.num} · ${esc(blk.name)}</div>` : "") + `</header>` +
     studySwitchHTML() + warningsHTML(today);
+  if (!FELLOWS && studyTab === "c" && cardsShown()) return h + cardsHomeHTML();
   if (studyTab === "p") {
     if (going) h += studyNextHTML(st);
     h += studyBookHTML(st) + studyFinishHTML(st) + studyQuestionsHTML(st) + studyBankHTML(st);
@@ -557,7 +561,7 @@ function studySet(c, msg) {
 }
 function studyDispatch(act, d) {
   if (act === "studyopen") { studyTab = "t"; go({page: "study"}); return false; }
-  if (act === "studytab") { studyTab = d.tab; route.keepScroll = false; enterNext = true; return true; }
+  if (act === "studytab") { studyTab = d.tab; if (!FELLOWS && d.tab === "c") cardsLook(); route.keepScroll = false; enterNext = true; return true; }
   const {t} = studyState();
   if (act === "studydone") studySet(Math.max(t.now, t.to), studyDoneLabel(t));
   else if (act === "studyread") studySet(Math.max(t.now, +d.to));

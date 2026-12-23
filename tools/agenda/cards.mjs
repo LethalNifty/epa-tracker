@@ -6,7 +6,8 @@
 //
 // Storage, in the KV namespace AGENDA:
 //   cards:pc         SHA-256 of the PC's own key, set once from the PC with wrangler
-//   cards:list       what the phone shows: the piles, what's on its way, what went in
+//   cards:list       what the phone shows: the piles, what's on its way, what went in,
+//                    and when it came in (got), by this clock: the PC's own can be an hour out
 //   cards:pile:<id>  one pile of cards with its page pictures, until it's done with
 //   cards:ok:<id>    one approval from the phone, until the PC takes it
 //
@@ -24,7 +25,7 @@ const PILE_ID = /^p[0-9a-f]{10}$/, OK_ID = /^k[a-z0-9]{10}$/;
 const isObj = x => !!x && typeof x === "object" && !Array.isArray(x);
 const parse = text => { try { return JSON.parse(text); } catch (e) { return null; } };
 
-export async function cardsRoute(req, env, {who, fp}, path, m, reply, headers) {
+export async function cardsRoute(req, env, {who, fp}, path, m, reply, headers, now) {
   const kv = env.AGENDA, phone = who === "phone", pc = !phone && !!fp && fp === await kv.get("cards:pc");
   if (!phone && !pc) return reply(401, {error: "locked"});
   const only = ok => (ok ? null : reply(401, {error: "locked"}));
@@ -37,7 +38,7 @@ export async function cardsRoute(req, env, {who, fp}, path, m, reply, headers) {
     if (text.length > LIST_MAX) return reply(413, {error: "too long"});
     const b = parse(text);
     if (!isObj(b) || !Array.isArray(b.piles)) return reply(400, {error: "not a list"});
-    await kv.put("cards:list", text);
+    await kv.put("cards:list", JSON.stringify({...b, got: now}));
     return reply(200, {ok: true});
   }
 
