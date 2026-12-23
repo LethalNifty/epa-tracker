@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-23-cards-view-design.md`
 
-**Where:** app and sender on branch `cards-view` in `C:\Users\jared\Claude\epa-cards-view`; card tools on branch `cards-phone` in `C:\Users\jared\Claude\Claude Code\.worktrees\cards-phone`.
+**Where:** app and sender on branch `cards-view` of this repo; card tools on branch `cards-phone` of the private tools repo.
 
 ## Global Constraints
 
