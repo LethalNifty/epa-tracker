@@ -1719,7 +1719,9 @@ iframe.rostview-pic { display: block; width: 100%; height: calc(100vh - 64px); b
 .cdstuck { margin: 0 0 12px; color: var(--mucosa); font-size: 14px; }
 .cdback { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--fold); }
 .cdback > p { margin: 0 0 14px; color: var(--dim); font-size: 15px; }
-.cdpic { display: block; width: 100%; height: auto; margin-top: 10px; border-radius: 12px; background: #fff; }
+.cdpic { display: block; width: calc(100% + 16px); height: auto; margin: 10px -8px 0; border-radius: 12px; background: #fff; }
+/* A finger on the picture swipes the card: no lifting the picture out, no Save menu. */
+.cdstack .cdpic { pointer-events: none; }
 .cdup .cdsrc { margin: 8px 0 0; color: var(--faint); font-size: 12.5px; }
 .cdnow, .cdrev { margin-top: 14px; padding: 12px 14px; border-radius: var(--r-md); background: var(--wall); }
 .cdnow p, .cdrev p { margin: 2px 0 10px; font-size: 14px; }

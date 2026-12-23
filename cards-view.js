@@ -34,10 +34,10 @@ function cardsHomeHTML() {
         back += row("cardsback", `data-id="${p.id}" data-c="${esc(r.id)}"`, ic("undo"), esc(r.t), `<span class="cdcut">${cdSay(r.w)}</span>`);
       continue;
     }
-    const done = here ? left.filter(c => cardsDec(p.id)[c]).length : 0;
+    const these = n === 1 ? "this one" : "these", done = here ? left.filter(c => cardsDec(p.id)[c]).length : 0;
     const say = !here ? `<span>Not on this phone yet. It comes down with the next good signal.</span>` :
-      `<span class="cdok${p.kind === "stuck" ? " bad" : ""}">${p.kind === "stuck" ? "" : ic("check")}${done ? `${done} decided, not approved yet` : p.kind === "stuck" ? "Anki wouldn't take these" :
-        p.kind === "second" ? "A second look at cards you already have" : "Both reviewers have checked these"}</span>`;
+      `<span class="cdok${p.kind === "stuck" ? " bad" : ""}">${p.kind === "stuck" ? "" : ic("check")}${done ? `${done} decided, not approved yet` : p.kind === "stuck" ? "Anki wouldn't take " + these :
+        p.kind === "second" ? `A second look at ${n === 1 ? "a card" : "cards"} you already have` : "Both reviewers have checked " + these}</span>`;
     piles += row("cardsopen", `data-id="${p.id}"`, here ? n : p.n, esc(p.label), `<span>${cdN(here ? n : p.n)}${p.sub ? ", " + esc(p.sub) : ""}</span>${say}`);
   }
   if (!piles && !back) piles = `<p class="card cdempty">Nothing to check. New cards come here once both reviewers have been through them.</p>`;
@@ -94,13 +94,15 @@ function cdPicsHTML(c) {
   return (c.crops || []).map(n => cardsUp.crops[n]).filter(x => x && /^[A-Za-z0-9+/=]+$/.test(x.b))
     .map(x => `<img class="cdpic" alt="The page the card came from" src="data:image/jpeg;base64,${x.b}">`).join("");
 }
+// How the PC marks a card that a Study question asks about: "GI Hub quiz c7-08."
+const CD_QUIZ = /\s*GI Hub quiz c\d+-\d+\.?/g;
 function cdPileHTML() {
-  const u = cardsUp, c = cdNow(), n = u.cards.length, dec = cardsDec(u.id), k = cardBlanks(c.text), more = n - u.i;
+  const u = cardsUp, c = cdNow(), quiz = c.flag && c.flag.match(CD_QUIZ), flag = c.flag ? c.flag.replace(CD_QUIZ, "").trim() : "", n = u.cards.length, dec = cardsDec(u.id), k = cardBlanks(c.text), more = n - u.i;
   const second = u.kind === "second", fix = !!c.was, tag = (t, cls = "") => `<span class="cdtag${cls}">${t}</span>`;
-  const tags = (fix ? tag("Fix to a card you have", " fix") : second ? tag("In Anki already") : "") + (c.low ? tag("Lower yield") : "") + (k > 1 ? tag(`Makes ${k} cards`) : "");
+  const tags = (fix ? tag("Fix to a card you have", " fix") : second ? tag("In Anki already") : "") + (c.low ? tag("Lower yield") : "") + (k > 1 ? tag(`Makes ${k} cards`) : "") + (quiz ? tag("On your quiz") : "");
   const no = fix ? "Leave it" : second ? "Suspend" : "Cut", yes = fix ? "Use the fix" : u.kind === "stuck" ? "Try again" : "Keep";
   const old = fix ? `<div class="cdnow"><small>In Anki now</small><p>${cardFace(c.was.text, true)}</p>${c.was.extra ? `<p>${cardClean(c.was.extra)}</p>` : ""}` +
-    (c.flag ? `<small>Why change it</small><p>${cdSay(c.flag)}</p>` : "") + `</div>` : c.flag ? `<div class="cdnow"><small>Note</small><p>${cdSay(c.flag)}</p></div>` : "";
+    (flag ? `<small>Why change it</small><p>${cdSay(flag)}</p>` : "") + `</div>` : flag ? `<div class="cdnow"><small>Note</small><p>${cdSay(flag)}</p></div>` : "";
   const rev = c.rev ? `<details class="cdrev"><summary>${ic("check")}The reviewers reworded this${ic("chev", "chev")}</summary>${c.rev.why ? `<small>Why</small><p>${cdSay(c.rev.why)}</p>` : ""}` +
     `<small>Before</small>${c.rev.text ? `<p>${cardFace(c.rev.text, true)}</p>` : ""}${c.rev.extra ? `<p>${cardClean(c.rev.extra)}</p>` : ""}</details>` : "";
   return cdBar(`<button class="cdtext" data-action="cardsstop">Done for now</button>`, `${u.i + 1} of ${n}`, cdUndo()) +
@@ -152,7 +154,7 @@ const CD_WHYS = ["Reads badly", "Not clear what it's asking", "Doesn't match the
 function cdFormHTML() {
   const f = cardsForm, fresh = f.fresh ? " fresh" : "", seg = (k, label) => `<button class="${f.how === k ? "on" : ""}" data-action="cardshow" data-k="${k}">${label}</button>`;
   const box = (k, rows, ph) => `<textarea id="cd-${k}" rows="${rows}" data-cdf="${k}" maxlength="${k === "ask" ? 600 : 3000}" autocapitalize="sentences"${ph ? ` placeholder="${ph}"` : ""}>${esc(f[k])}</textarea>`;
-  const body = f.how === "fix" ? `<label class="cdlbl" for="cd-text">Front</label>${box("text", 5)}` +
+  const body = f.how === "fix" ? `<label class="cdlbl" for="cd-text">Front</label>${box("text", Math.min(8, Math.max(5, Math.ceil(f.text.length / 36))))}` +
       `<div class="cdtools"><button data-action="cardsblank">Make a blank</button><button data-action="cardsbold">Bold</button><span>${f.raw ? "{{c1::answer::hint}}" : "[answer: hint]"} is a blank</span></div>` +
       `<label class="cdlbl" for="cd-extra">Back</label>${box("extra", 3)}` :
     `<div class="cdchips">${CD_WHYS.map(w => `<button class="${f.ask.includes(w) ? "on" : ""}" data-action="cardschip" data-k="${esc(w)}">${w}</button>`).join("")}</div>` +
@@ -248,7 +250,7 @@ function cardsApproved() {
   const back = ds.filter(d => d === "edit" || d === "ask").length, into = u.kind === "second" ? 0 : ds.filter(d => d === "keep").length;
   cardsSend(u.id, cards);
   cardsClose();
-  showToast("Approved." + (into ? ` ${cdN(into)} for Anki.` : "") + (back ? ` ${back} to the reviewers first.` : ""));
+  showToast("Approved." + (into ? ` ${cdN(into)} for Anki.` : "") + (back ? ` ${cdN(back, "edit")} to the reviewers first.` : ""));
   route.keepScroll = true; render();
 }
 // A card back from the reviewers is answered at once; Undo holds it back while it shows.
@@ -344,6 +346,7 @@ function cdUp(ev) {
   if (!g || ev.pointerId !== g.id) return;
   cdDrag = null;
   if (!g.on) return;
+  setTimeout(() => { cdDragged = false; }, 80);
   if (ev.type === "pointerup" && Math.abs(g.dx) > CD_FAR && cardsUp && !cardsUp.end) { dispatch(g.dx > 0 ? "cardskeep" : "cardscut", {}); return; }
   const from = g.c.style.transform;
   g.c.style.transform = ""; g.c.style.removeProperty("--k"); g.c.style.removeProperty("--x");

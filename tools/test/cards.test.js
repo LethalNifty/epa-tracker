@@ -227,7 +227,7 @@ test("Cards is in the switch once the PC has sent a list, with how many wait", a
   p.click("studytab", {tab: "c"});
   const t = p.text();
   assert.match(t, /To check 3 Mayo Ch 1 3 cards, p\. 1 to 2 Both reviewers have checked these/);
-  assert.match(t, /1 Mayo Ch 7 1 card, p\. 83 to 95 A second look at cards you already have/);
+  assert.match(t, /1 Mayo Ch 7 1 card, p\. 83 to 95 A second look at a card you already have/);
   assert.doesNotMatch(t, /Tonight's|On their way/);
 });
 
@@ -247,6 +247,17 @@ test("the answer isn't on the screen until you ask for it", async () => {
   assert.match(p.html(), /<span class="cz on">fact 1<\/span>/);
   assert.match(p.html(), /src="data:image\/jpeg;base64,QUJD"/);
   assert.match(p.text(), /Why 1\. Test Book, p\. 1/); assert.match(p.text(), /From the quiz\./);
+});
+
+test("a card the Study questions ask about says so in words", async () => {
+  const {p} = await ready([pile(A, [card(1, {flag: "GI Hub quiz c7-08."}), card(2, {flag: "Withdrawn drug. GI Hub quiz c7-12."})])]);
+  await p.open(A);
+  assert.match(p.text(), /On your quiz/);
+  p.click("cardsflip");
+  assert.doesNotMatch(p.text(), /c7-08|Note/);
+  p.click("cardskeep"); p.click("cardsflip");
+  assert.match(p.text(), /On your quiz .*Note Withdrawn drug\. /);
+  assert.doesNotMatch(p.text(), /c7-12/);
 });
 
 test("keep, cut, undo, and the end says what happens to each", async () => {
@@ -283,7 +294,7 @@ test("each kind of pile says the right thing", async () => {
   p.click("cardskeep"); p.click("cardscut"); p.click("cardsstop");
   assert.match(p.text(), /1 Kept Stays in Anki as it is/); assert.match(p.text(), /1 Suspended Stays in Anki but stops coming up/);
   p.click("cardsclose");
-  assert.match(p.text(), /Anki wouldn't take these/);
+  assert.match(p.text(), /Anki wouldn't take this one/);
   await p.open(C);
   assert.match(p.text(), /Anki already has a card with these words\./); assert.match(p.text(), /Cut Edit Try again/);
 });
@@ -314,6 +325,7 @@ test("fixing a card yourself, and asking for a rewrite", async () => {
   p.click("cardsstop");
   assert.match(p.text(), /2 Edited To the reviewers on your PC first/);
   p.run("cardsApproved()"); await p.flushed();
+  assert.match(p.text(), /Approved\. 2 edits to the reviewers first\./);
   assert.match(p.text(), /1 edit with the reviewers/); assert.match(p.text(), /1 rewrite with the reviewers/);
   assert.deepEqual((await c.oks())[0].cards.k002, {d: "ask", h: "h2", why: "Reads badly"});
 });

@@ -147,7 +147,7 @@ function cardsPick(force) {
     for (const p of list.piles) {
       const here = cardsLoad().have[p.id];
       if (here && here.v === p.v) continue;
-      const f = await alertsBytes("/cards/pile/" + p.id), pile = f.status === 200 ? cardsRead(f.bytes) : null;
+      const f = await alertsBytes("/cards/pile/" + p.id, undefined, 240000), pile = f.status === 200 ? cardsRead(f.bytes) : null;
       // The sender's storage can hand out the older copy for a minute: that one waits for the next look.
       if (!pile || pile.v !== p.v) continue;
       try { await cardsFiles.put(p.id + "." + p.v, {type: "application/json", bytes: f.bytes}); } catch (e) { continue; }
