@@ -1380,7 +1380,8 @@ function dispatch(act, d) {
     const pid = d.part, i = +d.obs, j = Store.missObs(pid, i), L = PART_BY_ID[pid].label; chaseOpen = true;
     showToast(`${L} marked not achieved. It won't count toward ${L}.`, () => Store.unmissObs(pid, j, "pending", i));
     route.keepScroll = true; render(); }
-  else if (act === "undo") { if (toast && toast.undo) toast.undo(); toast = null; route.keepScroll = true; render(); }
+  // The old message goes first, so one that Undo itself shows stays up.
+  else if (act === "undo") { const t = toast; toast = null; if (t && t.undo) t.undo(); route.keepScroll = true; render(); }
   else if (act === "cycleline") { Store.cycleLine(d.line, +d.target); route.keepScroll = true; render(); }
   else if (act === "linemeta") { route.editLine = route.editLine === d.line ? null : d.line; route.keepScroll = true; render(); }
   else if (act === "closeedit") { route.editLine = null; route.keepScroll = true; render(); }

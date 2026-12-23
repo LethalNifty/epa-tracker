@@ -362,6 +362,63 @@ test("an answer goes at once when the app is put away: Undo is moot by then", as
   assert.equal((await c.oks()).length, 1);
 });
 
+test("Undo after the answer has gone says so, and the answer stands", async () => {
+  for (const settled of [true, false]) {
+    const {c, p} = await ready([pile(B, [card(1, {why: "W", theirs: {text: "{{c1::T}}", extra: ""}})], {kind: "back"})]);
+    await p.run(`dispatch("cardsback", {id: "${B}", c: "k001"})`); await p.run("cardsOpening");
+    p.click("cardstheirs");
+    p.run("cardsLetGo()");
+    if (settled) await p.flushed(); else await new Promise(r => setImmediate(r));   // or still on its way out
+    p.click("undo");
+    assert.match(p.text(), /That's already on its way\./, settled ? "gone" : "going");
+    await p.flushed();
+    assert.equal((await c.oks()).length, 1);
+    assert.deepEqual(p.left(B), []);
+  }
+});
+
+// A finger on the hold button, as the browser reports it; there: is it still on the screen?
+const finger = (p, id, type, there = true) => {
+  const b = p.ctx.__hold = p.ctx.__hold || {children: [{}, {}], classList: {add() {}, remove() {}}};
+  b.isConnected = there;
+  p.fire(type, {closest: s => (s === ".cdhold" ? b : null)});
+};
+test("only one full hold approves: not two quick taps, and not a button that has gone", async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const {p} = await ready();
+  await p.open(A);
+  for (let i = 0; i < 3; i++) p.click("cardskeep");
+  assert.equal(p.up().end, true);
+  finger(p, 1, "pointerdown"); finger(p, 2, "pointerdown"); finger(p, 1, "pointerup"); finger(p, 2, "pointerup");
+  await wait(950);
+  assert.equal(p.val("cardsLoad().sent.length"), 0, "two fingers, both up at once");
+  finger(p, 1, "pointerdown"); finger(p, 1, "pointerdown", false);
+  await wait(950);
+  assert.equal(p.val("cardsLoad().sent.length"), 0, "the screen was drawn again under the finger");
+  finger(p, 1, "pointerdown");
+  await wait(950);
+  assert.equal(p.val("cardsLoad().sent.length"), 1, "a full hold");
+});
+
+test("with no signal the page blames the signal, not the PC", async () => {
+  const {c, p} = await ready();
+  p.setNow("2026-12-23T15:00"); c.block = /./;
+  await p.pick(); p.run("render()");
+  assert.match(p.text(), /Last updated 5 hours ago\. It updates by itself when there's a signal\./);
+  assert.doesNotMatch(p.text(), /Your PC|off or asleep/);
+});
+
+test("connected to another phone: it says so and how to fix it, and nothing is lost", async () => {
+  const {c, p} = await ready();
+  await p.open(A); p.click("cardskeep");
+  p.click("cardsstop");
+  c.env.AGENDA.m.set("auth", sha("another phone"));
+  p.run("cardsApproved()"); await p.flushed(); await p.pick(); p.run("render()");
+  assert.match(p.text(), /1 card for Anki Waiting until this phone is connected again\. Nothing is lost\./);
+  assert.match(p.text(), /Reminders stopped reaching this phone, so cards can't come or go\. Turn them on again in Settings\./);
+  assert.doesNotMatch(p.text(), /Your PC last|Last updated/);
+});
+
 test("with the sender turned off, Study is back to Tonight and Plan", async () => {
   const {p} = await ready();
   p.run("alertsKept.tok = null; render()");
@@ -388,7 +445,7 @@ test("what's on its way, what went in, what went wrong, and when the PC last loo
   assert.match(t, /1 edit with the reviewers/); assert.match(t, /2 rewrites with the reviewers/);
   assert.match(t, /13 cards went into Anki 12 added, 1 changed, today at 07:05\./);
   assert.match(t, /Your PC last checked in 45 minutes ago\. Week/);
-  p.setNow("2026-12-23T15:00"); p.run("render()");
+  p.setNow("2026-12-23T15:00"); await p.pick(); p.run("render()");
   assert.match(p.text(), /Your PC last checked in 5 hours ago\. It may be off or asleep\./);
 });
 

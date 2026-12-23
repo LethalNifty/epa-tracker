@@ -42,11 +42,17 @@ function cardsHomeHTML() {
   }
   if (!piles && !back) piles = `<p class="card cdempty">Nothing to check. New cards come here once both reviewers have been through them.</p>`;
   return `<div class="cdhome">${back ? sec("Back from the reviewers", back) : ""}${piles ? sec("To check", piles) : ""}${cardsWayHTML(l, sec)}` +
-    (l.got ? `<p class="bfoot">Your PC last checked in ${cdAgo(l.got)}.${callNow() - l.got > 3 * 3600000 ? " It may be off or asleep. Cards go in once it's on, with Anki open." : ""}</p>` : "") + `</div>`;
+    (l.got ? `<p class="bfoot">${cdFoot(k, l)}</p>` : "") + `</div>`;
+}
+// How fresh this is. Only what the sender said a moment ago says anything about the PC.
+function cdFoot(k, l) {
+  if (alertsGone) return "Reminders stopped reaching this phone, so cards can't come or go. Turn them on again in Settings.";
+  if (callNow() - k.seen > 15 * 60000) return `Last updated ${cdAgo(k.seen)}. It updates by itself when there's a signal.`;
+  return `Your PC last checked in ${cdAgo(l.got)}.` + (k.seen - l.got > 3 * 3600000 ? " It may be off or asleep. Cards go in once it's on, with Anki open." : "");
 }
 function cardsWayHTML(l, sec) {
   const w = cardsWay(), d = l.done, li = (icon, name, sub, cls = "") => `<li${cls}>${ic(icon)}<span><b>${name}</b><span>${sub}</span></span></li>`;
-  const held = "Waiting for a signal. Nothing is lost.";
+  const held = `Waiting ${alertsGone ? "until this phone is connected again" : "for a signal"}. Nothing is lost.`;
   let h = l.problems.map(p => li("alert", cdSay(p), "Nothing else was held up.", ` class="bad"`)).join("");
   if (w.anki) h += li("clock", `${cdN(w.anki)} for Anki`, w.held ? held : "They go in the next time Anki is open on your PC.");
   if (w.edits) h += li("search", `${cdN(w.edits, "edit")} with the reviewers`, w.held ? held : "You hear back only if they'd change something.");
@@ -257,7 +263,7 @@ function cardsApproved() {
 function cdAnswer(d, msg) {
   const s = cardsSend(cardsUp.id, {[cdNow().id]: d}, true);
   cardsClose();
-  showToast(msg, () => cardsTakeBack(s.id));
+  showToast(msg, () => { if (!cardsTakeBack(s.id)) showToast("That's already on its way."); });
   setTimeout(() => cardsLetGo(s.id), 5200);
 }
 
@@ -309,9 +315,11 @@ function cdDown(ev) {
   if (!cardsUp || cardsMoving || !t || !t.closest) return;
   const b = t.closest(".cdhold"), c = t.closest(".cdstack .cdcard");
   if (b) {
+    if (cdHeld) return;   // a second finger never starts a hold of its own
     for (const x of b.children) x.textContent = "Keep holding";
     b.classList.add("on");
-    cdHeld = {b, t: setTimeout(() => { cdHeld = null; cardsApproved(); }, CD_HOLD)};
+    // Drawn again under the finger, the button can't tell when it's let go: that isn't a hold.
+    cdHeld = {b, t: setTimeout(() => { cdHeld = null; if (b.isConnected) cardsApproved(); }, CD_HOLD)};
   } else if (c && !cardsForm && !t.closest("details") && !cdDrag) cdDrag = {c, id: ev.pointerId, x: ev.clientX, y: ev.clientY, dx: 0, on: false};
 }
 function cdMove(ev) {

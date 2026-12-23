@@ -14,15 +14,16 @@
 // dec:  decisions not approved yet, {pile: {at, c: {card: {d, h, ...}}}}.
 // sent: approvals the PC hasn't confirmed, {id, pile, v, at, t, kind, cards, ok, tried}.
 // form: what's typed in the edit sheet, so iOS closing the app loses no words.
+// seen: when the sender last answered this phone, so a missing signal here never reads as the PC being off.
 const CARDS_KEY = "gi-cards-v1", CARDS_EVERY = 120000, CARDS_KEEP = 30 * 86400000;
-let cardsKept = null, cardsWork = null, cardsLast = 0, cardsNext = null;
+let cardsKept = null, cardsWork = null, cardsLast = 0, cardsNext = null, cardsGoing = null;
 const cardsHeld = new Set();   // approvals whose Undo still shows: not sent yet
 const cardsFiles = fileStore("gi-cards");
 function cardsLoad() {
   if (cardsKept) return cardsKept;
   let s = null;
   try { s = JSON.parse(localStorage.getItem(CARDS_KEY) || "null"); } catch (e) {}
-  cardsKept = {list: null, have: {}, dec: {}, sent: [], form: null, ...(s && typeof s === "object" && !Array.isArray(s) ? s : {})};
+  cardsKept = {list: null, have: {}, dec: {}, sent: [], form: null, seen: 0, ...(s && typeof s === "object" && !Array.isArray(s) ? s : {})};
   return cardsKept;
 }
 function cardsSave() { try { localStorage.setItem(CARDS_KEY, JSON.stringify(cardsLoad())); } catch (e) {} }
@@ -49,7 +50,7 @@ function cardsWay() {
       else if (d.d === "ask") w.asks++;
       else if (s.kind === "second" ? d.d === "cut" : d.d !== "cut") w.anki++;
     }
-    if (s.tried && !s.ok) w.held++;
+    if (!s.ok && (s.tried || alertsGone)) w.held++;
   }
   return w;
 }
@@ -80,12 +81,14 @@ function cardsSend(id, cards, hold) {
   return s;
 }
 // Undo, or an approval the sender couldn't read: the cards are yours again.
+// Not once it has gone, or is going: false, and it stands.
 function cardsTakeBack(id, keep) {
   const k = cardsLoad(), s = k.sent.find(x => x.id === id);
-  if (!s || s.ok) return;
+  if (!s || s.ok || (cardsGoing === id && !keep)) return false;
   k.sent = k.sent.filter(x => x !== s); cardsHeld.delete(id);
   if (keep) k.dec[s.pile] = {at: callNow(), c: {...s.cards, ...cardsDec(s.pile)}};
   cardsSave();
+  return true;
 }
 function cardsLetGo(id) { if (id) cardsHeld.delete(id); else cardsHeld.clear(); return cardsFlush(); }
 
@@ -101,7 +104,9 @@ function cardsFlush() {
   if (!alertsOn() || alertsGone || !waits().length) return Promise.resolve();
   return cardsRun(async () => {
     for (const s of waits()) {
+      cardsGoing = s.id;
       const r = await alertsAsk("POST", "/cards/ok", {id: s.id, pile: s.pile, v: s.v, at: s.at, cards: s.cards});
+      cardsGoing = null;
       if (r.status === 200) s.ok = true;
       else if (r.status === 400 || r.status === 413) { cardsTakeBack(s.id, true); showToast("That didn't go through. Your decisions are still here."); }
       else { s.tried = true; if (r.status === 401) alertsGone = true; }
@@ -143,6 +148,7 @@ function cardsPick(force) {
     if (r.status === 401) { alertsGone = true; return; }
     const list = r.status === 200 && r.data ? cardsListOf(r.data.list) : null;
     if (!list) return;
+    cardsLoad().seen = callNow(); cardsSave();
     const got = {};
     for (const p of list.piles) {
       const here = cardsLoad().have[p.id];
