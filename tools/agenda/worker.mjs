@@ -20,6 +20,8 @@
 //   file:<id>  a picture, PDF or spreadsheet shared to Add to GI Hub, as it came, until
 //              nobody needs it (3 days at most): Claude reads it, the phone keeps a
 //              call sheet's picture or PDF
+//   cards:...  new Anki cards for Study, and the phone's approvals (cards.mjs has its own list
+//              of addresses and keys, under /cards)
 // and the Durable Object TELL (tell.mjs): the inbox, Claude's run, the results.
 // Secrets, set once by the user: TASK_URL, the Claude task's start address,
 // and TASK_TOKEN, its token.
@@ -48,6 +50,7 @@
 //   POST   /results  {results}: what Claude filed, by item
 import {newVapid, sendPush} from "./webpush.mjs";
 import {tellId, FILE_MAX, XLSX} from "./tell.mjs";
+import {cardsRoute} from "./cards.mjs";
 export {Tell} from "./tell.mjs";
 
 const ORIGIN = "https://lethalnifty.github.io";
@@ -354,6 +357,7 @@ async function route(req, env, now, fetchImpl) {
   }
   if (["/inbox", "/results", "/tell", "/tell/me", "/tell/test"].includes(path) || path.startsWith("/idea/") || path.startsWith("/file/"))
     return tellRoute(req, env, now, fetchImpl, path, m);
+  if (path === "/cards" || path.startsWith("/cards/")) return cardsRoute(req, env, await caller(req, env), path, m, reply, HEADERS);
   if (!["/alerts", "/test", "/status", "/sub"].includes(path)) return reply(404, {error: "not found"});
   if (!(await allowed(req, env, false))) return reply(401, {error: "locked"});
   if (path === "/alerts" && m === "PUT") {
