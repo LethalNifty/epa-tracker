@@ -246,7 +246,7 @@ test("something GI Hub has moves by its name, says what it was, and goes back", 
   assert.deepEqual((await pending(b)).map(x => [x.kind, x.on, x.to, x.line]), [["change", "avet", {d: "2027-01-07", s: "14:00"}, "Move Vet to Thu 7 Jan, 14:00"]]);
   // Its old alerts are over at once, and its new ones go from here.
   const t = (await op(b, "tick", {who: "worker", body: {at: NOW, ready: true}})).data;
-  assert.deepEqual(t.over, [{id: "avet"}]);
+  assert.deepEqual(t.over, [{id: "avet", r: (await pending(b))[0].id}]);
   assert.deepEqual(t.pending.map(a => wall(a.t).slice(5, 16)), ["01-06T19:00", "01-07T13:30"]);
   assert.deepEqual((await press(b, r.id, "Put it back")).lines, ["Back to Mon 11 Jan, 16:00", "Vet", "Alerts Sun 19:00 and Mon 15:30"]);
   assert.deepEqual(await pending(b), []);

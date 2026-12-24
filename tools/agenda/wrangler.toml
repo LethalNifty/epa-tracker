@@ -20,6 +20,11 @@ crons = ["* * * * *"]
 binding = "AGENDA"
 id = "1617987c74a74688baf3169e5b0c9c53"
 
+# The two small models that read what's said (quick.mjs), Cloudflare's own:
+# free for 10,000 units a day, and a sentence is about 16.
+[ai]
+binding = "AI"
+
 # Tell GI Hub's inbox (tell.mjs): a Durable Object on SQLite storage, which the
 # free plan allows. The Claude task's start address and token are secrets the
 # user sets once from this folder: npx wrangler secret put TASK_URL, then

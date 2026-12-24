@@ -1,12 +1,15 @@
 // GI Hub's reminder sender, and Tell GI Hub's inbox: a Cloudflare Worker that
 // sends every reminder on the minute, from the list the phone keeps up to date
-// (alerts.js), and keeps what you tell GI Hub until Claude files it. A
-// reminder from the phone's list says only what kind it is and when; the
-// phone writes the words from what it has saved. What you tell GI Hub is the
-// one exception: its words wait in the inbox (tell.mjs) until Claude files
-// them, and Claude's results until GI Hub picks them up (gone ten minutes
-// after it confirms); the "added" push, and the alerts for results GI Hub
-// hasn't picked up yet, carry their own words.
+// (alerts.js), and answers what you tell GI Hub: two small free AI models pick
+// the words out (quick.mjs), it's filed and said back in the same request, and
+// what they can't do waits for Claude. A reminder from the phone's list says
+// only what kind it is and when; the phone writes the words from what it has
+// saved. What you tell GI Hub is the one exception: its words wait in the inbox
+// (tell.mjs) until they're filed, and what was filed until GI Hub picks it up
+// (gone ten minutes after it confirms); the "added" push, and the alerts for
+// what GI Hub hasn't picked up yet, carry their own words. So that "move the
+// vet" can be answered, the phone also sends what GI Hub has (names, days and
+// times, never details or notes) while Tell GI Hub is on.
 // Its own Worker (wrangler.toml beside this file), never in functions/, which
 // deploys to the fellows' site.
 //
@@ -14,7 +17,7 @@
 //   vapid   the sender's own key pair, made the first time it's asked
 //   auth    the SHA-256 of the phone's token, set when the phone first connects
 //   sub     the phone's push subscription
-//   alerts  {at, list: [{t, kind, s?, d?, id?}]}, the next five weeks
+//   alerts  {at, list: [{t, kind, s?, d?, id?, ids?}]}, the next five weeks
 //   sent    the reminders sent in the last quarter hour, so a late one goes only once
 //   idea:<id>  {for, t, said}: an idea Claude filed, for the desktop to read
 //   file:<id>  a picture, PDF or spreadsheet shared to Add to GI Hub, as it came, until
@@ -22,15 +25,17 @@
 //              call sheet's picture or PDF
 //   cards:...  new Anki cards for Study, and the phone's approvals (cards.mjs has its own list
 //              of addresses and keys, under /cards)
-// and the Durable Object TELL (tell.mjs): the inbox, Claude's run, the results.
+// the Durable Object TELL (tell.mjs): the inbox, what GI Hub has, Claude's run, the results,
+// and AI, Cloudflare's own models, free for this much (10,000 units a day; a sentence is about 16).
 // Secrets, set once by the user: TASK_URL, the Claude task's start address,
 // and TASK_TOKEN, its token.
 //
 // With the phone's token:
 //   GET    /vapid    the sender's public key, for the phone to subscribe with (no token)
 //   PUT    /sub      {sub, key}: this phone, subscribed with that key
-//   PUT    /alerts   {list, ack?}: every reminder the phone wants; ack, the results it now
-//                    has (their call sheets go from KV: the phone keeps them now)
+//   PUT    /alerts   {list, ack?, have?}: every reminder the phone wants; ack, the results it
+//                    now has (their call sheets go from KV: the phone keeps them now); have,
+//                    its events and to-dos (talk.mjs), kept while Tell GI Hub is on
 //   POST   /test     one test reminder, now
 //   GET    /status   {sub, key, kept, next}
 //   DELETE /sub      forget the phone and its reminders (its token stays)
@@ -42,14 +47,20 @@
 //   POST   /tell/test  the test set (tell-tests.mjs) into the inbox; GET: how Claude did
 //   GET    /file/<id>  a picture a result Claude filed keeps (a call sheet), until confirmed
 // With the shortcut's key (or the phone's token, from the + box):
-//   POST   /inbox    {text, at}: something said, and the phone's clock then; or a
-//                    picture, PDF or text as the body, its time in X-At (Add to GI Hub)
+//   POST   /inbox    {text, at, show?}: something said, and the phone's clock then. With
+//                    show the answer is {id, say, lines, pick}: the words to show and the
+//                    buttons; without it a notification says it. {re, pick, show?}: a
+//                    button tapped under answer re, with text and at when it's one to say
+//                    something. Or a picture, PDF or text as the body, its time in X-At
+//                    (Add to GI Hub)
 // With Claude's key:
 //   GET    /inbox    what waits to be filed
 //   GET    /file/<id>  a shared file while it waits
 //   POST   /results  {results}: what Claude filed, by item
 import {newVapid, sendPush} from "./webpush.mjs";
 import {tellId, FILE_MAX, XLSX} from "./tell.mjs";
+import {messages, SCHEMA} from "./quick.mjs";
+import {ASK_MAX} from "./reply.mjs";
 import {cardsRoute} from "./cards.mjs";
 export {Tell} from "./tell.mjs";
 
@@ -100,13 +111,14 @@ function subOk(s) {
 }
 // One reminder made whole, or null: a kind, a time from a day back to 40 days
 // ahead, and only the fields the phone reads (a stretch's or an event's start,
-// a day, an event's id).
+// a day, an event's id) and the ids of the events an evening is for.
 function alertClean(a, now) {
   if (!a || !KINDS.includes(a.kind) || !Number.isInteger(a.t) || a.t < now - DAY || a.t > now + 40 * DAY) return null;
   const out = {t: a.t, kind: a.kind};
   if (Number.isInteger(a.s)) out.s = a.s;
   if (typeof a.d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(a.d)) out.d = a.d;
   if (typeof a.id === "string" && /^[a-z0-9]{1,25}@\d{4}-\d{2}-\d{2}$/.test(a.id)) out.id = a.id;
+  if (a.kind === "eve" && Array.isArray(a.ids)) { const ids = a.ids.filter(x => typeof x === "string" && /^[a-z0-9]{1,25}$/.test(x)).slice(0, 50); if (ids.length) out.ids = ids; }
   return out;
 }
 async function push(env, sub, msg, fetchImpl) {
@@ -129,22 +141,29 @@ async function push(env, sub, msg, fetchImpl) {
 // (three minutes gives storage time to agree). Reads a key or two a minute and
 // writes only after it sends.
 //
-// extra: the alerts Claude's results need until the phone has them (tellTick),
-// first. One goes no more once the plan read here is at least as new as the
-// phone's confirming it (that plan has it), so a result alerts once whichever
-// copy of the plan this reads. Alerts that share a key go as one push, an
-// evening's events joined.
+// told (tellTick): pending, the alerts that what was filed needs until the phone
+// has it, and over, the things whose alerts in the phone's plan are out of date
+// (moved or cancelled out loud). Neither counts once the plan read here is at
+// least as new as the phone's confirming it (that plan has it), so a thing
+// alerts once whichever copy of the plan this reads. Alerts that share a key go
+// as one push, an evening's events joined; an evening some of whose events are
+// over goes without those (gone), and one with none left doesn't go.
 const LATE = 3 * MINUTE, CATCH_UP = 15 * MINUTE;
 const alertKey = a => `${a.t}:${a.kind}:${a.id || a.d || a.s || ""}`;
-export async function sendDue(env, at, fetchImpl = fetch, extra = []) {
+export async function sendDue(env, at, fetchImpl = fetch, {pending = [], over = []} = {}) {
   const raw = await env.AGENDA.get("alerts"), plan = raw ? JSON.parse(raw) : {list: []};
-  const isDue = a => a.t <= at && a.t > at - CATCH_UP && (a.t > at - MINUTE || a.t <= at - LATE);
+  const isDue = a => a.t <= at && a.t > at - CATCH_UP && (a.t > at - MINUTE || a.t <= at - LATE), counts = x => !(x.ack && plan.at >= x.ack);
   const due = new Map();
-  for (const x of [...extra, ...(plan.list || [])]) {
-    if (!isDue(x) || (x.ack && plan.at >= x.ack)) continue;
+  for (const x of pending.filter(x => isDue(x) && counts(x))) {
     const {ack, ...a} = x, k = alertKey(a), had = due.get(k);
     if (!had) due.set(k, a);
-    else if (a.kind === "eve" && Array.isArray(a.w)) had.w = [...(had.w || []), ...a.w.filter(y => !(had.w || []).some(z => z.id === y.id))];
+    else if (a.kind === "eve") had.w.push(...a.w.filter(y => !had.w.some(z => z.id === y.id)));
+  }
+  for (const x of (plan.list || []).filter(isDue)) {
+    const {ids, ...a} = x, k = alertKey(a), its = ids || (a.id ? [a.id.split("@")[0]] : []), had = due.get(k);
+    const gone = over.filter(o => counts(o) && its.includes(o.id)).map(({id, r}) => ({id, r})), some = ids && gone.length ? {gone} : {};
+    if (had) Object.assign(had, some);
+    else if (!gone.length || gone.length < its.length) due.set(k, {...a, ...some});
   }
   if (!due.size) return 0;
   const sentRaw = await env.AGENDA.get("sent"), done = new Set(sentRaw ? JSON.parse(sentRaw) : []);
@@ -213,6 +232,51 @@ export function sniff(b) {
   if (b.includes(0)) return null;
   try { new TextDecoder("utf-8", {fatal: true}).decode(b); return "text"; } catch (e) { return null; }
 }
+// The two small free models that pick the words out of what was said, both asked
+// at once. The first is the better reader (tried on 130 made-up sentences); the
+// second is a second look.
+const MODELS = [["@cf/google/gemma-4-26b-a4b-it", {response_format: {type: "json_schema", json_schema: {name: "items", schema: SCHEMA}}}], ["@cf/zai-org/glm-4.7-flash", {}]];
+// Both answers, or null for one that failed or took too long: so many
+// milliseconds at most for the two, and so many more for the other once one has answered.
+export async function readBoth(env, text, last, {most = 8000, more = 1500} = {}) {
+  const got = [null, null], timers = [], wait = ms => new Promise(ok => timers.push(setTimeout(ok, ms)));
+  const asked = MODELS.map(async ([model, extra], i) => {
+    const r = await env.AI.run(model, {messages: messages(text, {last}), max_completion_tokens: 700, temperature: 0, chat_template_kwargs: {enable_thinking: false}, ...extra});
+    got[i] = r.response ?? r.choices?.[0]?.message?.content ?? null;
+    if (got[i] === null) throw new Error("no answer");
+  });
+  await Promise.race([Promise.any(asked).catch(() => {}), wait(most)]);
+  if (got.some(x => x !== null)) await Promise.race([Promise.allSettled(asked), wait(more)]);
+  timers.forEach(clearTimeout);
+  return [...got];
+}
+// Something said, typed, or tapped under an answer. It's in the inbox before
+// anything else, so whatever fails after that, Claude files it. The answer goes
+// back to a caller that shows it, or to the phone as a notification.
+async function answered(b, env, now, fetchImpl, ask) {
+  const spoken = typeof b.text === "string" && b.text.trim() !== "", shown = a => ({id: a.id, say: a.lines.join("\n"), lines: a.lines, pick: a.pick});
+  if (typeof b.pick === "string" && !spoken) {
+    const r = await ask("pick", {re: b.re, pick: b.pick});
+    return reply(r.status, r.status === 200 ? {ok: true, ...shown(r.data)} : r.data);
+  }
+  const r = await ask("say", {text: b.text, at: b.at, re: b.re});
+  if (r.status !== 200) return reply(r.status, r.data);
+  const kept = {ok: true, ...(r.data.dup ? {dup: true} : {})};
+  // The phone hasn't said what GI Hub has (an older one), or there's nobody to ask: Claude's, as before.
+  if (!r.data.id || (!r.data.lines && !env.AI)) return reply(200, kept);
+  try {
+    const {id, text, last, late} = r.data;
+    let a = r.data;
+    if (!a.lines) {
+      const [one, two] = text.length <= ASK_MAX ? await readBoth(env, text, last) : [null, null];
+      a = (await tellOp(env, "quick", {who: "worker", now, body: {id, a: one, b: two}})).data;
+    }
+    if (b.show && !late) return reply(200, {...kept, ...shown({...a, id})});
+    const sub = a.push ? await env.AGENDA.get("sub") : null;
+    if (sub) await push(env, JSON.parse(sub), {kind: "added", t: now, say: a.push}, fetchImpl);
+  } catch (e) { console.log("Kept, but the quick answer didn't work."); }
+  return reply(200, kept);
+}
 async function tellRoute(req, env, now, fetchImpl, path, m) {
   if (!env.TELL) return reply(404, {error: "not found"});
   const {who, fp} = await caller(req, env), ask = (op, body) => tellOp(env, op, {who, fp, now, body});
@@ -220,7 +284,7 @@ async function tellRoute(req, env, now, fetchImpl, path, m) {
   if (path === "/inbox" && m === "POST" && /^application\/json\b/i.test(req.headers.get("Content-Type") || "")) {
     const b = await readCapped(req, TEXT_BYTES);
     if (b === undefined) return reply(413, {error: "too long"});
-    return out(await ask("say", {text: obj(b).text, at: obj(b).at}));
+    return answered(obj(b), env, now, fetchImpl, ask);
   }
   // Add to GI Hub: a picture, a PDF, a spreadsheet or text as it came, its
   // time in X-At. The inbox checks the key and makes room before the bytes go in KV.
@@ -232,7 +296,9 @@ async function tellRoute(req, env, now, fetchImpl, path, m) {
       const text = new TextDecoder().decode(bytes);
       let j = null;
       try { j = JSON.parse(text); } catch (e) {}
-      return out(await ask("say", j && typeof j === "object" && typeof j.text === "string" ? {text: j.text, at: j.at} : {text, at}));
+      if (j && typeof j === "object" && typeof j.text === "string") return answered(j, env, now, fetchImpl, ask);
+      const r = await ask("say", {text, at});
+      return reply(r.status, r.status === 200 ? {ok: true, ...(r.data.dup ? {dup: true} : {})} : r.data);
     }
     if (!type) return reply(415, {error: "not a picture, a PDF or a spreadsheet"});
     const id = tellId("i"), r = await ask("share", {id, type, size: bytes.length, at});
@@ -305,16 +371,18 @@ async function tellRoute(req, env, now, fetchImpl, path, m) {
 }
 
 // The inbox's minute check: start Claude when it's time, and return the alerts
-// Claude's results need until the phone has them. Never throws: the phone's
-// own reminders go whatever the inbox does.
+// that what was filed needs until the phone has it, and the things whose alerts
+// in the phone's plan are over (sendDue). Never throws: the phone's own
+// reminders go whatever the inbox does.
 const TASK = /^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/trig_[A-Za-z0-9]+\/fire$/;
 export async function tellTick(env, at, fetchImpl = fetch) {
-  if (!env.TELL) return [];
+  const none = {pending: [], over: []};
+  if (!env.TELL) return none;
   const ready = TASK.test(env.TASK_URL || "") && typeof env.TASK_TOKEN === "string" && env.TASK_TOKEN.length > 0;
   let r;
   try { r = await tellOp(env, "tick", {who: "worker", now: at, body: {at, ready}}); }
-  catch (e) { console.log("The inbox didn't answer."); return []; }
-  if (r.status !== 200) return [];
+  catch (e) { console.log("The inbox didn't answer."); return none; }
+  if (r.status !== 200) return none;
   if (r.data.fire) {
     let status = 0, retry;
     try {
@@ -326,7 +394,7 @@ export async function tellTick(env, at, fetchImpl = fetch) {
     try { await tellOp(env, "fired", {who: "worker", now: at, body: {at, status, retry}}); }
     catch (e) { console.log("Claude was started, but the inbox didn't hear how it went."); }
   }
-  return Array.isArray(r.data.pending) ? r.data.pending : [];
+  return {pending: r.data.pending || [], over: r.data.over || []};
 }
 // Retry-After as seconds (or a date), from `at`.
 function retryAfter(res, at) {
@@ -368,12 +436,14 @@ async function route(req, env, now, fetchImpl) {
     if (!body || !Array.isArray(body.list)) return reply(400, {error: "not a list of reminders"});
     const list = body.list.map(a => alertClean(a, now)).filter(Boolean).sort((a, b) => a.t - b.t).slice(0, MAX);
     await env.AGENDA.put("alerts", JSON.stringify({at: now, list}));
-    // Claude's results this plan now has: the inbox keeps them ten minutes
-    // more, for a minute check that reads an older copy of the plan.
+    // What was filed that this plan now has (the inbox keeps it ten minutes
+    // more, for a minute check that reads an older copy of the plan), and what
+    // GI Hub has now. have in the answer: it was kept.
     const ack = Array.isArray(body.ack) ? body.ack.filter(id => typeof id === "string" && RESULT_ID.test(id)).slice(0, 200) : [];
-    if (ack.length && env.TELL) await dropFiles(env, obj((await tellOp(env, "ack", {who: "worker", now, body: {ids: ack, at: now}})).data).drop);
+    const told = (ack.length || body.have !== undefined) && env.TELL ? obj((await tellOp(env, "ack", {who: "worker", now, body: {ids: ack, at: now, have: body.have}})).data) : {};
+    await dropFiles(env, told.drop);
     const next = list.find(a => a.t > now);
-    return reply(200, {kept: list.length, next: next ? next.t : null});
+    return reply(200, {kept: list.length, next: next ? next.t : null, ...(told.have ? {have: true} : {})});
   }
   if (path === "/test" && m === "POST") {
     const subRaw = await env.AGENDA.get("sub");

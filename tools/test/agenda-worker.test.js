@@ -334,7 +334,7 @@ test("the cron starts Claude once, with the task's token, a minute after the las
   await tellOn(w, e);
   await call(w, e, "POST", "/inbox", {tok: SK, body: {text: "Dentist Friday at 9", at: SAID}});
   const starts = [], start = async (url, init) => { starts.push({url, ...init}); return {status: 200, headers: new Headers()}; };
-  assert.deepEqual(await w.tellTick(e, NOW + 30000, start), []);
+  assert.deepEqual(await w.tellTick(e, NOW + 30000, start), {pending: [], over: []});
   assert.equal(starts.length, 0);
   await w.tellTick(e, NOW + MIN, start);
   assert.equal(starts.length, 1);
@@ -398,6 +398,175 @@ test("an evening with an event from the phone and one from Claude is one push na
   assert.equal(await w.sendDue(e, at, push, await w.tellTick(e, at, push)), 1);
   assert.deepEqual(JSON.parse(open(p, push.got[0].body).text), {t: at, kind: "eve", d: "2026-11-11",
     w: [{id: f.id, t: "Flight", s: "09:35"}, {id: dn.id, t: "Dinner", s: "18:00"}]});
+});
+
+// ---- Answered on the spot -----------------------------------------------------------------------------
+// The two models, standing in: each a function of what it's asked, giving the
+// words, or null for one that fails. What they were asked is kept.
+function models(first, second = first) {
+  const asked = [], one = async (f, input, wrap) => { const a = await f(input); if (a === null) throw new Error("no capacity"); return wrap(a); };
+  return {asked, async run(model, input) {
+    asked.push({model, input});
+    return /gemma/.test(model) ? one(first, input, a => ({response: a})) : one(second, input, a => ({choices: [{message: {content: a}}]}));
+  }};
+}
+const ai = (...items) => async () => JSON.stringify({items});
+const none = async () => null;
+const VET = {id: "avet", kind: "event", t: "Vet at Quillbrook", d: "2026-11-11", s: "16:00"};
+const DENTIST = {kind: "event", title: "Dentist", day: "Friday", time: "9"}, SAY_DENTIST = ["Event added", "Dentist", "Fri 13 Nov, 09:00", "Alerts Thu 19:00 and Fri 08:30"];
+// A phone with Tell GI Hub on that has said what it has, and the models.
+async function quick(first, second) {
+  const w = await mod("worker.mjs"), e = {...env(), AI: models(first, second)}, {p} = await tellOn(w, e);
+  assert.deepEqual(await (await call(w, e, "PUT", "/alerts", {body: {list: [], have: [VET]}})).json(), {kept: 0, next: null, have: true});
+  return {w, e, p};
+}
+const tell = async (x, body, o = {}) => (await call(x.w, x.e, "POST", "/inbox", {tok: SK, body: {at: SAID, show: 1, ...body}, ...o})).json();
+
+test("what's said is answered in the same breath, with the words and the buttons", async () => {
+  const x = await quick(ai(DENTIST)), push = pushService(), r = await tell(x, {text: "Dentist Friday at 9"}, {fetchImpl: push});
+  assert.deepEqual(r, {ok: true, id: r.id, say: SAY_DENTIST.join("\n"), lines: SAY_DENTIST, pick: ["Good", "Say a change", "Undo"]});
+  assert.equal(push.got.length, 0);
+  assert.deepEqual(x.e.AI.asked.map(a => a.model), ["@cf/google/gemma-4-26b-a4b-it", "@cf/zai-org/glm-4.7-flash"]);
+  // Only the words go to the models: no key, no name of anything else GI Hub has.
+  for (const {input} of x.e.AI.asked) {
+    assert.equal(input.messages.at(-1).content, 'Said: "Dentist Friday at 9"');
+    assert.doesNotMatch(JSON.stringify(input), /Quillbrook|SSSS|avet/);
+    assert.equal(input.temperature, 0);
+  }
+  // It's the phone's already, and Claude has nothing to do.
+  assert.deepEqual((await (await call(x.w, x.e, "GET", "/results")).json()).results.map(y => [y.kind, y.t]), [["event", "Dentist"]]);
+  assert.deepEqual((await (await call(x.w, x.e, "GET", "/inbox", {tok: CK})).json()).items, []);
+  // The same sent again: the same answer, and the models aren't asked again.
+  assert.deepEqual(await tell(x, {text: "Dentist Friday at 9"}), {...r, dup: true});
+  assert.equal(x.e.AI.asked.length, 2);
+});
+
+test("a button, and a change said after it", async () => {
+  const x = await quick(ai(DENTIST)), {id} = await tell(x, {text: "Dentist Friday at 9"});
+  x.e.AI = models(ai({kind: "fix", time: "9:45"}));
+  const c = await tell(x, {re: id, pick: "Say a change", text: "no, 9:45"});
+  assert.equal(x.e.AI.asked[0].input.messages.at(-1).content, 'Just saved: event "Dentist", Fri 13 Nov, 09:00. Said: "no, 9:45"');
+  assert.equal(c.lines[2], "Fri 13 Nov, 09:45 (was 09:00)");
+  const u = await tell(x, {re: c.id, pick: "Undo"});
+  assert.deepEqual([u.id, u.say, u.pick], [c.id, "Back to Fri 13 Nov, 09:00\nDentist\nAlerts Thu 19:00 and Fri 08:30", ["Good", "Say a change"]]);
+  // Nothing heard: the answer it's about, again. Good: nothing more to show.
+  assert.equal((await tell(x, {re: c.id, pick: "Say a change", text: " "})).say, u.say);
+  assert.deepEqual(await tell(x, {re: c.id, pick: "Good"}), {ok: true, id: c.id, say: "", lines: [], pick: []});
+  // The + box has the phone's own token; Claude's key taps nothing.
+  assert.equal((await tell(x, {re: id, pick: "Undo"}, {tok: TOK})).lines[0], "Taken out");
+  assert.equal((await call(x.w, x.e, "POST", "/inbox", {tok: CK, body: {re: id, pick: "Undo"}})).status, 401);
+  assert.equal((await call(x.w, x.e, "POST", "/inbox", {tok: SK, body: {re: "x", pick: "Undo"}})).status, 400);
+});
+
+test("a shortcut that doesn't show the answer gets it as a notification", async () => {
+  const x = await quick(ai(DENTIST)), push = pushService();
+  assert.deepEqual(await tell(x, {text: "Dentist Friday at 9", show: undefined}, {fetchImpl: push}), {ok: true});
+  const msg = JSON.parse(open(x.p, push.got[0].body).text);
+  assert.deepEqual([push.got.length, msg.kind, msg.say], [1, "added", {title: "Event added: Dentist", body: "Fri 13 Nov, 09:00. Alerts Thu 19:00 and Fri 08:30."}]);
+  // So does something said a while ago and only sent now: nobody is looking.
+  const late = await tell(x, {text: "Groceries tomorrow", at: "2026-11-09T08:50:00-05:00"}, {fetchImpl: push});
+  assert.deepEqual([late, push.got.length], [{ok: true}, 2]);
+  // Without a phone to push to, it's still filed.
+  x.e.AGENDA.m.delete("sub");
+  assert.deepEqual(await tell(x, {text: "Dentist Friday at 10", show: undefined}, {fetchImpl: push}), {ok: true});
+  assert.equal(push.got.length, 2);
+});
+
+test("no models, or a phone that hasn't said what it has: it waits for Claude, as before", async () => {
+  const x = await quick(ai(DENTIST)), push = pushService();
+  delete x.e.AI;
+  assert.deepEqual(await tell(x, {text: "Dentist Friday at 9"}, {fetchImpl: push}), {ok: true});
+  const y = await quick(ai(DENTIST));
+  y.e.TELL.storage.m.delete("have");
+  assert.deepEqual(await tell(y, {text: "Dentist Friday at 9"}, {fetchImpl: push}), {ok: true});
+  assert.equal(y.e.AI.asked.length + push.got.length, 0);
+  for (const z of [x, y]) assert.equal((await (await call(z.w, z.e, "GET", "/inbox", {tok: CK})).json()).items.length, 1);
+});
+
+test("one model down, the other answers; both down, Claude gets it and the answer says so", async () => {
+  const x = await quick(ai(DENTIST), none);
+  assert.deepEqual((await tell(x, {text: "Dentist Friday at 9"})).lines, SAY_DENTIST);
+  x.e.AI = models(none, ai({...DENTIST, title: "Haircut"}));
+  assert.equal((await tell(x, {text: "Haircut Friday at 9"})).lines.at(-1), "Check the day and time");
+  x.e.AI = models(none);
+  assert.deepEqual((await tell(x, {text: "Lunch Friday at noon"})).lines, ["Left for Claude", "The quick part didn't answer. Claude files it in a few minutes."]);
+  assert.equal((await (await call(x.w, x.e, "GET", "/inbox", {tok: CK})).json()).items.length, 1);
+  // A long story isn't sent to them at all.
+  x.e.AI = models(ai(DENTIST));
+  assert.equal((await tell(x, {text: "Colonoscopy, " + "a small polyp, ".repeat(40)})).lines[1], "It's a long one. Claude files it in a few minutes.");
+  assert.equal(x.e.AI.asked.length, 0);
+});
+
+test("when the answer can't be worked out, the words are still kept", async () => {
+  const x = await quick(ai(DENTIST)), real = x.e.TELL.get;
+  x.e.TELL.get = () => ({async fetch(req) { const {op} = await req.clone().json(); if (op === "quick") throw new Error("down"); return real().fetch(req); }});
+  assert.deepEqual(await tell(x, {text: "Dentist Friday at 9"}), {ok: true});
+  assert.equal((await (await call(x.w, x.e, "GET", "/inbox", {tok: CK})).json()).items.length, 1);
+});
+
+test("the slower model is waited for only a moment, and neither for long", async () => {
+  const {readBoth} = await mod("worker.mjs"), after = (ms, f = ai(DENTIST)) => async i => { await new Promise(ok => setTimeout(ok, ms)); return f(i); };
+  const run = async (a, b) => { const t = performance.now(), r = await readBoth({AI: models(a, b)}, "Dentist Friday at 9", null, {most: 150, more: 40}); return [r.map(x => !!x), performance.now() - t]; };
+  assert.deepEqual((await run(ai(DENTIST), after(15)))[0], [true, true]);
+  const [slow, took] = await run(ai(DENTIST), after(120));
+  assert.deepEqual(slow, [true, false]);
+  assert.ok(took < 110, "it didn't wait for the slow one: " + took);
+  assert.deepEqual((await run(after(120), ai(DENTIST)))[0], [false, true]);
+  // One that fails isn't an answer: the other still has its time.
+  assert.deepEqual((await run(none, after(80)))[0], [false, true]);
+  assert.deepEqual((await run(after(400), after(400)))[0], [false, false]);
+});
+
+test("moved out loud, its old alert never goes and its new one does, whether or not GI Hub opens", async () => {
+  const x = await quick(ai({kind: "move", title: "vet", day: "Thursday", time: "2"})), at = (d, h, m) => Date.UTC(2026, 10, d, h + 5, m);
+  // The phone's plan: the vet on Wednesday at 16:00, sharing the evening before with a dinner.
+  const plan = [{t: at(10, 19, 0), kind: "eve", d: "2026-11-11", ids: ["avet", "adinner"]}, {t: at(11, 15, 30), kind: "ev", s: at(11, 16, 0), id: "avet@2026-11-11"}];
+  const dinner = {id: "adinner", kind: "event", t: "Dinner", d: "2026-11-11", s: "18:00"};
+  await call(x.w, x.e, "PUT", "/alerts", {body: {list: plan, have: [VET, dinner]}});
+  assert.equal((await tell(x, {text: "Move the vet to Thursday at 2"})).lines[0], "Event moved");
+  const [r] = (await (await call(x.w, x.e, "GET", "/results")).json()).results, push = pushService();
+  const due = async t => { const n = push.got.length; await x.w.sendDue(x.e, t, push, await x.w.tellTick(x.e, t, push)); return push.got.slice(n).map(g => JSON.parse(open(x.p, g.body).text)); };
+  assert.deepEqual(await due(at(10, 19, 0)), [{t: at(10, 19, 0), kind: "eve", d: "2026-11-11", gone: [{id: "avet", r: r.id}]}]);
+  assert.deepEqual(await due(at(11, 15, 30)), []);
+  assert.deepEqual(await due(at(11, 19, 0)), [{t: at(11, 19, 0), kind: "eve", d: "2026-11-12", w: [{id: "avet", t: "Vet at Quillbrook", s: "14:00", r: r.id}]}]);
+  assert.deepEqual((await due(at(12, 13, 30))).map(m => [m.id, m.w, m.r]), [["avet@2026-11-12", "Vet at Quillbrook", r.id]]);
+});
+
+test("an evening whose only event was cancelled out loud stays quiet, and the phone's newer plan has the last word", async () => {
+  const x = await quick(ai({kind: "cancel", title: "vet"})), t = Date.UTC(2026, 10, 11, 0), eve = {t, kind: "eve", d: "2026-11-11", ids: ["avet"]}, push = pushService();
+  await call(x.w, x.e, "PUT", "/alerts", {body: {list: [eve], have: [VET]}});
+  await tell(x, {text: "Cancel the vet"});
+  assert.equal(await x.w.sendDue(x.e, t, push, await x.w.tellTick(x.e, t, push)), 0);
+  // Confirmed with a plan that still has it (put back on the phone): that plan goes as it is.
+  const [r] = (await (await call(x.w, x.e, "GET", "/results")).json()).results, near = t - 5 * MIN;
+  await call(x.w, x.e, "PUT", "/alerts", {now: near, body: {list: [eve], have: [VET], ack: [r.id]}});
+  assert.equal(await x.w.sendDue(x.e, t, push, await x.w.tellTick(x.e, t, push)), 1);
+});
+
+test("an evening moved to another time the same day says the new one, not both", async () => {
+  const x = await quick(ai({kind: "move", title: "vet", time: "2"})), t = Date.UTC(2026, 10, 11, 0), push = pushService();
+  await call(x.w, x.e, "PUT", "/alerts", {body: {list: [{t, kind: "eve", d: "2026-11-11", ids: ["avet", "adinner"]}], have: [VET]}});
+  await tell(x, {text: "The vet is at 2 now"});
+  const [r] = (await (await call(x.w, x.e, "GET", "/results")).json()).results;
+  await x.w.sendDue(x.e, t, push, await x.w.tellTick(x.e, t, push));
+  assert.deepEqual(push.got.map(g => JSON.parse(open(x.p, g.body).text)),
+    [{t, kind: "eve", d: "2026-11-11", w: [{id: "avet", t: "Vet at Quillbrook", s: "14:00", r: r.id}], gone: [{id: "avet", r: r.id}]}]);
+});
+
+test("the list is kept only while Tell GI Hub is on, and an app without one changes nothing", async () => {
+  const w = await mod("worker.mjs"), e = env();
+  await connected(w, e);
+  assert.deepEqual(await (await call(w, e, "PUT", "/alerts", {body: {list: [], have: [VET]}})).json(), {kept: 0, next: null});
+  assert.equal(e.TELL.storage.m.has("have"), false);
+  assert.deepEqual(await (await call(w, e, "PUT", "/alerts", {body: {list: []}})).json(), {kept: 0, next: null});
+});
+
+test("text shared to Add to GI Hub waits for Claude and gets no answer of its own", async () => {
+  const x = await quick(ai(DENTIST)), h = {Authorization: "Bearer " + SK, "Content-Type": "text/plain", "X-At": SAID};
+  const res = await x.w.handle(new Request("https://gi-hub-agenda.example.workers.dev/inbox", {method: "POST", headers: h, body: "Dentist Friday at 9"}), x.e, NOW);
+  assert.deepEqual(await res.json(), {ok: true});
+  assert.equal(x.e.AI.asked.length, 0);
+  assert.equal((await (await call(x.w, x.e, "GET", "/inbox", {tok: CK})).json()).items.length, 1);
 });
 
 test("an idea waits in KV for the desktop, and Undo removes it", async () => {

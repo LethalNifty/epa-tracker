@@ -278,19 +278,19 @@ test("something new alerts from the sender until the phone confirms it", async (
   const st = at(), {r} = await added(st, {kind: "event", t: "Dentist", d: "2027-01-08", s: "09:30"});
   assert.deepEqual(await alerts(st), {pending: [
     {t: when("2027-01-07", "19:00"), kind: "eve", d: "2027-01-08", w: [{id: r.id, t: "Dentist", s: "09:30"}]},
-    {t: when("2027-01-08", "09:00"), kind: "ev", s: when("2027-01-08", "09:30"), id: r.id + "@2027-01-08", w: "Dentist"}], over: [{id: r.id}]});
+    {t: when("2027-01-08", "09:00"), kind: "ev", s: when("2027-01-08", "09:30"), id: r.id + "@2027-01-08", w: "Dentist"}], over: [{id: r.id, r: r.id}]});
   give(st);
   ack(st, [{...DENTIST, id: r.id}]);
   const {pending, over} = await alerts(st);
-  assert.deepEqual([pending.map(a => a.ack), over], [[NOW + MIN, NOW + MIN], [{id: r.id, ack: NOW + MIN}]]);
+  assert.deepEqual([pending.map(a => a.ack), over], [[NOW + MIN, NOW + MIN], [{id: r.id, r: r.id, ack: NOW + MIN}]]);
 });
 
 test("a change's alerts take the place of the phone's own: the new ones go, and the old are over", async () => {
   const {setItem, cutItem, back} = await talk(), st = at([DENTIST, VET]);
   const did = setItem(st, DENTIST, {...DENTIST, d: "2027-01-12", s: "14:00"}), r = st.results[0].id;
   assert.deepEqual(await alerts(st), {pending: [
-    {t: when("2027-01-11", "19:00"), kind: "eve", d: "2027-01-12", w: [{id: DENTIST.id, t: "Dentist", s: "14:00"}], r},
-    {t: when("2027-01-12", "13:30"), kind: "ev", s: when("2027-01-12", "14:00"), id: DENTIST.id + "@2027-01-12", w: "Dentist", r}], over: [{id: DENTIST.id}]});
+    {t: when("2027-01-11", "19:00"), kind: "eve", d: "2027-01-12", w: [{id: DENTIST.id, t: "Dentist", s: "14:00", r}]},
+    {t: when("2027-01-12", "13:30"), kind: "ev", s: when("2027-01-12", "14:00"), id: DENTIST.id + "@2027-01-12", w: "Dentist", r}], over: [{id: DENTIST.id, r}]});
   // The latest is what counts, and a thing taken out has none.
   give(st);
   setItem(st, did.now, {...did.now, al: ["60"]});

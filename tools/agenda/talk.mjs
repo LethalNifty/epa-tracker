@@ -215,19 +215,20 @@ export function fixed(x, f, {said, words = ""}) {
 // ---- Alerts until the phone has it ---------------------------------------------------------------------------------
 // The minute check sends these beside the phone's own plan. pending: for each
 // thing something was said about, the alerts of what it is now, as the plan
-// writes them, each with what it's about (w), which change it comes from (r)
-// and when the phone confirmed that (ack). over: those things, whose alerts in
-// the phone's plan no longer count. Both stop once the plan read is at least as
-// new as ack, since that plan has them.
+// writes them, each with what it's about (w), and for a change which one (r, on
+// the things an evening names), so a phone that has made it since says what it
+// has. over: those things and the result each is by, whose alerts in the
+// phone's plan no longer count. Both have when the phone confirmed it (ack) and
+// stop once the plan read is at least as new, since that plan has them.
 const BACK = 15 * MINUTE, SOON = 40 * DAY;
 export function alertsNow(have, results, now) {
   const map = known(have, results), last = new Map(), pending = [], over = [];
   for (const r of results) if (about(r) && r.kind !== "note") last.set(about(r), r);
   for (const [id, r] of last) {
-    const x = map.get(id), ack = r.ack ? {ack: r.ack} : {};
-    over.push({id, ...ack});
+    const x = map.get(id), ack = r.ack ? {ack: r.ack} : {}, by = id === r.id ? {} : {r: r.id};
+    over.push({id, r: r.id, ...ack});
     if (!x || x.kind === "note") continue;
-    for (const a of alertsOf(x, r.off, now - BACK, BACK + SOON)) pending.push({...a, ...(id === r.id ? {} : {r: r.id}), ...ack});
+    for (const a of alertsOf(x, r.off, now - BACK, BACK + SOON)) pending.push({...a, ...(a.kind === "eve" ? {w: a.w.map(y => ({...y, ...by}))} : by), ...ack});
   }
   return {pending: pending.sort((a, b) => a.t - b.t), over};
 }
