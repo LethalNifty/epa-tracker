@@ -862,3 +862,34 @@ test("a call result is cut to size", async () => {
   assert.equal(resultClean({...CALL(), sheets: []}, item), null);
   assert.equal(resultClean({...CALL(), days: [{d: "2026-11-31", ...team()}]}, item), null);
 });
+
+// ---- The phone's noon ------------------------------------------------------------------------------
+// The shortcut's Format Date sometimes gives today at noon in place of the
+// time something was said (45% of what came in, found 2026-12-24).
+test("a stamp of exactly noon that isn't noon now becomes the sender's clock, on the phone's offset", async () => {
+  const {saidParse} = await mod("tell.mjs"), at = (s, now = NOW) => { const {said, off, t, noon} = saidParse(s, now); return [said, off, t, noon]; };
+  assert.deepEqual(at("2026-11-09T12:00:00-05:00"), ["2026-11-09T14:00:00-05:00", -300, NOW, "2026-11-09T12:00:00-05:00"]);
+  assert.deepEqual(at("2026-11-09T12:00:00-08:00"), ["2026-11-09T11:00:00-08:00", -480, NOW, "2026-11-09T12:00:00-08:00"]);
+  // Said at noon, or noon with any seconds: that's the time.
+  const noon = Date.UTC(2026, 10, 9, 17);
+  assert.deepEqual(at("2026-11-09T12:00:00-05:00", noon + 90000), ["2026-11-09T12:00:00-05:00", -300, noon, undefined]);
+  assert.deepEqual(at("2026-11-09T12:00:07-05:00"), ["2026-11-09T12:00:07-05:00", -300, noon + 7000, undefined]);
+  // Another day's noon waited for signal: its day still counts.
+  assert.equal(at("2026-11-08T12:00:00-05:00")[0], "2026-11-08T12:00:00-05:00");
+});
+
+test("with a noon stamp, a resend is still one item, and the same words said again after something else are two", async () => {
+  const b = await ready(), noon = "2026-11-09T12:00:00-05:00";
+  const count = async () => (await op(b, "items", {key: CK})).data.items.length;
+  assert.deepEqual((await say(b, "Water the plants", noon)).data, {ok: true});
+  // The shortcut sends again what it couldn't delete, with whatever is new: still one.
+  await say(b, "Book the car service", "2026-11-09T14:30:00-05:00", NOW + 30 * MIN);
+  assert.deepEqual((await say(b, "Water the plants", noon, NOW + 30 * MIN)).data, {ok: true, dup: true});
+  assert.equal(await count(), 2);
+  // Nothing in between: said twice is once, as before.
+  assert.deepEqual((await say(b, "Water the plants", noon, NOW + 31 * MIN)).data, {ok: true, dup: true});
+  // Something else came in since, and it didn't come again with that: it's new.
+  await say(b, "Call the bank", "2026-11-09T15:00:00-05:00", NOW + 60 * MIN);
+  assert.deepEqual((await say(b, "Water the plants", noon, NOW + 90 * MIN)).data, {ok: true});
+  assert.equal(await count(), 4);
+});

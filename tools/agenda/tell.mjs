@@ -11,7 +11,7 @@
 //            is the phone's clock with its offset, off that offset in minutes;
 //            file {type, size} is a picture, PDF or spreadsheet shared to Add to GI Hub, its
 //            bytes in KV under file:<id> (worker.mjs), 3 days at most
-//   seen     {hash: got}: what was said lately, so a resend from Reminders is one item
+//   seen     {hash: {at, id}}: what was said lately, so a resend from Reminders is one item
 //   run      {at, took, tries, next, err, fails, firing}: Claude's run
 //   results  [{id, item, kind, ..., said, off, line, at, with?, keep?, ack?}]: what
 //            Claude filed, until the phone confirms it (and ten minutes more), 200
@@ -25,6 +25,7 @@
 // Worker matched the phone's token, "worker" for the Worker's own calls; fp is
 // the SHA-256 of any other bearer key. The answer is {status, data}.
 import {TELL_TESTS, TELL_SHEET, TELL_SHIFTS, tellScore} from "./tell-tests.mjs";
+import {addDays, dayWords, monthsBack} from "./words.mjs";
 
 const TEXT_MAX = 4000, INBOX_MAX = 50, MINUTE = 60000, DAY = 864e5;
 const SEEN_KEEP = 3 * DAY;
@@ -57,7 +58,11 @@ function saidAt(t, off) {
 const SAID = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 // The phone's clock reading, made whole: {said, off, t}. A time that isn't
 // one, or is more than 30 days old or a day ahead, is now in Winnipeg (UTC-5
-// all year), never a time zone database's idea of it.
+// all year), never a time zone database's idea of it. The shortcut's Format
+// Date sometimes gives today at noon in place of the time (45% of what came
+// in, found 2026-12-24): exactly noon when it isn't noon is now, on that
+// offset, with noon the stamp as it came.
+const NEAR_NOON = 2 * MINUTE;
 export function saidParse(at, now) {
   const m = typeof at === "string" ? SAID.exec(at.trim()) : null;
   if (m) {
@@ -65,7 +70,10 @@ export function saidParse(at, now) {
     const t = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) - off * MINUTE;
     const said = Math.abs(off) <= 14 * 60 ? saidAt(t, off) : "";
     // A day or hour that doesn't exist (31 November, 25:00) doesn't survive the round trip.
-    if (said.slice(0, 16) === `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}` && t >= now - 30 * DAY && t <= now + DAY) return {said, off, t};
+    if (said.slice(0, 16) === `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}` && t >= now - 30 * DAY && t <= now + DAY) {
+      const here = saidAt(now, off);
+      return said.slice(11, 19) === "12:00:00" && Math.abs(t - now) > NEAR_NOON && here.slice(0, 10) === said.slice(0, 10) ? {said: here, off, t: now, noon: said} : {said, off, t};
+    }
   }
   return {said: saidAt(now, -300), off: -300, t: now};
 }
@@ -75,14 +83,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/, HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const dayMs = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
 const isoOf = ms => new Date(ms).toISOString().slice(0, 10);
 const realDay = v => typeof v === "string" && ISO.test(v) && isoOf(dayMs(v)) === v;
-const addDays = (iso, k) => isoOf(dayMs(iso) + k * DAY);
 const hm = v => typeof v === "string" && HM.test(v) ? v : null;
-const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-// "Wed 11 Nov", as the app writes a day.
-const dayWords = iso => { const d = new Date(dayMs(iso)); return `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`; };
-// The same date n months before, or that month's last day.
-const monthsBack = (iso, n) => { const y = +iso.slice(0, 4), m = +iso.slice(5, 7) - 1 - n, d = +iso.slice(8, 10);
-  return isoOf(Date.UTC(y, m, Math.min(d, new Date(Date.UTC(y, m + 1, 0)).getUTCDate()))); };
 
 // ---- An event's reminders --------------------------------------------------------------------------
 // In GI Hub's own words (agenda.js): minutes before as "30" (a day at most, "0"
@@ -343,14 +344,20 @@ const OPS = {
   say: {who: ["shortcut", "phone"], async run(b, now) {
     const text = typeof b.text === "string" ? b.text.trim() : "";
     if (!text || text.length > TEXT_MAX) return [400, {error: text ? "too long" : "nothing said"}];
-    const {said, off} = saidParse(b.at, now), h = await sha256(said + "|" + text);
-    const seen = (await this.storage.get("seen")) || {};
-    if (seen[h]) return [200, {ok: true, dup: true}];
-    const inbox = (await this.storage.get("inbox")) || [];
+    const {said, off, noon} = saidParse(b.at, now), h = await sha256((noon || said) + "|" + text);
+    const seen = (await this.storage.get("seen")) || {}, when = k => seen[k].at || seen[k];
+    // A noon stamp doesn't say when. The same words with one are a resend until
+    // something else has come in that they didn't come again with; then they're new.
+    if (seen[h] && !(noon && Object.keys(seen).some(k => when(k) > when(h) && when(k) < now - MINUTE))) {
+      seen[h] = {id: seen[h].id, at: noon ? now : when(h)};
+      await this.storage.put("seen", seen);
+      return [200, {ok: true, dup: true}];
+    }
+    const inbox = (await this.storage.get("inbox")) || [], id = tellId("i");
     if (inbox.length >= INBOX_MAX) return [429, {error: "the inbox is full"}];
-    inbox.push({id: tellId("i"), text, said, off, got: now});
-    for (const k of Object.keys(seen)) if (seen[k] < now - SEEN_KEEP) delete seen[k];
-    seen[h] = now;
+    inbox.push({id, text, said, off, got: now});
+    for (const k of Object.keys(seen)) if (when(k) < now - SEEN_KEEP) delete seen[k];
+    seen[h] = {at: now, id};
     await this.storage.put("inbox", inbox);
     await this.storage.put("seen", seen);
     return [200, {ok: true}];
