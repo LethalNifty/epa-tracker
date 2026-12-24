@@ -18,9 +18,9 @@ const alertReach = al => Math.max(1, ...al.filter(agAlertDay).map(c => { const b
 // with the day, the day, the start ("HH:MM", null all day), title, note, and
 // when its alerts go: ahead, those a day or more before (they go together by
 // day and time), and soon, those minutes before. One at or after the start
-// never goes. A to-do still to ask (not done, fewer than two Tomorrows) is
-// there on its day with todo and its question instead. The service worker
-// writes the notification from this.
+// never goes. A to-do still to ask (not done that day, fewer than two
+// Tomorrows) is there on its day with todo and its question instead. The
+// service worker writes the notification from this.
 function alertOccurrences(now) {
   const d0 = alertMidnight(now), from = alertDay(d0, -1).getTime(), to = alertDay(d0, ALERT_DAYS).getTime(), out = [];
   const its = agState().items.map(it => {
@@ -33,7 +33,7 @@ function alertOccurrences(now) {
     for (const {it, al, last} of its) {
       if (k > last || !agStartsOn(it, iso)) continue;
       if (it.todo) {
-        if (!it.todo.done && it.todo.tom < 2) out.push({id: it.id + "@" + iso, d: iso, s: it.s, t: it.t, n: it.n, todo: true, q: it.todo.q});
+        if (!agTodoDone(it, iso) && it.todo.tom < 2) out.push({id: it.id + "@" + iso, d: iso, s: it.s, t: it.t, n: it.n, todo: true, q: it.todo.q});
         continue;
       }
       const by = agAlertBy(iso, it.s), ahead = [], soon = [];

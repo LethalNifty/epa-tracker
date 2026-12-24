@@ -52,15 +52,14 @@ function agUsualClean(u) {
 // an end before the start runs past midnight into the next day. c: its
 // colour, only when it isn't personal.
 // A to-do is an item with a todo part: one day, a time (08:00 when none), no
-// end, repeat or alerts of its own.
+// end or alerts of its own. It can repeat, as an event can.
 function agItemClean(x) {
   if (!x || typeof x !== "object" || typeof x.t !== "string" || !x.t.trim() || !agValidIso(x.d)) return null;
-  const todo = agTodoClean(x.todo);
+  const rep = AG_REPS.includes(x.rep) ? x.rep : null, todo = agTodoClean(x.todo, rep, x.d);
   const s = typeof x.s === "string" && AG_HM.test(x.s) ? x.s : todo ? "08:00" : null;
   let e = !todo && s && typeof x.e === "string" && AG_HM.test(x.e) ? x.e : null;
   let d2 = !todo && agValidIso(x.d2) && x.d2 > x.d ? x.d2 : null;
   if (s && e && !d2 && e <= s) { if (e === s) e = null; else d2 = agAddDays(x.d, 1); }
-  const rep = !todo && AG_REPS.includes(x.rep) ? x.rep : null;
   const it = {id: typeof x.id === "string" && /^a[a-z0-9]{1,24}$/.test(x.id) ? x.id : "", t: x.t.trim().slice(0, AG_T_MAX), d: x.d, d2, s, e,
     rep, n: typeof x.n === "string" ? x.n.trim().slice(0, AG_N_MAX) : "",
     uid: typeof x.uid === "string" && x.uid ? x.uid.slice(0, 200) : null, ts: typeof x.ts === "string" ? x.ts : "",
@@ -86,12 +85,16 @@ function agRepClean(x, rep) {
   return out;
 }
 // A to-do's part: the question it asks at its time (or none), how many times
-// Tomorrow moved it (after two it asks no more), and when it was done.
-const AG_Q_MAX = 140;
-function agTodoClean(x) {
+// Tomorrow moved it (after two it asks no more), and when it was done. One
+// that repeats (rep) keeps instead the days it was done (did, the last 60);
+// one done before it repeated was done on its day (d).
+const AG_Q_MAX = 140, AG_DID_MAX = 60;
+function agTodoClean(x, rep, d) {
   if (!x || typeof x !== "object") return null;
-  return {q: typeof x.q === "string" ? x.q.trim().slice(0, AG_Q_MAX) : "", tom: Number.isInteger(x.tom) ? Math.min(2, Math.max(0, x.tom)) : 0,
-    done: typeof x.done === "string" && !isNaN(Date.parse(x.done)) ? x.done : null};
+  const q = typeof x.q === "string" ? x.q.trim().slice(0, AG_Q_MAX) : "", done = typeof x.done === "string" && !isNaN(Date.parse(x.done)) ? x.done : null;
+  if (!rep) return {q, tom: Number.isInteger(x.tom) ? Math.min(2, Math.max(0, x.tom)) : 0, done};
+  const did = [...new Set([...(Array.isArray(x.did) ? x.did : []), ...(done ? [d] : [])].filter(agValidIso))].sort().slice(-AG_DID_MAX);
+  return {q, tom: 0, done: null, ...(did.length ? {did} : {})};
 }
 
 // ---- Alerts -------------------------------------------------------------------------------
@@ -393,15 +396,32 @@ function agUpdate(id, f) {
   return true;
 }
 function agRemove(id) { const a = agState(); a.items = a.items.filter(x => x.id !== id); Store.save(); }
+// Whether a to-do is done, for the day it comes on: one that repeats is done by the day.
+const agTodoDone = (it, iso) => it.rep ? (it.todo.did || []).includes(iso) : !!it.todo.done;
+// The next day from today that one that repeats comes and isn't done, or null.
+function agTodoNext(it, today) {
+  for (let k = 0; k <= 400; k++) { const iso = agAddDays(today, k); if (agStartsOn(it, iso) && !agTodoDone(it, iso)) return iso; }
+  return null;
+}
 // A to-do answered: Done (now), Tomorrow (the day after today, or after its own
-// day when that's later; it asks once more, then sits quietly) or Drop it.
-function agTodoAnswer(id, how, now) {
+// day when that's later; it asks once more, then sits quietly) or Drop it. For
+// one that repeats the answer is for one day (on, or the next): Done ticks it,
+// Drop it leaves it out, and Tomorrow leaves it out and adds one for the day
+// after, unless it comes that day anyway.
+function agTodoAnswer(id, how, now, on) {
   const a = agState(), it = a.items.find(x => x.id === id && x.todo);
   if (!it || !["done", "tomorrow", "drop"].includes(how)) return false;
+  const today = fmtDate(new Date(now)), after = iso => agAddDays(iso > today ? iso : today, 1);
+  if (it.rep) {
+    const day = on === undefined ? agTodoNext(it, today) : agValidIso(on) && agStartsOn(it, on) ? on : null;
+    if (!day) return false;
+    if (how === "done") return agUpdate(id, {todo: {...it.todo, did: [...(it.todo.did || []), day]}});
+    if (how === "tomorrow" && !agStartsOn(it, after(day))) agAdd({t: it.t, d: after(day), s: it.s, n: it.n, todo: {q: it.todo.q, tom: 1}});
+    return agUpdate(id, {skip: [...(it.skip || []), day]});
+  }
   if (how === "done") it.todo.done = new Date(now).toISOString();
   else if (how === "tomorrow") {
-    const today = fmtDate(new Date(now));
-    it.d = agAddDays(it.d > today ? it.d : today, 1);
+    it.d = after(it.d);
     it.todo.tom = Math.min(2, it.todo.tom + 1);
   } else a.items = a.items.filter(x => x !== it);
   Store.save();
@@ -410,7 +430,7 @@ function agTodoAnswer(id, how, now) {
 // Today's to-dos whose time has come and that aren't done, soonest first: Week asks them.
 function agTodosDue(now) {
   const today = fmtDate(new Date(now)), hm = agHM(now);
-  return agState().items.filter(it => it.todo && !it.todo.done && it.d === today && it.s <= hm).sort((p, q) => p.s < q.s ? -1 : p.s > q.s ? 1 : 0);
+  return agState().items.filter(it => it.todo && agStartsOn(it, today) && !agTodoDone(it, today) && it.s <= hm).sort((p, q) => p.s < q.s ? -1 : p.s > q.s ? 1 : 0);
 }
 // A note in your words; with an id already there, no second note. Returns its id, or null with no words.
 function agAddNote(t, id) {
@@ -486,9 +506,9 @@ function agEventRows(iso) {
     if (!sp) continue;
     const r = {k: it.todo ? "todo" : sp.allDay ? "all" : "ev", t: it.t, sub: it.n, id: it.id, from: sp.from, to: sp.to === "24:00" ? null : sp.to,
       cont: sp.cont, more: sp.more, allDay: sp.allDay};
-    // A repeating event's row knows its day, so its sheet can skip just that one.
+    // A repeating one's row knows its day, so its sheet can skip or answer just that one.
     if (it.rep && !sp.cont) r.on = iso;
-    if (it.todo) r.done = !!it.todo.done;
+    if (it.todo) r.done = agTodoDone(it, iso);
     if (it.c) r.c = it.c;
     out.push(r);
   }

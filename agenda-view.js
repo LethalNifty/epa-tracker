@@ -331,12 +331,13 @@ function agNoteUsed(id) {
 }
 
 // ---- The event sheet -----------------------------------------------------------------------------
-// on: the day of the time tapped, for a repeating event.
+// on: the day of the time tapped, for a repeating one; a to-do that repeats
+// opened without one is opened at the next still to do.
 function agOpen(id, on) {
-  const it = id ? agState().items.find(x => x.id === id) : null;
-  agSheet = it && it.todo ? {mode: "edit", kind: "todo", id, t: it.t, d: it.d, s: it.s, n: it.n, err: null}
-    : it ? {mode: "edit", kind: "event", id, t: it.t, d: it.d, d2: it.d2, s: it.s || "09:00", e: it.e || "", allDay: !it.s, multi: !!it.d2, rep: it.rep, n: it.n, uid: it.uid, al: it.al, c: it.c || "pers", err: null,
-      every: it.every || 1, until: it.until || "", days: it.days || null, nth: it.nth || null, skip: it.skip || [], on: it.rep && agValidIso(on) ? on : null}
+  const it = id ? agState().items.find(x => x.id === id) : null, day = it && it.rep && agValidIso(on) ? on : null;
+  const rep = it && {rep: it.rep, every: it.every || 1, until: it.until || "", days: it.days || null, nth: it.nth || null, skip: it.skip || [], on: day};
+  agSheet = it && it.todo ? {mode: "edit", kind: "todo", id, t: it.t, d: it.d, s: it.s, n: it.n, err: null, ...rep, on: day || (it.rep ? agTodoNext(it, agToday()) : null)}
+    : it ? {mode: "edit", kind: "event", id, t: it.t, d: it.d, d2: it.d2, s: it.s || "09:00", e: it.e || "", allDay: !it.s, multi: !!it.d2, n: it.n, uid: it.uid, al: it.al, c: it.c || "pers", err: null, ...rep}
     : {mode: "new", kind: "event", t: "", d: agSel || agToday(), d2: null, s: "09:00", e: "10:00", allDay: false, multi: false, rep: null, n: "", uid: null, al: null, c: "pers", err: null,
       every: 1, until: "", days: null, nth: null, skip: [], on: null};
   agSheetFresh = true;
@@ -356,11 +357,27 @@ function agKindHTML(s) {
   return `<div class="segtabs ag-kind" role="group" aria-label="Event or to-do">` + [["event", "Event"], ["todo", "To-do"]].map(([k, label]) =>
     `<button class="${s.kind === k ? "on" : ""}" data-action="agkind" data-kind="${k}" aria-pressed="${s.kind === k}">${label}</button>`).join("") + `</div>`;
 }
-// A to-do: what, its day and the time it asks. Open, it answers like Week does:
-// Tomorrow and Drop it as chips, Done as a full button beside Save.
+// Repeats and Until, for an event and a to-do alike; and the days left out of one, to bring back.
+const agRepeatsHTML = (s, chip) => `<div class="lbl mono">Repeats</div><div class="pickrow">` +
+  (agRepChip(s) === "keep" ? [["keep", agRepWords(s)]] : []).concat(AG_REP_CHIPS)
+    .map(([r, label]) => chip("agrep", agRepChip(s) === r, esc(label), ` data-rep="${r}"`)).join("") + `</div>` +
+  (s.rep ? `<label class="lbl mono">Until<input type="date" value="${esc(s.until || "")}" data-ag="until"></label>` +
+    (s.until ? "" : `<p class="ssub">Blank keeps it repeating.</p>`) : "");
+const agLeftOutHTML = s => s.rep && s.skip && s.skip.length ? `<p class="ssub">${s.skip.length === 1 ? "One day" : s.skip.length + " days"} left out ` +
+  `<button class="textbtn sm" data-action="agunskip">Bring back</button></p>` : "";
+const agSheetChip = (act, on, label, extra = "") => `<button class="pick ghost${on ? " on" : ""}" data-action="${act}"${extra} aria-pressed="${on}">${label}</button>`;
+// What saving a sheet keeps of its repeat.
+const agRepOf = s => s.rep ? {rep: s.rep, every: s.every || 1, until: agValidIso(s.until) ? s.until : undefined, days: s.days || undefined, nth: s.nth || undefined, skip: s.skip}
+  : {rep: null, every: undefined, until: undefined, days: undefined, nth: undefined, skip: undefined};
+const agRepErr = s => s.rep && s.until && agValidIso(s.until) && s.until < s.d ? "It stops repeating before it starts." : null;
+// A to-do: what, its day and the time it asks, and whether it repeats. Open, it
+// answers like Week does: Tomorrow and Drop it as chips, Done as a full button
+// beside Save. One that repeats answers for one day, and says which.
 function agTodoSheetHTML() {
   const s = agSheet, edit = s.mode === "edit", title = edit ? "Edit to-do" : "New to-do", fresh = agSheetFresh ? " fresh" : "";
-  const how = (h, label) => `<button class="pick ghost" data-action="agtodo" data-id="${esc(s.id)}" data-how="${h}">${label}</button>`;
+  const many = edit && agState().items.some(x => x.id === s.id && x.rep), ans = edit && (!many || s.on);
+  const at = `data-action="agtodo" data-id="${esc(s.id)}"${s.on ? ` data-on="${s.on}"` : ""}`;
+  const how = (h, label) => `<button class="pick ghost" ${at} data-how="${h}">${label}</button>`;
   return `<div class="scrim${fresh}" data-action="agclose"></div><div class="sheet agsheet${fresh}" role="dialog" aria-modal="true" aria-label="${title}">` +
     `<div class="grab"></div><div class="shead"><b>${title}</b><button class="iconbtn" data-action="agclose" aria-label="Close">${ic("x")}</button></div>` +
     agKindHTML(s) + (s.restored ? draftStripHTML("ag", s.restored) : "") +
@@ -368,16 +385,19 @@ function agTodoSheetHTML() {
     `<div class="ag-times"><label class="lbl mono">Day<input type="date" value="${esc(s.d)}" data-ag="d"></label>` +
     `<label class="lbl mono">Time<input type="time" value="${esc(s.s)}" data-ag="s"></label></div>` +
     `<label class="lbl mono">Note<input type="text" value="${esc(s.n || "")}" data-ag="n" placeholder="Anything to remember"></label>` +
-    `<p class="ssub">It asks once at this time: Done, Tomorrow or Drop it.</p>` +
-    (edit ? `<div class="agtodo-a">${how("tomorrow", "Tomorrow")}${how("drop", "Drop it")}</div>` : "") +
+    agRepeatsHTML(s, agSheetChip) + agLeftOutHTML(s) +
+    `<p class="ssub">${s.rep && s.on ? `It asks each time. Done, Tomorrow and Drop this one are for ${agDayWords(s.on)}.`
+      : `It asks ${s.rep ? "each time" : "once at this time"}: Done, Tomorrow or Drop it.`}</p>` +
+    (edit ? `<div class="agtodo-a">${ans ? how("tomorrow", "Tomorrow") + how("drop", s.on ? "Drop this one" : "Drop it") : ""}` +
+      `${many ? `<button class="pick ghost" data-action="agdelete">Delete them all</button>` : ""}</div>` : "") +
     (s.err ? `<div class="err" role="alert">${esc(s.err)}</div>` : "") +
-    `<div class="sactions">${edit ? `<button class="btn" data-action="agtodo" data-id="${esc(s.id)}" data-how="done">${ic("check")}Done</button>` : ""}` +
+    `<div class="sactions">${ans ? `<button class="btn" ${at} data-how="done">${ic("check")}Done</button>` : ""}` +
     `<button class="btn primary" data-action="agsave">${edit ? "Save" : "Add to-do"}</button></div></div>`;
 }
 function agSheetHTML() {
   if (agSheet.kind === "todo") return agTodoSheetHTML();
   const s = agSheet, edit = s.mode === "edit", title = edit ? "Edit event" : "New event", fresh = agSheetFresh ? " fresh" : "";
-  const chip = (act, on, label, extra = "") => `<button class="pick ghost${on ? " on" : ""}" data-action="${act}"${extra} aria-pressed="${on}">${label}</button>`;
+  const chip = agSheetChip;
   return `<div class="scrim${fresh}" data-action="agclose"></div><div class="sheet agsheet${fresh}" role="dialog" aria-modal="true" aria-label="${title}">` +
     `<div class="grab"></div><div class="shead"><b>${title}</b><button class="iconbtn" data-action="agclose" aria-label="Close">${ic("x")}</button></div>` +
     agKindHTML(s) + (s.restored ? draftStripHTML("ag", s.restored) : "") +
@@ -388,14 +408,8 @@ function agSheetHTML() {
     `<div class="pickrow">${chip("agallday", s.allDay, "All day")}${chip("agmulti", s.multi, "Ends another day")}</div>` +
     (s.allDay ? "" : `<div class="ag-times"><label class="lbl mono">Starts<input type="time" value="${esc(s.s)}" data-ag="s"></label>` +
       `<label class="lbl mono">Ends<input type="time" value="${esc(s.e)}" data-ag="e"></label></div>`) +
-    `<div class="lbl mono">Repeats</div><div class="pickrow">` +
-      (agRepChip(s) === "keep" ? [["keep", agRepWords(s)]] : []).concat(AG_REP_CHIPS)
-      .map(([r, label]) => chip("agrep", agRepChip(s) === r, esc(label), ` data-rep="${r}"`)).join("") + `</div>` +
-    (s.rep ? `<label class="lbl mono">Until<input type="date" value="${esc(s.until || "")}" data-ag="until"></label>` +
-      (s.until ? "" : `<p class="ssub">Blank keeps it repeating.</p>`) : "") +
-    (edit && s.rep && s.on ? `<button class="btn" data-action="agskip">Skip ${esc(agDayWords(s.on))} only</button>` : "") +
-    (s.rep && s.skip && s.skip.length ? `<p class="ssub">${s.skip.length === 1 ? "One day" : s.skip.length + " days"} left out ` +
-      `<button class="textbtn sm" data-action="agunskip">Bring back</button></p>` : "") +
+    agRepeatsHTML(s, chip) +
+    (edit && s.rep && s.on ? `<button class="btn" data-action="agskip">Skip ${esc(agDayWords(s.on))} only</button>` : "") + agLeftOutHTML(s) +
     agColourHTML(s) + agAlertsHTML(s, chip) +
     `<label class="lbl mono">Note<input type="text" value="${esc(s.n)}" data-ag="n" placeholder="Where, who, what to bring"></label>` +
     (s.err ? `<div class="err" role="alert">${esc(s.err)}</div>` : "") +
@@ -475,30 +489,29 @@ function agSave() {
   if (agSheet.kind === "todo") return agTodoSave();
   const s = agSheet, t = s.t.trim(), timed = !s.allDay;
   const err = !t ? "Give it a name first." : !agValidIso(s.d) ? "Pick a day." : s.multi && !(agValidIso(s.d2) && s.d2 > s.d) ? "The last day is before the first." :
-    timed && !AG_HM.test(s.s) ? "Pick a start time." : timed && !s.multi && s.e && AG_HM.test(s.e) && s.e <= s.s ? "It ends before it starts." :
-    s.rep && s.until && agValidIso(s.until) && s.until < s.d ? "It stops repeating before it starts." : null;
+    timed && !AG_HM.test(s.s) ? "Pick a start time." : timed && !s.multi && s.e && AG_HM.test(s.e) && s.e <= s.s ? "It ends before it starts." : agRepErr(s);
   if (err) { s.err = err; return; }
-  const f = {t, d: s.d, d2: s.multi ? s.d2 : null, s: timed ? s.s : null, e: timed && AG_HM.test(s.e) ? s.e : null, rep: s.rep, n: s.n, al: s.al, c: AG_COLOURS.includes(s.c) ? s.c : null,
-    every: s.rep ? s.every || 1 : undefined, until: s.rep && agValidIso(s.until) ? s.until : undefined,
-    days: s.rep ? s.days || undefined : undefined, nth: s.rep ? s.nth || undefined : undefined, skip: s.rep ? s.skip : undefined};
+  const f = {t, d: s.d, d2: s.multi ? s.d2 : null, s: timed ? s.s : null, e: timed && AG_HM.test(s.e) ? s.e : null, n: s.n, al: s.al, c: AG_COLOURS.includes(s.c) ? s.c : null, ...agRepOf(s)};
   const before = agSnapshot();
   if (s.mode === "new") { if (agAdd(f)) agNoteUsed(s.from); draftsLetGo("ag", s); showToast(`${t} added`, () => agRestore(before)); }
   else { agUpdate(s.id, f); showToast("Changes saved", () => agRestore(before)); }
   agSheet = null;
 }
-// A day or time you set yourself is a fresh start: it asks again there.
+// A day or time you set yourself is a fresh start: it asks again there. One
+// that no longer repeats is the one that was open, unless you picked its day.
 function agTodoSave() {
   const s = agSheet, t = s.t.trim();
-  const err = !t ? "Give it a name first." : !agValidIso(s.d) ? "Pick a day." : !AG_HM.test(s.s) ? "Pick a time." : null;
+  const err = !t ? "Give it a name first." : !agValidIso(s.d) ? "Pick a day." : !AG_HM.test(s.s) ? "Pick a time." : agRepErr(s);
   if (err) { s.err = err; return; }
   const before = agSnapshot();
   if (s.mode === "new") {
-    if (agAdd({t, d: s.d, s: s.s, n: s.n || "", todo: {q: "", tom: 0, done: null}})) agNoteUsed(s.from);
+    if (agAdd({t, d: s.d, s: s.s, n: s.n || "", ...agRepOf(s), todo: {q: "", tom: 0, done: null}})) agNoteUsed(s.from);
     draftsLetGo("ag", s);
     showToast(`${t} added`, () => agRestore(before));
   } else {
-    const it = agState().items.find(x => x.id === s.id), moved = it && it.todo && (it.d !== s.d || it.s !== s.s);
-    agUpdate(s.id, {t, d: s.d, s: s.s, n: s.n || "", ...(moved ? {todo: {...it.todo, tom: 0}} : {})});
+    const it = agState().items.find(x => x.id === s.id), d = it && it.rep && !s.rep && s.on && it.d === s.d ? s.on : s.d;
+    const moved = it && it.todo && (it.d !== d || it.s !== s.s);
+    agUpdate(s.id, {t, d, s: s.s, n: s.n || "", ...agRepOf(s), ...(moved ? {todo: {...it.todo, tom: 0}} : {})});
     showToast("Changes saved", () => agRestore(before));
   }
   agSheet = null;
@@ -627,7 +640,7 @@ function agTodoDueHTML() {
   const due = agTodosDue(callNow());
   if (!due.length) return "";
   return `<section class="sec"><div class="card agtodos">` + due.map(it => {
-    const b = (how, label) => `<button class="pick ghost" data-action="agtodo" data-id="${esc(it.id)}" data-how="${how}">${label}</button>`;
+    const b = (how, label) => `<button class="pick ghost" data-action="agtodo" data-id="${esc(it.id)}"${it.rep ? ` data-on="${agToday()}"` : ""} data-how="${how}">${label}</button>`;
     return `<div class="agtodo"><span class="mono">To-do · ${it.s}</span><b>${esc(it.t)}</b>${it.todo.q ? `<span>${esc(it.todo.q)}</span>` : ""}` +
       `<div class="agtodo-a">${b("done", "Done")}${b("tomorrow", "Tomorrow")}${b("drop", "Drop it")}</div></div>`;
   }).join("") + `</div></section>`;
@@ -673,8 +686,8 @@ function agDispatch(act, d) {
   // A to-do answered, from Week or its sheet: a toast with Undo.
   else if (act === "agtodo") {
     const before = agSnapshot();
-    if (agTodoAnswer(d.id, d.how, callNow())) {
-      showToast(d.how === "done" ? "Marked done" : d.how === "tomorrow" ? "Moved to tomorrow" : "To-do dropped", () => agRestore(before));
+    if (agTodoAnswer(d.id, d.how, callNow(), d.on)) {
+      showToast(d.how === "done" ? "Marked done" : d.how === "tomorrow" ? "Moved to tomorrow" : d.on ? `Dropped for ${agDayWords(d.on)}` : "To-do dropped", () => agRestore(before));
       if (agSheet && agSheet.id === d.id) agSheet = null;
     }
   }
@@ -687,9 +700,9 @@ function agDispatch(act, d) {
   else if (act === "agclose") { draftsLetGo("ag", agSheet); agSheet = null; }
   else if (act === "agsave" && agSheet) agSave();
   else if (act === "agdelete" && agSheet) {
-    const before = agSnapshot();
+    const before = agSnapshot(), what = agSheet.kind === "todo" ? "To-do" : "Event";
     agRemove(agSheet.id); agSheet = null;
-    showToast("Event deleted", () => agRestore(before)); }
+    showToast(what + " deleted", () => agRestore(before)); }
   else if (act === "agallday" && agSheet) agSheet.allDay = !agSheet.allDay;
   else if (act === "agmulti" && agSheet) { agSheet.multi = !agSheet.multi; if (agSheet.multi && !(agSheet.d2 > agSheet.d)) agSheet.d2 = agAddDays(agSheet.d, 1); }
   // A chip sets a plain repeat; the calendar file's own pattern stays only on its own chip.
