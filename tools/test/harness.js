@@ -36,6 +36,7 @@ function dateExpr(iso) {
 // opts.store: another load's storage, for the same phone opening the app again.
 // opts.location: the address it opens at, as a tapped reminder's link.
 // opts.root: another copy of the app to boot, such as the fellows' build.
+// opts.on: an object to keep what the page listens for on the window, by event.
 function load(opts = {}) {
   const store = opts.store || new Map(), KEY = KEYS[opts.edition || "full"];
   if (opts.state) store.set(KEY, JSON.stringify(opts.state));
@@ -73,6 +74,7 @@ function load(opts = {}) {
   if (opts.location) Object.assign(ctx, {location: opts.location, history: {replaceState() {}}});
   // opts.fetch: the network as the page sees it, there from the first script on.
   if (opts.fetch) ctx.fetch = opts.fetch;
+  if (opts.on) ctx.addEventListener = (type, fn) => { (opts.on[type] = opts.on[type] || []).push(fn); };
   ctx.window = ctx;
   vm.createContext(ctx);
   const run = code => vm.runInContext(code, ctx);

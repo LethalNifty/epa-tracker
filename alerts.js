@@ -2,9 +2,11 @@
 // GI Hub's reminders, sent by the reminder sender (tools/agenda/worker.mjs):
 // every reminder this phone wants over the next five weeks, as kinds and times
 // only, and joining the sender. The words stay on the phone, in the brief
-// remind.js saves, so no titles, names or notes leave it. Loaded after
-// remind.js; reads agenda.js, call.js, study.js and app.js when it runs.
-// Full app only: the fellows' build leaves this file out.
+// remind.js saves, so no titles, names or notes leave it; only with Tell GI Hub
+// on does what Agenda has ahead go with the plan (tellHave in tell.js: names,
+// days and times, never notes). Loaded after remind.js; reads agenda.js,
+// call.js, study.js and app.js when it runs. Full app only: the fellows' build
+// leaves this file out.
 
 const ALERT_DAYS = 35;                // how far ahead the sender is told: five weeks
 
@@ -52,8 +54,8 @@ function alertOccurrences(now) {
 // Every reminder from local midnight today for ALERT_DAYS days, soonest
 // first: Monday and Wednesday at 08:00, Sunday at 17:00, 20:00 on reading
 // nights until the book is read, an hour before each call, each event's
-// alerts, and each to-do's one ask at its time.
-// The same all day, so redrawing the app never sends it again.
+// alerts (with ids, the events an evening's reminder is for), and each to-do's
+// one ask at its time. The same all day, so redrawing the app never sends it again.
 const alertAt = (day, hm) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), +hm.slice(0, 2), +hm.slice(3)).getTime();
 function alertPlan(now) {
   const d0 = alertMidnight(now), from = d0.getTime(), to = alertDay(d0, ALERT_DAYS).getTime(), out = [];
@@ -68,13 +70,17 @@ function alertPlan(now) {
     if (reading && studyNightKind(day, taken, pauses) === "read") out.push({t: studyEveningMs(day), kind: "study"});
   }
   for (const st of str) out.push({t: st.s - HOUR_MS, kind: "call", s: st.s});
-  const eves = new Set();
+  const eves = new Map();
   for (const o of alertOccurrences(now)) {
     const day = agDate(o.d);
     if (o.todo) { out.push({t: alertAt(day, o.s), kind: "todo", id: o.id}); continue; }
     for (const t of o.soon) out.push({t, kind: "ev", s: alertAt(day, o.s), id: o.id});
     // A day or more before: one reminder for a day and time, however many events it names.
-    for (const t of o.ahead) if (!eves.has(t + o.d)) { eves.add(t + o.d); out.push({t, kind: "eve", d: o.d}); }
+    for (const t of o.ahead) {
+      const id = o.id.split("@")[0], had = eves.get(t + o.d);
+      if (had) had.ids.push(id);
+      else { const a = {t, kind: "eve", d: o.d, ids: [id]}; eves.set(t + o.d, a); out.push(a); }
+    }
   }
   return out.filter(a => a.t >= from && a.t < to).sort((a, b) => a.t - b.t);
 }
@@ -84,15 +90,17 @@ function alertPlan(now) {
 // {tok, key, sent} under gi-alerts-v1, apart from the app's data so it never
 // goes in a backup: the token that shows the sender it's this phone (made here
 // at random; the sender keeps only its fingerprint, and the first phone to
-// connect holds it), the sender's public key this phone subscribed with, and
-// the last plan the sender took.
+// connect holds it), the sender's public key this phone subscribed with, the
+// last plan the sender took, and the last list of what Agenda has it kept (have).
 const ALERTS_URL = "https://gi-hub-agenda.lethalnifty.workers.dev", ALERTS_STORE = "gi-alerts-v1";
 const ALERTS_RETRY = 60000;           // after a failed upload, a minute before the next try
 
 // alertsKept: what's kept. alertsGone: the sender said it no longer reaches
 // this phone. alertsBusy: turning on, for Settings. alertsWork: the sender
-// work in flight, one piece at a time, in order (tests wait on it).
-let alertsKept = null, alertsGone = false, alertsBusy = false, alertsWork = null, alertsSyncing = false, alertsWait = 0;
+// work in flight, one piece at a time, in order (tests wait on it). alertsHad:
+// the last list offered since GI Hub opened, kept or not, so an older sender
+// that keeps none isn't asked over and over.
+let alertsKept = null, alertsGone = false, alertsBusy = false, alertsWork = null, alertsSyncing = false, alertsWait = 0, alertsHad = null;
 function alertsLoad() {
   if (alertsKept) return alertsKept;
   try { alertsKept = JSON.parse(localStorage.getItem(ALERTS_STORE) || "null"); } catch (e) {}
@@ -145,26 +153,44 @@ function alertsRun(fn) {
   return alertsWork;
 }
 
-// The plan to the sender, unless it's what the sender already has and nothing
-// Tell GI Hub picked up waits to be confirmed (ack: those go with it, so the
-// sender stops reminding from its own copy). A failure waits a minute; a
-// refused token means the sender no longer knows this phone.
-const alertsAcks = () => typeof tellAcks === "function" ? tellAcks() : [];
+// What the sender doesn't have yet, as the upload that tells it, or null: the
+// plan, what Tell GI Hub picked up (ack: the sender stops reminding from its own
+// copy), and what Agenda has now (have), which goes whenever it changed and
+// always with an ack, since what was filed is then nowhere else.
+function alertsNews() {
+  const now = callNow(), tell = typeof tellOn === "function" && tellOn(), body = {list: alertPlan(now)}, ack = tell ? tellAcks() : [], have = tell ? tellHave(now) : null;
+  const sent = JSON.stringify(body.list), had = have && JSON.stringify(have), more = had && had !== alertsKept.have && had !== alertsHad;
+  if (sent === alertsKept.sent && !ack.length && !more) return null;
+  if (ack.length) body.ack = ack;
+  if (have && (ack.length || more)) body.have = have;
+  return {body, sent, had: body.have ? had : null};
+}
+// It goes to the sender. A failure waits a minute; a refused token means the
+// sender no longer knows this phone.
 async function alertsSend() {
-  const list = alertPlan(callNow()), text = JSON.stringify(list), ack = alertsAcks();
-  if (text === alertsKept.sent && !ack.length) return;
-  const r = await alertsAsk("PUT", "/alerts", ack.length ? {list, ack} : {list});
-  if (r.status === 200) { alertsKept.sent = text; alertsSave(); alertsWait = 0; if (ack.length) tellAcked(ack); return; }
+  const news = alertsNews();
+  if (!news) return;
+  const r = await alertsAsk("PUT", "/alerts", news.body);
+  if (r.status === 200) {
+    alertsKept.sent = news.sent;
+    if (news.had) { alertsHad = news.had; alertsKept.have = r.data && r.data.have ? news.had : null; }
+    alertsSave(); alertsWait = 0;
+    if (news.body.ack) tellAcked(news.body.ack);
+    return;
+  }
   alertsWait = callNow() + ALERTS_RETRY;
   if (r.status === 401) alertsGone = true;
 }
-// After each redraw: a changed plan goes to the sender. One upload at a time,
+// The last list of what Agenda has that the sender kept (null: none, when Tell
+// GI Hub is turned on, or off, and it starts over).
+function alertsHave(text) { alertsHad = text; alertsKept.have = text; alertsSave(); }
+// After each redraw: what's new goes to the sender. One upload at a time,
 // a change saved while one is on its way goes straight after it, and after a
 // failure nothing for a minute (and again whenever GI Hub opens).
-// The plan only changes with what's saved or at midnight, so redraws cost nothing.
+// It only changes with what's saved or at midnight, so redraws cost nothing.
 function alertsSync() {
   if (alertsSyncing || alertsBusy || alertsGone || !alertsOn() || callNow() < alertsWait) return;
-  if (JSON.stringify(alertPlan(callNow())) === alertsKept.sent && !alertsAcks().length) return;
+  if (!alertsNews()) return;
   alertsSyncing = true;
   alertsRun(async () => {
     try { await alertsSend(); } finally { alertsSyncing = false; }
@@ -181,7 +207,7 @@ function alertsCheck() {
     if (r.status === 401) alertsGone = true;
     else if (r.status === 200 && r.data) {
       alertsGone = !r.data.sub || r.data.key !== alertsKept.key;
-      if (!r.data.kept && alertsKept.sent) { alertsKept.sent = null; alertsSave(); }
+      if (!r.data.kept && alertsKept.sent) { alertsKept.sent = null; alertsHave(null); }
     }
     alertsWait = 0;
   });
@@ -219,7 +245,7 @@ async function alertsJoin(perm) {
     try { await sub.unsubscribe(); } catch (e) {}
     return alertsNoGo(r.status);
   }
-  alertsKept = {tok, key: v.data.key, sent: null}; alertsSave();
+  alertsKept = {tok, key: v.data.key, sent: null}; alertsSave(); alertsHad = null;
   remindSub = sub.toJSON(); alertsGone = false; alertsWait = 0;
   await alertsSend();
   await alertsAsk("POST", "/test");

@@ -472,6 +472,20 @@ test("Claude's changes by name: one by that name changes at once, or else the ph
   assert.equal((await pending(b)).at(-1).on, undefined);
 });
 
+test("something Claude files that GI Hub has already is that one, with what's new about it", async () => {
+  const b = await ready([VET]);
+  await say(b, "The vet Monday at 4 is an hour");
+  const [x] = await waits(b), r = (await file(b, [{item: x.id, kind: "event", t: "Vet", d: "2027-01-11", s: "16:00", e: "17:00"}])).data;
+  assert.deepEqual((await pending(b)).map(y => [y.kind, y.on, y.to]), [["change", "avet", {e: "17:00"}]]);
+  assert.deepEqual([r.kept, r.added.ev.map(y => [y.t, y.e])], [1, [["Vet", "17:00"]]], "the phone words its own notification, from what it has");
+  // Said back, and undone, as that one.
+  assert.deepEqual((await tap(b, "undo that", null, {now: NOW + MIN})).lines, ["Back to Mon 11 Jan, 16:00", "Vet", "Alerts Sun 19:00 and Mon 15:30"]);
+  await say(b, "Vet on Monday at 4, I think", {now: NOW + 2 * MIN});
+  const [y] = await waits(b);
+  await file(b, [{item: y.id, kind: "event", t: "Vet", d: "2027-01-11", s: "16:00"}], NOW + 3 * MIN);
+  assert.equal((await pending(b)).length, 0, "nothing new, nothing filed");
+});
+
 // ---- Resends, old lists, and tidying ---------------------------------------------------------------------------------------------
 
 test("a resend gets the same answer, and files nothing twice", async () => {

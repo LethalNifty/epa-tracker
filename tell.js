@@ -1,14 +1,15 @@
 "use strict";
-// Tell GI Hub on the phone. What you say to the Back Tap shortcut waits in an
-// inbox on the reminder sender (tools/agenda), and Claude's cloud task files it
-// there. This picks up what it filed, puts it in GI Hub once, and confirms it
-// with the next plan upload, so the sender stops reminding from its own copy.
-// Kept under gi-tell-v1, apart from the app's data so it never goes in a
-// backup: {on, keys: {shortcut, claude} | null, added: [entry], seen: [ids],
-// ack: [ids], wait, me}; me is the roster name last given to the sender (for
-// shift schedules). The sender keeps only the keys' fingerprints. Loaded
-// after alerts.js; reads agenda.js, pearls.js and app.js when it runs.
-// Full app only: the fellows' build leaves this file out.
+// Tell GI Hub on the phone. What you say to the Back Tap shortcut goes to the
+// reminder sender (tools/agenda), which files it on the spot, or leaves it for
+// Claude's cloud task. This tells the sender what Agenda has, so it knows what
+// you mean; picks up what was filed, puts it in GI Hub once, or changes the very
+// thing it names, and confirms it with the next plan upload, so the sender stops
+// reminding from its own copy. Kept under gi-tell-v1, apart from the app's data
+// so it never goes in a backup: {on, keys: {shortcut, claude} | null, added:
+// [entry], seen: [ids], ack: [ids], wait, me}; me is the roster name last given
+// to the sender (for shift schedules). The sender keeps only the keys'
+// fingerprints. Loaded after alerts.js; reads agenda.js, pearls.js and app.js
+// when it runs. Full app only: the fellows' build leaves this file out.
 
 const TELL_STORE = "gi-tell-v1";
 const TELL_EVERY = 20000;             // at most one pickup every 20 seconds
@@ -19,9 +20,10 @@ const TELL_ID = /^a[a-z0-9]{10}$/;
 const TELL_SKIP = new Set(["the", "my", "with", "and", "for", "appointment", "appt"]);
 
 // tellKept: what's kept. tellBusy: making keys, for Settings. tellLast: the
-// last pickup. tellShow: a key shown whole, on a phone that can't copy.
-// tellResult: the test set's score, once asked for.
-let tellKept = null, tellBusy = false, tellLast = -Infinity, tellErr = null, tellShow = null, tellResult = null;
+// last pickup, and tellNext the timer for one asked for too soon after it.
+// tellShow: a key shown whole, on a phone that can't copy. tellResult: the test
+// set's score, once asked for.
+let tellKept = null, tellBusy = false, tellLast = -Infinity, tellNext = null, tellErr = null, tellShow = null, tellResult = null;
 function tellLoad() {
   if (tellKept) return tellKept;
   let k = null;
@@ -53,8 +55,8 @@ function tellNewKeys() {
     const keys = {shortcut: alertsToken(), claude: alertsToken()};
     try {
       const r = await alertsAsk("PUT", "/tell", {shortcut: await tellFp(keys.shortcut), claude: await tellFp(keys.claude)});
-      // New keys: the name goes to the sender again at the next pickup.
-      if (r.status === 200) { const k = tellLoad(); k.on = true; k.keys = keys; k.me = ""; tellSave(); }
+      // New keys: the name goes to the sender again at the next pickup, and what Agenda has now.
+      if (r.status === 200) { const k = tellLoad(); k.on = true; k.keys = keys; k.me = ""; tellSave(); alertsHave(null); alertsSync(); }
       else { tellErr = alertsNoGo(r.status); if (r.status === 401) alertsGone = true; }
     } finally { tellBusy = false; }
     if (setSheet) quietRedraw(true);
@@ -66,7 +68,7 @@ function tellTurnOff() {
   tellErr = null; tellShow = null;
   return alertsRun(async () => {
     const r = await alertsAsk("DELETE", "/tell");
-    if (r.status === 200 || r.status === 401) { const k = tellLoad(); k.on = false; k.keys = null; k.wait = null; tellSave(); showToast("Tell GI Hub off"); }
+    if (r.status === 200 || r.status === 401) { const k = tellLoad(); k.on = false; k.keys = null; k.wait = null; tellSave(); alertsHave(null); showToast("Tell GI Hub off"); }
     else tellErr = alertsNoGo(r.status);
     if (setSheet) quietRedraw(true);
   });
@@ -82,16 +84,51 @@ function tellCopy(which) {
   } catch (e) { tellShow = which; }
 }
 
+// ---- What GI Hub has -----------------------------------------------------------------------------------
+// What Agenda has, for the sender to know what you mean and answer at once: it
+// goes with the plan (alerts.js). The events and the to-dos not done that come
+// from today to 90 days ahead, soonest first, and whatever was said in the last
+// day, however far off. Names, days and times only: never an event's details,
+// nor a note's words.
+const TELL_HAVE_MAX = 400, TELL_SAYS = ["d2", "s", "e", "al", "c", "rep", "every", "until", "days", "nth"];
+// The day one comes next, as far as that looks, or null.
+function tellComes(it, today) {
+  const left = iso => !(it.todo && agTodoDone(it, iso));
+  if (!it.rep) return (it.d2 || it.d) >= today && it.d <= agAddDays(today, TELL_AHEAD) && left(it.d) ? it.d : null;
+  for (let k = 0; k <= TELL_AHEAD; k++) { const iso = agAddDays(today, k); if (agStartsOn(it, iso) && left(iso)) return iso; }
+  return null;
+}
+function tellHave(now) {
+  const today = fmtDate(new Date(now)), said = new Set(tellLoad().added.filter(e => e.on && e.at > now - TELL_SHOW).map(e => e.on)), out = [];
+  for (const it of agState().items) {
+    const on = tellComes(it, today) || (said.has(it.id) && !(it.todo && it.todo.done) ? it.d : null);
+    if (!on) continue;
+    const x = {id: it.id, kind: it.todo ? "todo" : "event", t: it.t, d: it.d};
+    for (const k of TELL_SAYS) if (it[k]) x[k] = it[k];
+    if (it.todo && it.todo.q) x.q = it.todo.q;
+    // The days left out or done that are over say nothing any more.
+    for (const [k, days] of [["skip", it.skip], ["did", it.todo && it.todo.did]]) { const ahead = (days || []).filter(d => d >= today); if (ahead.length) x[k] = ahead; }
+    out.push([on + (it.s || ""), x]);
+  }
+  const notes = [...said].filter(id => { const x = tellThing(id); return x && !x.d; }).map(id => ({id, kind: "note"}));
+  return [...out.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(x => x[1]), ...notes].slice(0, TELL_HAVE_MAX);
+}
+
 // ---- Picking up -----------------------------------------------------------------------------------
-// What Claude filed, at most once every 20 seconds (force: a push said there's
-// something). Each result goes in once, then waits in ack to be confirmed by
-// the next plan upload. Redraws only when something changed, nothing is open
-// and no field has focus, so a pickup never pulls a sheet or the keyboard away.
+// What was filed, at most once every 20 seconds (force: a push said there's
+// something); asked for sooner, it looks once more when those are up, so what
+// you just said isn't missed. Each result goes in once, then waits in ack to be
+// confirmed by the next plan upload. Redraws only when something changed,
+// nothing is open and no field has focus, so a pickup never pulls a sheet or
+// the keyboard away.
 function tellPick(force) {
   if (!tellOn() || alertsGone) return Promise.resolve();
   tellFlush();
-  const now = callNow();
-  if (!force && now - tellLast < TELL_EVERY) return Promise.resolve();
+  const now = callNow(), since = now - tellLast;
+  if (!force && since < TELL_EVERY) {
+    if (!tellNext) tellNext = setTimeout(() => { tellNext = null; tellPick(); }, TELL_EVERY - since);
+    return Promise.resolve();
+  }
   tellLast = now;
   return alertsRun(async () => {
     // Your roster name, whenever it isn't the one the sender has: kept as sent only once it's there.
@@ -111,7 +148,7 @@ function tellPick(force) {
         const e = !roster ? tellApply(res, callNow()) : typeof rosterTake === "function" ? await rosterTake(res, callNow()) : null;
         if (e === undefined) continue;
         seen.add(res.id); k.seen.push(res.id);
-        if (e) { k.added.push(e); fresh++; }
+        if (e) { tellRow(e); fresh++; }
       }
       if (!k.ack.includes(res.id)) k.ack.push(res.id);
     }
@@ -135,10 +172,85 @@ function tellAcked(ids) {
 const tellDay = iso => { const d = agDate(iso); return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 const tellWhen = (d, s) => tellDay(d) + (s ? ", " + s : "");
 const tellHM = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+const tellSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// One thing by the id the sender knows it by: an event or a to-do, or the note
+// it became (the same ten characters after an n). A copy, or null; a note has no day.
+const tellNoteId = id => "n" + id.slice(1);
+function tellThing(id) {
+  const a = agState(), x = a.items.find(y => y.id === id) || a.notes.find(y => y.id === tellNoteId(id));
+  return x ? JSON.parse(JSON.stringify(x)) : null;
+}
+// Makes it x (null: gone), where it was in the list if it was there.
+function tellPut(id, x) {
+  const a = agState(), put = (list, key, y) => { const i = list.findIndex(z => z.id === key); if (i >= 0) list.splice(i, 1, ...(y ? [y] : [])); else if (y) list.push(y); };
+  put(a.items, id, x && x.d ? x : null);
+  put(a.notes, tellNoteId(id), x && !x.d ? x : null);
+  if (a.notes.length > AG_NOTES_MAX) a.notes.splice(0, a.notes.length - AG_NOTES_MAX);
+  Store.save();
+}
+// What's there with the sender's fields put on it (to; null clears one), as
+// Agenda keeps it. What only the phone has stays: the details, with new ones
+// after them, a note's words when it becomes something with another name, and the
+// days left out or done that are over. A to-do at a new day or time asks again.
+function tellWith(id, x, to, now) {
+  const today = fmtDate(new Date(now)), had = x || {}, own = had.n || "", kind = to.kind || (!had.d ? "note" : had.todo ? "todo" : "event");
+  const t = to.t || had.t || "", ts = x ? had.ts || "" : new Date(now).toISOString();
+  if (kind === "note") return t ? {id: tellNoteId(id), t: (own && !t.includes(own) ? t + "\n" + own : t).slice(0, AG_NOTE_T), ts} : null;
+  const words = had.t || "", kept = had.d ? own : words === t ? "" : words.startsWith(t + "\n") ? words.slice(t.length + 1) : words;
+  const n = !to.n || kept.includes(to.n) ? kept : !kept || to.n.includes(kept) ? to.n : `${kept} · ${to.n}`;
+  const days = (k, mine) => k in to ? [...(mine || []).filter(d => d < today), ...(to[k] || [])] : mine;
+  const y = {...had, ...to, id, t, n, ts, skip: days("skip", had.skip), todo: null};
+  if (kind === "todo") {
+    const was = had.todo || {}, again = !had.todo || ["d", "s"].some(k => k in to && to[k] !== had[k]);
+    y.todo = {q: "q" in to ? to.q || "" : was.q || "", tom: again ? 0 : was.tom, done: again ? null : was.done, did: days("did", was.did)};
+  }
+  return agItemClean(y);
+}
+// What a thing is, in a line, and what became of it: from was to is (null: gone).
+const tellLine = x => !x.d ? "Note: " + x.t : `${x.todo ? "To-do: " : ""}${x.t}, ${tellWhen(x.d, x.s)}` + (x.d2 ? ` to ${tellDay(x.d2)}` : "") + (x.rep ? `, ${agRepWords(x)}` : "");
+function tellNews(was, is) {
+  if (!is) return `Cancelled: ${!was.d ? was.t : `${was.t}, ${tellWhen(was.d, was.s)}`}`;
+  const kind = x => !x.d ? "a note" : x.todo ? "a to-do" : "an event", f = {};
+  if (kind(is) !== kind(was)) return `Now ${kind(is)}: ${!is.d ? is.t : `${is.t}, ${tellWhen(is.d, is.s)}`}`;
+  if (!is.d) return "Changed: " + is.t;
+  if (is.d !== was.d || is.s !== was.s) return `Moved: ${is.t} to ${tellWhen(is.d, is.s)}`;
+  for (const k of ["e", "d2", "al", "rep"]) if (is[k] && !tellSame(is[k], was[k])) f[k] = is[k];
+  if (is.n && is.n !== was.n) f.n = was.n && is.n.startsWith(was.n + " · ") ? is.n.slice(was.n.length + 3) : is.n;
+  return `Changed: ${is.t}, ${noteNews(is, f)}`;
+}
+// Something said about a thing GI Hub has, by its id (r.on): cancelled, its fields
+// changed (to), or put back (undo) as the sender knew it (x) on the phone's own
+// copy, which has its details. What was done, for the card, or null when nothing was.
+function tellSet(r, e, now) {
+  const before = tellThing(r.on), chk = r.chk ? " (check this)" : "", entry = {...e, on: r.on};
+  if (r.cancel) {
+    if (!before) return null;
+    tellPut(r.on, null);
+    return {...entry, line: tellNews(before, null) + chk, undo: {put: before}};
+  }
+  const back = r.kind === "undo", had = before || (back ? (tellLoad().added.filter(x => x.on === r.on && x.undo && x.undo.put).at(-1) || {undo: {}}).undo.put : null);
+  if (!had && !back) return {...e, line: `Not changed: ${r.m} isn't in GI Hub any more`};
+  const is = tellWith(r.on, had, back ? {...Object.fromEntries([...TELL_SAYS, "q", "skip", "did"].map(k => [k, null])), ...r.x} : r.to || {}, now);
+  if (!is || tellSame(is, before)) return null;
+  tellPut(r.on, is);
+  return before ? {...entry, kind: "change", line: tellNews(before, is) + chk, undo: {put: before}} : {...entry, kind: tellKind(is), line: "Back: " + tellLine(is), undo: {del: r.on}};
+}
+const tellKind = x => !x.d ? "note" : x.todo ? "todo" : "event";
+// On the card, one row a thing: what's said next about one that's there is the
+// same row's. Added out loud and changed since, it's still just added; changed
+// again, Undo still goes to where it was first; taken out or put back again,
+// there's nothing to show (ok), and its copy stays for a spoken undo.
+function tellRow(e) {
+  const k = tellLoad(), was = e.on && k.added.find(x => x.on === e.on && !x.ok && x.undo), is = e.on && tellThing(e.on);
+  if (was && was.undo.del && is) Object.assign(e, {kind: tellKind(is), line: tellLine(is), undo: was.undo});
+  else if (was && (was.undo.del || e.undo.del || tellSame(was.undo.put, is))) e.ok = true;
+  else if (was && is) Object.assign(e, {line: tellNews(was.undo.put, is), undo: was.undo});
+  k.added = [...k.added.filter(x => !e.on || x.on !== e.on), e];
+}
 // An event Agenda has, filed again (a revised shift schedule, or said twice):
 // it takes on what's new, and Undo puts back what it was. Null with nothing new.
 function tellAgain(x, r, e) {
-  const f = noteNew(x, r), before = JSON.parse(JSON.stringify(x));
+  const f = noteNew(x, r), before = tellThing(x.id);
   if (!Object.keys(f).length) return null;
   const line = `Changed: ${x.t}, ${noteNews(x, f)}` + (r.chk ? " (check this)" : "");
   // A newer schedule's names take the old ones' place; words said since go after the note you had.
@@ -148,11 +260,12 @@ function tellAgain(x, r, e) {
   agUpdate(x.id, f);
   return {...e, line, undo: {put: before}};
 }
-// One result into GI Hub, once: the entry for the Claude added card
-// {id, kind, line, at, chk?, undo?, ask?, scope?}, or null when it's already
-// here. Events and to-dos keep the result's id; a pearl and a note take it
-// with their own first letter. An idea is the desktop's; a scope case waits
-// on the card for you to check it in Endo.
+// One result into GI Hub, once: the entry for the card {id, kind, line, at, on?,
+// chk?, undo?, ok?, ask?, scope?}, or null when it's already here. on is the
+// thing it's about; undo says how to take it back ({del: its id} for one added,
+// {put: a copy} for one changed or cancelled). Events and to-dos keep the
+// result's id; a pearl and a note take it with their own first letter. An idea is
+// the desktop's; a scope case waits on the card for you to check it in Endo.
 function tellApply(r, now) {
   const e = {id: r.id, kind: r.kind, line: typeof r.line === "string" ? r.line : "", at: now}, a = agState(), ts = new Date(now).toISOString();
   if (r.chk) e.chk = true;
@@ -160,11 +273,10 @@ function tellApply(r, now) {
     if (a.items.some(x => x.id === r.id)) return null;
     const has = r.kind === "event" ? noteHas(a.items, r) : null;
     if (has) return tellAgain(has, r, e);
-    const it = agItemClean(r.kind === "todo" ? {id: r.id, t: r.t, d: r.d, s: r.s, ts, todo: {q: r.q || "", tom: 0, done: null}}
-      : {id: r.id, t: r.t, d: r.d, d2: r.d2 || null, s: r.s || null, e: r.e || null, n: r.n || "", al: Array.isArray(r.al) ? r.al : null, c: r.c, ts});
+    const it = agItemClean({...r, ts, todo: r.kind === "todo" ? {q: r.q, did: r.did} : null});
     if (!it || it.id !== r.id) return null;
     a.items.push(it); Store.save();
-    return {...e, undo: {del: it.id}};
+    return {...e, on: it.id, undo: {del: it.id}};
   }
   if (r.kind === "pearl") {
     const id = "p" + r.id.slice(1), list = Store.state.pearls;
@@ -177,8 +289,9 @@ function tellApply(r, now) {
   if (r.kind === "note") {
     const id = "n" + r.id.slice(1);
     if (a.notes.some(x => x.id === id) || !agAddNote(r.t, id)) return null;
-    return {...e, undo: {note: id}};
+    return {...e, on: r.id, undo: {del: r.id}};
   }
+  if (r.kind === "undo" || (r.kind === "change" && typeof r.on === "string")) return tellSet(r, e, now);
   if (r.kind === "scope") return typeof r.text === "string" && r.text ? {...e, scope: {text: r.text, d: r.d}} : null;
   if (r.kind === "idea") return e;
   if (r.kind === "change") return tellChange(r, e, now);
@@ -214,22 +327,15 @@ function tellChange(r, e, now) {
     return {...e, line: `Which ${r.m}? ${what[0].toUpperCase() + what.slice(1)}`,
       ask: {...(r.cancel ? {cancel: true} : {to: r.to || {}}), choices: found.slice(0, TELL_CHOICES).map(x => ({id: x.id, t: x.t, d: x.d, s: x.s}))}};
   }
-  return {...e, ...tellDo(found[0], r)};
+  return tellDo(found[0], r, e, now);
 }
-// Applies a change to one item: the line it says, and what it was before for Undo.
-function tellDo(it, r) {
-  const before = JSON.parse(JSON.stringify(it)), chk = r.chk ? " (check this)" : "";
-  if (r.cancel) { agRemove(it.id); return {line: `Cancelled: ${it.t}, ${tellWhen(it.d, it.s)}` + chk, undo: {put: before}}; }
-  agUpdate(it.id, tellMove(it, r.to || {}));
-  const now = agState().items.find(x => x.id === it.id) || it, to = r.to || {};
-  return {line: (to.d || to.s ? `Moved: ${now.t} to ${tellWhen(now.d, now.s)}` : `Changed: ${now.t} ends at ${now.e}`) + chk, undo: {put: before}};
-}
-// What a change sets: a new day moves it whole (its last day with it); a new
-// start keeps its length, past midnight too; a new end is only that. A to-do
-// moved asks again at its new time.
+// A change by name to the one it means.
+const tellDo = (it, r, e, now) => tellSet({...r, on: it.id, to: tellMove(it, r.to || {})}, e, now);
+// What a change by name sets: a new day moves it whole (its last day with it); a
+// new start keeps its length, past midnight too; a new end is only that.
 function tellMove(it, to) {
   const d = to.d || it.d, f = {d};
-  if (it.todo) { if (to.s) f.s = to.s; f.todo = {...it.todo, tom: 0}; return f; }
+  if (it.todo) return to.s ? {d, s: to.s} : f;
   if (to.s && it.s && it.e && !to.e) {
     const len = agDiff(it.d, it.d2 || it.d) * 1440 + agMin(it.e) - agMin(it.s), end = agMin(to.s) + len;
     return {...f, s: to.s, e: tellHM(((end % 1440) + 1440) % 1440), d2: end >= 1440 ? agAddDays(d, Math.floor(end / 1440)) : null};
@@ -270,7 +376,7 @@ function tellRowHTML(e) {
 }
 function tellCardHTML() {
   const k = tellLoad(), now = callNow();
-  const rows = k.added.map((e, i) => [e, i]).filter(([e]) => e.at > now - TELL_SHOW || tellWaits(e)).sort((x, y) => y[0].at - x[0].at || x[1] - y[1])
+  const rows = k.added.map((e, i) => [e, i]).filter(([e]) => !e.ok && (e.at > now - TELL_SHOW || tellWaits(e))).sort((x, y) => y[0].at - x[0].at || x[1] - y[1])
     .map(([e]) => tellRowHTML(e)).filter(Boolean);
   const w = tellOn() && k.wait;
   if (!rows.length && !w) return "";
@@ -278,19 +384,17 @@ function tellCardHTML() {
   return `<section class="sec tellsec">` + (rows.length ? `<div class="card tellcard"><p class="tellhead mono">Claude added</p>${rows.join("")}</div>` : "") +
     (w ? `<p class="tellwait mono">Waiting for Claude${why}</p>` : "") + `</section>`;
 }
-// Undo: an event or to-do goes; a change puts back what it was (a cancelled
-// event comes back); a note goes; a pearl goes unless it was sent; an idea
-// leaves the desktop's list. The row goes either way.
+// Undo: what was added goes; a change puts back what it was (a cancelled event
+// comes back); a pearl goes unless it was sent; an idea leaves the desktop's
+// list. The row goes either way.
 function tellUndo(id) {
   const k = tellLoad(), e = k.added.find(x => x.id === id);
   if (!e) return;
   const u = e.undo || {};
   let msg = "Undone";
-  if (u.del) agRemove(u.del);
-  else if (u.put) {
-    const a = agState(), it = agItemClean(u.put), i = a.items.findIndex(x => x.id === u.put.id);
-    if (it) { if (i >= 0) a.items[i] = it; else a.items.push(it); Store.save(); }
-  } else if (u.note) agRemoveNote(u.note);
+  if (u.del) tellPut(u.del, null);
+  else if (u.put) { const x = u.put.d ? agItemClean(u.put) : u.put; if (x) tellPut(e.on || u.put.id, x); }
+  else if (u.note) agRemoveNote(u.note);
   else if (u.roster) { if (typeof rosterUndo === "function") rosterUndo(u.roster); }
   else if (u.pearl) {
     const p = Store.state.pearls.find(x => x.id === u.pearl);
@@ -306,9 +410,11 @@ function tellUndo(id) {
 function tellChoose(id, item) {
   const k = tellLoad(), e = k.added.find(x => x.id === id && x.ask);
   if (!e) return;
-  const it = item && agState().items.find(x => x.id === item);
-  if (it) { Object.assign(e, tellDo(it, {cancel: e.ask.cancel, to: e.ask.to, chk: e.chk}), {at: callNow()}); delete e.ask; }
-  else { k.added = k.added.filter(x => x !== e); if (item) showToast("That one's gone"); }
+  const it = item && agState().items.find(x => x.id === item), {ask, ...rest} = e;
+  k.added = k.added.filter(x => x !== e);
+  const did = it && tellDo(it, {...ask, chk: e.chk}, {...rest, at: callNow()}, callNow());
+  if (did) tellRow(did);
+  else if (item) showToast(it ? "It's there already" : "That one's gone");
   tellSave();
 }
 // A scope case: the + sheet's Case box with its words, read as the day it was

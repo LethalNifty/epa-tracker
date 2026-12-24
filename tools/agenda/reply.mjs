@@ -202,15 +202,17 @@ function press(st, rec, label) {
 
 // ---- What Claude filed ---------------------------------------------------------------------------------------------------
 // A change goes to the very thing it's about when that's plain: what the words
-// were a correction to, or the one thing GI Hub has by that name. The rest goes
-// as it came. True when a change is left for the phone to work out.
+// were a correction to, or the one thing GI Hub has by that name; and something
+// said that GI Hub has already is that one. The rest goes as it came (a shared
+// schedule's shifts too: the phone knows a newer one's). True when a change is
+// left for the phone to work out.
 export function filed(st, rs) {
   const {item} = st, dids = [];
   let open = false;
   for (const r of rs) {
     const x = r.kind === "change" && st.have ? meant(st, r) : null;
     if (x) dids.push(apply(st, r, x));
-    else if (["event", "todo", "note"].includes(r.kind)) dids.push(marked(addResult(st, r), r.chk));
+    else if (["event", "todo", "note"].includes(r.kind)) dids.push(st.have && item.text ? apply(st, r) : marked(addResult(st, r), r.chk));
     else { open = open || r.kind === "change"; r.at = st.now; st.results.push(r); }
   }
   if (!st.have || !item.text) return open;

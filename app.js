@@ -1528,6 +1528,9 @@ if (document.addEventListener) document.addEventListener("visibilitychange", () 
     if (route.page === "week" && hiddenAt && Date.now() - hiddenAt > 5000) introDone = false;
     route.keepScroll = !(route.page === "agenda" && hiddenAt && agBack(Date.now() - hiddenAt)); render(); remindInit(); studyqInit(); guidesInit(); }
 });
+// The shortcut's answer shows over GI Hub without sending it away: closing it
+// brings the focus back, and what was said is picked up.
+if (window.addEventListener) window.addEventListener("focus", () => { if (!FELLOWS) tellPick(); });
 // A tapped reminder opens its screen (Call, Study or Pearls): by link when
 // the app was closed, by message from the service worker when it was open.
 const APP_LINKS = {call: {page: "call", from: "week"}, study: {page: "study"}, pearls: {page: "pearls", from: "study"}, agenda: {page: "agenda"}};

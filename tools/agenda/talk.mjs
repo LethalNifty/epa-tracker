@@ -104,12 +104,12 @@ export function twin(map, r) {
   const name = x => String(x.t || "").trim().toLowerCase();
   for (const x of map.values()) {
     if (x.kind !== r.kind || r.kind === "note" || name(x) !== name(r) || (x.s || null) !== (r.s || null)) continue;
-    if (x.rep && !r.rep && x.d !== r.d && startsOn(x, r.d)) return {x, more: null};
+    if (x.rep && !r.rep && startsOn(x, r.d)) return {x, more: null};
     if (x.d !== r.d) continue;
     const more = {};
     for (const k of ["e", "d2", "al"]) if (r[k] && !same(r[k], x[k])) more[k] = r[k];
     if (r.rep && REPEAT.some(k => !same(r[k], x[k]))) for (const k of REPEAT) if (r[k] || x[k]) more[k] = r[k] || null;
-    if (r.n && !(x.n || "").includes(r.n)) more.n = [x.n, r.n].filter(Boolean).join("\n");
+    if (r.n && !(x.n || "").includes(r.n)) more.n = [x.n, r.n].filter(Boolean).join(" · ");
     return {x, more: Object.keys(more).length ? more : null};
   }
   return null;

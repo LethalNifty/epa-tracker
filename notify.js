@@ -100,13 +100,18 @@ function notePearls(brief, now) {
 // the start and the note, and the time left (one that arrives late says what's
 // truly left). A start that moved after the sender last heard keeps the time
 // the phone has now and drops the countdown. One that's gone, or a phone with
-// no brief, still says when. One Claude added that GI Hub hasn't picked up
-// yet: the sender's copy carries its title (w). Each alert has its own tag, so
-// the 30-minute one never quietly takes the place of the hour before.
+// no brief, still says when. One added or changed out loud that GI Hub hasn't
+// picked up yet: the sender's copy carries its title (w), and r says which
+// change it's from. Each alert has its own tag, so the 30-minute one never
+// quietly takes the place of the hour before.
 const noteWhat = o => o.s ? `${o.t} at ${o.s}` : `${o.t} (all day)`;
+const noteId = x => String(x.id).split("@")[0];
+// Whether GI Hub has made this change (the brief's took: the last ones it picked
+// up). Until then the sender's words are the right ones; after, its own are.
+const noteMade = (brief, r) => !r || !!(brief && (brief.took || []).includes(r));
 function noteEv(msg, brief, now) {
-  const o = (brief && (brief.agenda || []).find(x => x.id === msg.id)) ||
-    (typeof msg.w === "string" && msg.w && msg.s ? {t: msg.w, s: noteHM(msg.s), n: ""} : null);
+  const its = (brief && brief.agenda) || [], own = noteMade(brief, msg.r) && its.find(x => x.id === msg.id);
+  const o = own || (typeof msg.w === "string" && msg.w && msg.s ? {t: msg.w, s: noteHM(msg.s), n: (its.find(x => noteId(x) === noteId(msg)) || {}).n || ""} : null);
   if (!o || !o.s) return {title: msg.s ? `Coming up at ${noteHM(msg.s)}` : "Coming up soon", body: "Open GI Hub's Agenda for what's on.",
     tag: "gi-ev", url: "./#agenda"};
   const left = msg.s && Number.isFinite(now) ? Math.round((msg.s - now) / 60000) : 30;
@@ -118,15 +123,17 @@ function noteEv(msg, brief, now) {
 // the events of that day whose alert this is, all day first. It says how far
 // off the day is when it arrives (one that comes after midnight says Today),
 // and the date when that's two days or more. One the sender still has at a
-// time since changed names every event that day with such an alert. Ones
-// Claude added that GI Hub hasn't picked up yet come in the sender's copy (w).
+// time since changed names every event that day with such an alert. Ones added
+// or changed out loud that GI Hub hasn't picked up yet come in the sender's copy
+// (w), and those no longer on that day are left out (gone).
 const noteAhead = x => !x.todo && (Array.isArray(x.ahead) ? x.ahead.length > 0 : !!x.eve);
 function noteEve(msg, brief, now) {
   const known = msg.d && Number.isFinite(now), day = known ? noteWhen(msg.d, now) : "Tomorrow", far = known && noteDaysTo(msg.d, now) >= 2;
-  const that = brief && msg.d ? (brief.agenda || []).filter(x => x.d === msg.d && noteAhead(x)) : [];
+  const said = (Array.isArray(msg.w) ? msg.w : []).filter(x => x && typeof x.t === "string" && x.t);
+  const off = new Set([...(Array.isArray(msg.gone) ? msg.gone : []), ...said.filter(x => x.r)].filter(x => !noteMade(brief, x.r)).map(x => x.id));
+  const that = brief && msg.d ? (brief.agenda || []).filter(x => x.d === msg.d && noteAhead(x) && !off.has(noteId(x))) : [];
   const own = that.filter(x => Array.isArray(x.ahead) ? x.ahead.includes(msg.t) : x.eve), list = own.length ? own : that;
-  for (const x of Array.isArray(msg.w) ? msg.w : [])
-    if (x && typeof x.t === "string" && x.t && !list.some(y => String(y.id).split("@")[0] === x.id)) list.push({id: x.id, t: x.t, s: x.s || null, n: ""});
+  for (const x of said) if (!(x.r && noteMade(brief, x.r)) && !list.some(y => noteId(y) === x.id)) list.push({id: x.id, t: x.t, s: x.s || null, n: ""});
   if (!list.length) return far ? {title: "Coming up " + noteDate(msg.d), body: "Open GI Hub's Agenda for what's on.", tag: "gi-eve", url: "./#agenda"}
     : {title: day + "'s agenda", body: "Open GI Hub's Agenda for what's on " + day.toLowerCase() + ".", tag: "gi-eve", url: "./#agenda"};
   list.sort((a, b) => ((a.s || "") > (b.s || "") ? 1 : (a.s || "") < (b.s || "") ? -1 : 0));
@@ -137,9 +144,10 @@ function noteEve(msg, brief, now) {
 }
 // A to-do at its time: its question, or the to-do and Did you do it. The
 // answers wait in GI Hub (Week, or the to-do's sheet). One the phone hasn't
-// picked up yet (Tell GI Hub) carries its words in the sender's copy, w and q.
+// picked up yet, or a change of one (Tell GI Hub), has its words in the sender's
+// copy, w and q.
 function noteTodo(msg, brief) {
-  const o = brief && (brief.agenda || []).find(x => x.id === msg.id && x.todo);
+  const o = brief && noteMade(brief, msg.r) && (brief.agenda || []).find(x => x.id === msg.id && x.todo);
   const q = o ? o.q || "" : msg.q || "", t = o ? o.t : msg.w || "";
   return {title: q || t || "A to-do", body: (q ? "" : "Did you do it? ") + "Tap for Done, Tomorrow or Drop it.", tag: "gi-todo-" + (msg.id || ""), url: "./"};
 }
@@ -152,11 +160,12 @@ function noteHas(list, r) {
   const day = list.filter(x => !x.todo && x.d === r.d && noteName(x) === noteName(r));
   return day.find(x => (x.s || null) === (r.s || null)) || (r.shift && day.length === 1 && day[0].s && !day[0].rep ? day[0] : null);
 }
-// What r changes about that one (x): only what it gives and what's different,
-// and never a repeating event.
+// What r changes about that one (x): only what it gives and what's different
+// (one that repeats now is a change too), and never a repeating event.
 function noteNew(x, r) {
   const f = {};
   if (x.rep) return f;
+  if (r.rep) for (const k of ["rep", "every", "until", "days", "nth"]) if (r[k]) f[k] = r[k];
   for (const k of ["s", "e", "d2"]) if (r[k] && r[k] !== x[k]) f[k] = r[k];
   if (r.n && !(x.n || "").includes(r.n)) f.n = r.n;
   if (Array.isArray(r.al) && JSON.stringify(r.al) !== JSON.stringify(x.al || null)) f.al = r.al;
@@ -164,13 +173,15 @@ function noteNew(x, r) {
 }
 // Those changes in words: "Sun 15 Nov, now 08:00 to 20:00. Attendings Birch and Cole".
 const noteNews = (x, f) => noteDate(x.d) + (f.s || f.e ? ", now " + [f.s || x.s, f.e || x.e].filter(Boolean).join(" to ") : "") +
-  (f.d2 ? ", now until " + noteDate(f.d2) : "") + (f.al ? ", new alerts" : "") + (f.n ? ". " + f.n.replace(/\.$/, "") : "");
-// Claude filed what you said (Tell GI Hub): one thing names itself; several
-// are counted, then listed. Events (ev) are held against what Agenda has (the
-// brief's have): one that's there is changed, or the same, never "added".
-// fin: something waits in GI Hub for you to finish.
+  (f.d2 ? ", now until " + noteDate(f.d2) : "") + (f.rep ? ", now repeating" : "") + (f.al ? ", new alerts" : "") + (f.n ? ". " + f.n.replace(/\.$/, "") : "");
+// What you said was filed (Tell GI Hub). say: on the spot, in the sender's own
+// words. From Claude: one thing names itself; several are counted, then listed.
+// Events (ev) are held against what Agenda has (the brief's have): one that's
+// there is changed, or the same, never "added". fin: something waits in GI Hub
+// for you to finish.
 const NOTE_LINES = 6;
 function noteAdded(msg, brief) {
+  if (msg.say && typeof msg.say.title === "string") return {title: msg.say.title, body: String(msg.say.body || ""), tag: "gi-added-" + (msg.t || 0), url: "./"};
   const lines = (Array.isArray(msg.lines) ? msg.lines : []).filter(x => typeof x === "string" && x), have = (brief && brief.have) || [];
   const n = lines.length + (Number.isInteger(msg.more) && msg.more > 0 ? msg.more : 0), fin = msg.fin ? "Open GI Hub to finish." : "";
   const tag = "gi-added-" + (msg.t || 0), url = "./", say = (title, ...body) => ({title, body: body.filter(Boolean).join(" "), tag, url});
@@ -192,7 +203,7 @@ function noteAdded(msg, brief) {
   return say(!changed.length ? `Added ${all} things` : !added.length ? `Changed ${all} things` : `Changed ${changed.length}, added ${added.length}`,
     words.join(". ") + (more ? `, and ${more} more` : "") + ".", rest, fin);
 }
-// msg: {kind: "week" | "ask" | "call" | "study" | "pearls" | "ev" | "eve" | "todo" | "added" | "test", t, s?, d?, id?, w?, q?, lines?, more?, fin?, ev?};
+// msg: {kind: "week" | "ask" | "call" | "study" | "pearls" | "ev" | "eve" | "todo" | "added" | "test", t, s?, d?, id?, w?, q?, r?, gone?, say?, lines?, more?, fin?, ev?};
 // brief: what the app saved, or null.
 function noticeFor(msg, brief, now) {
   const kind = msg && msg.kind, b = brief && brief.v === 1 ? brief : null;
