@@ -1244,17 +1244,23 @@ a.src:active { background: var(--wall-3); }
 .tellmiss { margin: 8px 0 0; padding: 0; list-style: none; }
 .tellmiss li { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--fold); font-size: 14px; }
 .tellmiss .mono { font-size: 11px; color: var(--faint); }
-.tellcard { margin: 14px 0 4px; padding: 4px 14px; }
-.tellhead { margin: 0; padding: 10px 0 2px; font-size: 11px; color: var(--nbi-ink); }
-.tellrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; padding: 10px 0; }
-.tellrow + .tellrow { border-top: 1px solid var(--fold); }
-.tellwhat { min-width: 0; display: grid; gap: 2px; }
-.tellwhat b { font-size: 15px; font-weight: 520; line-height: 1.35; overflow-wrap: anywhere; }
-.tellopen { text-align: left; }
-.tellchk { font-size: 11px; color: var(--flu); }
-.tella { display: flex; align-items: center; gap: 8px; }
-.tella .textbtn { padding: 0 2px; }
-.tellpicks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.tellcard { margin: 14px 0 4px; padding: 2px 16px; background: linear-gradient(180deg, rgba(213, 140, 255, .17), rgba(213, 140, 255, .07)); border-color: rgba(213, 140, 255, .34); }
+.tellrow { padding: 13px 0 14px; }
+.tellrow + .tellrow, .tellall { border-top: 1px solid rgba(213, 140, 255, .22); }
+.telltop { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px; font-size: 13px; color: var(--dim); }
+.tellkind { flex: none; padding: 2px 10px; border-radius: 9px; font-size: 13px; font-weight: 600; line-height: 1.5; color: var(--light); background: var(--wall-3); }
+.tellkind.k-event { background: var(--nbi); color: #2b0d3f; }
+.tellkind.k-todo { background: transparent; box-shadow: inset 0 0 0 1.5px rgba(245, 242, 255, .6); }
+.tellkind.k-ask, .tellkind.k-scope { background: var(--flu); color: #3a2400; }
+.tellname { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin-top: 6px; font-size: 19px; font-weight: 520; line-height: 1.25; overflow-wrap: anywhere; }
+.tellrow p { margin: 2px 0 0; font-size: 14px; line-height: 1.4; color: var(--dim); overflow-wrap: anywhere; }
+.tellrow p.tellday { font-size: 15px; color: var(--light); }
+.tellrow p.tellchk { color: var(--flu); }
+.tella { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; }
+.tella.stack { grid-auto-flow: row; }
+.tella .btn, .tellall .btn { min-height: 44px; margin-top: 0; padding: 0 8px; font-size: 15px; }
+.tellall { display: grid; gap: 4px; padding: 8px 0 14px; }
+.tellmore { min-height: 44px; font-size: 15px; color: var(--nbi-ink); }
 .tellwait { margin: 6px 2px 0; font-size: 11px; color: var(--dim); }
 
 /* Next pass: the log sheet's named chips and the picked EPA in full, Log
@@ -1583,7 +1589,12 @@ a.src:active { background: var(--wall-3); }
 .ag-notes { padding: 4px 14px; }
 .agnote { padding: 12px 0; }
 .agnote + .agnote { border-top: 1px solid var(--fold); }
-.agnote p { margin: 0; font-size: 15px; line-height: 1.4; color: var(--light); white-space: pre-wrap; overflow-wrap: anywhere; }
+.agnote-t { display: block; width: 100%; min-height: 24px; text-align: left; font-size: 15px; line-height: 1.4; color: var(--light); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A note's own sheet: its words in a box like the other fields. */
+.agsheet textarea { display: block; width: 100%; margin-top: 7px; padding: 12px 14px; border-radius: var(--r-md); border: 1px solid var(--fold-2);
+  background: var(--field); color: var(--light); font: 400 16px/1.45 var(--sans); letter-spacing: 0; text-transform: none; resize: none; }
+.agsheet textarea:focus { border-color: var(--nbi); box-shadow: 0 0 0 4px var(--nbi-wash); outline: 0; }
+.agsheet textarea::placeholder { color: var(--faint); }
 /* The new-sheet switch between an event and a to-do. */
 .ag-kind { margin: 0 0 14px; }
 /* The sheet's alerts: under the chips, a line for each one that's on, saying

@@ -130,3 +130,17 @@ test("what isn't the quick sorter's kind of thing goes to Claude, whatever the A
   assert.deepEqual(await heard(null, "Dentist Friday at 9"), {claude: "down"});
   assert.deepEqual(await heard([], "Dentist Friday at 9"), {claude: "down"});
 });
+
+test("a corrected hour with no am or pm stays in the half of the day it was in, unless a new day is said", async () => {
+  const {pathToFileURL} = require("node:url"), {understand} = await import(pathToFileURL(require("node:path").join(__dirname, "..", "agenda", "quick.mjs")).href);
+  const said = "2026-11-09T14:00:00-06:00", fix = (last, text, x) => understand([{kind: "fix", ...x}], text, said, {last: {kind: "event", t: "Soccer", d: "2026-11-12", ...last}}).fix;
+  assert.equal(fix({s: "20:00"}, "no, 8:30", {time: "8:30"}).s, "20:30");
+  assert.equal(fix({s: "09:30"}, "no, 9:45", {time: "9:45"}).s, "09:45");
+  assert.equal(fix({s: "06:30", t: "Flight"}, "no, 5:45", {time: "5:45"}).s, "05:45");
+  // Said outright, far from what it was, or on another day: the usual reading.
+  assert.equal(fix({s: "20:00"}, "no, 8:30 in the morning", {time: "8:30 in the morning"}).s, "08:30");
+  assert.equal(fix({s: "14:00"}, "no, 10", {time: "10"}).s, "10:00");
+  assert.equal(fix({s: "20:00"}, "no, Friday at 9", {day: "Friday", time: "9"}).s, "09:00");
+  // 08:00 is only what a to-do gets when no time was said.
+  assert.equal(fix({kind: "todo", t: "Call the bank", s: "08:00"}, "no, at 6", {time: "6"}).s, "18:00");
+});

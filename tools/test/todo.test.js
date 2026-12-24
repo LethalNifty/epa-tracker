@@ -111,11 +111,11 @@ test("the event sheet makes a to-do", () => {
   h.click("agsave");
   const it = h.saved().agenda.items[0];
   assert.deepEqual([it.t, it.d, it.s, it.e, it.todo], ["Call the bank", "2026-11-09", "16:00", null, {q: "", tom: 0, done: null}]);
-  // Opened again: no switch; Tomorrow and Drop it as chips, and Done as a full button beside Save.
+  // Opened again: the switch on To-do; Tomorrow and Drop it as chips, and Done as a full button beside Save.
   h.click("agopen", {id: it.id});
   const ed = h.html();
   assert.match(ed, /aria-label="Edit to-do"/);
-  assert.doesNotMatch(ed, /data-action="agkind"/);
+  assert.match(ed, /data-action="agkind" data-kind="todo" aria-pressed="true"/);
   for (const how of ["done", "tomorrow", "drop"]) assert.match(ed, new RegExp(`data-action="agtodo" data-id="${it.id}" data-how="${how}"`));
   assert.match(ed, new RegExp(`<div class="agtodo-a"><button class="pick ghost" data-action="agtodo" data-id="${it.id}" data-how="tomorrow">Tomorrow</button>` +
     `<button class="pick ghost" data-action="agtodo" data-id="${it.id}" data-how="drop">Drop it</button></div>`));

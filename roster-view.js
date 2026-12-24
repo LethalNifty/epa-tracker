@@ -59,13 +59,11 @@ function rosterRowHTML(e) {
   const st = RosterStore.state, p = st.pend[e.call];
   if (p) {
     const pl = rosterPlan(p.r), sub = !st.me ? "" : pl.over ? rosterChanges(p.r).mine : rosterForYou(pl);
-    return `<div class="tellrow"><div class="tellwhat"><b>${esc(rosterWhat(p.r, pl))}</b>${sub ? `<span class="tellchk mono">${esc(sub)}</span>` : ""}</div>` +
-      `<div class="tella"><button class="pick ghost" data-action="rostcheck" data-id="${esc(e.call)}">Check</button></div></div>`;
+    return tellPartHTML("For you to check", "call", rosterWhat(p.r, pl), [[sub, "tellchk"]], tellBtn("rostcheck", e.call, "Check", " primary"));
   }
   const u = e.undo && e.undo.roster;
   if (!u || !st.undo[u]) return "";
-  return `<div class="tellrow"><div class="tellwhat"><b>${esc(e.line)}</b></div>` +
-    `<div class="tella"><button class="textbtn" data-action="telundo" data-id="${esc(e.id)}">Undo</button></div></div>`;
+  return tellPartHTML("Just added", "call", e.line, [], tellBtn("telundo", e.id, "Undo") + tellBtn("telok", e.id, "Right", " primary"));
 }
 
 // ---- The check ----------------------------------------------------------------------------------------

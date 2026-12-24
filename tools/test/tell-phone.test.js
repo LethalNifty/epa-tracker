@@ -130,8 +130,8 @@ test("a revised schedule changes the shift Agenda has to its new hours and names
   await pick(h, "2026-11-09T14:06");
   assert.deepEqual(shifts(h), [[day[0], DAY.t, DAY.d, "08:00", "20:00", null, "Attendings Birch and Cole"], night]);
   const card = cardOf(week(h));
-  assert.match(card, new RegExp(`data-action="agopen" data-id="${day[0]}"><b>Changed: ICU day shift: HSC MICU, Sun 15 Nov, now 08:00 to 20:00\\. Attendings Birch and Cole</b>`),
-    "the row says what's new and opens the shift");
+  assert.match(card, /Just changed<[^]*>ICU day shift: HSC MICU<[^]*>Sun 15 Nov, 08:00 to 20:00<[^]*>Attendings Birch and Cole</, "the row says what's new");
+  assert.match(card, new RegExp(`data-action="agopen" data-id="${day[0]}">Fix<`), "and opens the shift");
   assert.equal(kept(h).added.length, 3, "the night that's the same adds no row");
   h.click("telundo", {id: r[0].id});
   assert.deepEqual(shifts(h), [day, night], "Undo puts back its old hours and names");
@@ -145,7 +145,7 @@ test("a shift whose start moved on a revised schedule moves, and isn't doubled",
   await shares(c, [{...DAY, s: "07:00", e: "19:00"}, {...NIGHT, s: "17:00"}]);
   await pick(h, "2026-11-09T14:06");
   assert.deepEqual(shifts(h), [[day[0], DAY.t, DAY.d, "07:00", "19:00", null, DAY.n], [night[0], NIGHT.t, NIGHT.d, "17:00", "08:00", "2026-11-21", NIGHT.n]]);
-  assert.match(cardOf(week(h)), /<b>Changed: ICU night shift: HSC MICU, Fri 20 Nov, now 17:00 to 08:00</);
+  assert.match(cardOf(week(h)), /Just moved<[^]*>ICU night shift: HSC MICU<[^]*>Fri 20 Nov, 17:00 to 08:00</);
 });
 
 test("a night cut short ends the same day, and an event over several days keeps its last", async () => {
@@ -183,7 +183,7 @@ test("an event said again takes on what's new about it, and at another time it's
   await pick(h, "2026-11-09T14:05");
   const has = () => h.saved().agenda.items.map(x => [x.id, x.s, x.e, x.n, x.al]), once = [["a1", "09:00", "10:00", "Bring the card · Ask about the crown", ["1w@19:00"]]];
   assert.deepEqual(has(), once, "the note you had stays");
-  assert.match(cardOf(week(h)), /<b>Changed: Dentist, Fri 13 Nov, now 09:00 to 10:00, new alerts\. Ask about the crown</);
+  assert.match(cardOf(week(h)), />Dentist<[^]*>Fri 13 Nov, 09:00 to 10:00<[^]*>[^<]*Ask about the crown[^<]*</);
   await files(c, [again], "The dentist again");
   await pick(h, "2026-11-09T14:06");
   assert.deepEqual(has(), once);
@@ -356,7 +356,7 @@ test("the test set runs from Settings and shows how Claude did", async () => {
 });
 
 // ---- The Claude added card ------------------------------------------------------------------------
-test("the card lists what was added today with Undo, and folds away after a day", async () => {
+test("the card lists what was added today in the order it was filed, and folds away after a day", async () => {
   const {c, h} = await tellPhone();
   const r = await files(c, [{kind: "event", t: "Flight", d: "2026-11-11", s: "09:35"},
     {kind: "todo", t: "Send the slides to Casey", d: "2026-11-10", s: "08:00", chk: true},
@@ -364,11 +364,10 @@ test("the card lists what was added today with Undo, and folds away after a day"
   await pick(h, "2026-11-09T14:05");
   const html = week(h), i = html.indexOf('<div class="card tellcard">'), card = cardOf(html);
   assert.ok(i > html.indexOf("</header>") && i < html.indexOf('class="card agnext"'), "under the header, before the rest of Week");
-  assert.match(card, /Claude added/);
-  const lines = ["Flight, Wed 11 Nov, 09:35", "To-do: Send the slides to Casey, Tue 10 Nov, 08:00", "Heidi idea, waits for the desktop"];
+  const lines = ["Flight", "Wed 11 Nov, 09:35", "Send the slides to Casey", "Tue 10 Nov, 08:00", "Heidi idea, waits for the desktop"];
   assert.deepEqual(lines.map(l => card.indexOf(l)).every((x, k, a) => x > 0 && (k === 0 || x > a[k - 1])), true, "in the order Claude filed them");
-  for (const x of r) assert.match(card, new RegExp(`data-action="telundo" data-id="${x.id}">Undo<`));
-  assert.match(card, /Tue 10 Nov, 08:00<\/b><\/button><span class="tellchk mono">Check this<\/span>/);
+  for (const x of r) assert.match(card, new RegExp(`data-action="telok" data-id="${x.id}">Right<`));
+  assert.match(card, /Tue 10 Nov, 08:00 \(tomorrow\)<\/p>[^]*<p class="tellchk">Check the day and time<\/p>/);
   assert.doesNotMatch(card, /\(check this\)/);
   // An event or to-do opens from its row.
   assert.match(card, new RegExp(`data-action="agopen" data-id="${r[0].id}"`));
@@ -387,7 +386,7 @@ test("a scope case and a which-one question wait on the card until you deal with
   let card = cardOf(week(h));
   assert.match(card, new RegExp(`data-action="telscope" data-id="${r[0].id}"`));
   assert.match(card, new RegExp(`data-action="telpick" data-id="${r[1].id}"`));
-  assert.doesNotMatch(card, /Note: The clinic parking/);
+  assert.doesNotMatch(card, /The clinic parking/);
   // Check in Endo hands the words to the Case box, and the row goes.
   h.click("telscope", {id: r[0].id});
   assert.equal(h.val("scopeCap.text"), "Colonoscopy, two small polyps taken with a cold snare");
@@ -395,7 +394,7 @@ test("a scope case and a which-one question wait on the card until you deal with
   // The answer shows for a day from now, with Undo.
   h.click("telpick", {id: r[1].id, item: "a2"});
   card = cardOf(h.html());
-  assert.match(card, /Moved: Dentist to Fri 20 Nov, 11:00/);
+  assert.match(card, /Just moved<[^]*>Dentist<[^]*>Fri 20 Nov, 11:00 to 12:00<[^]*>Was Fri 20 Nov, 09:00 to 10:00</);
   assert.match(card, new RegExp(`data-action="telundo" data-id="${r[1].id}"`));
   // However much comes after, a row still waiting is kept.
   const k = kept(h);
@@ -448,7 +447,7 @@ test("picking which dentist applies the change to that one", async () => {
   assert.deepEqual([by("a1").s, by("a2").s, by("a2").e], ["09:00", "11:00", "12:00"]);
   card = cardOf(h.html());
   assert.doesNotMatch(card, new RegExp(`data-id="${r[0].id}" data-item`));
-  assert.match(card, /Moved: Dentist cleaning to Fri 20 Nov, 11:00/);
+  assert.match(card, /Just moved<[^]*>Dentist cleaning<[^]*>Fri 20 Nov, 11:00 to 12:00</);
   // Neither: nothing changes and the question goes.
   h.click("telpick", {id: r[1].id, item: ""});
   assert.deepEqual(h.saved().agenda.items.map(x => x.id), ["a1", "a2"]);
@@ -461,7 +460,7 @@ test("a scope case opens the Endo check with its words", async () => {
   const {c, h} = await tellPhone();
   const r = await files(c, [{kind: "scope", text: "Colonoscopy, two polyps, cold snare"}], "Scope case: colonoscopy, two polyps, cold snare");
   await pick(h, "2026-11-09T14:05");
-  assert.match(cardOf(week(h)), new RegExp(`Scope case, check it in Endo[\\s\\S]*?data-action="telscope" data-id="${r[0].id}">Check in Endo<`));
+  assert.match(cardOf(week(h)), new RegExp(`Scope case<[^]*?data-action="telscope" data-id="${r[0].id}">Check in Endo<`));
   h.click("telscope", {id: r[0].id});
   assert.equal(h.val("scopeSheet.kind"), "capture");
   assert.deepEqual([h.val("scopeCap.text"), h.val("scopeCap.day")], ["Colonoscopy, two polyps, cold snare", "2026-11-09"]);

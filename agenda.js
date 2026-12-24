@@ -247,6 +247,8 @@ function agRepWords(it) {
   if (it.rep === "m" && it.nth) w = `${it.nth.n === -1 ? "Last" : AG_ORD[it.nth.n]} ${DAY[it.nth.wd]} ${k > 1 ? `every ${k} months` : "monthly"}`;
   return w;
 }
+// The same inside a sentence: "weekly", "every 2 weeks", "Mon, Wed and Fri".
+const agRepSay = it => agRepWords(it).replace(/^(?:Every|Daily|Weekly|Monthly|Yearly|Last)\b/, w => w.toLowerCase());
 // How the event covers a day, or null: from and to ("24:00" when it runs on
 // past midnight), cont when it started on an earlier day, more when it goes on.
 function agSpan(it, iso) {
@@ -449,6 +451,49 @@ function agRemoveNote(id) {
   if (a.notes.length === n) return false;
   Store.save();
   return true;
+}
+
+// ---- One thing, three kinds -----------------------------------------------------------------
+// An event, a to-do or a note stays the same thing when it's made into another
+// kind: its id keeps its characters, after an a for one with a day and an n for a
+// note, so what was said about it later still finds it.
+const agItemId = id => "a" + id.slice(1), agNoteId = id => "n" + id.slice(1);
+// One by either id: a copy, or null. A note has no day (d).
+function agThing(id) {
+  const a = agState(), x = a.items.find(y => y.id === id) || a.notes.find(y => y.id === agNoteId(id));
+  return x ? JSON.parse(JSON.stringify(x)) : null;
+}
+// Makes it x (null: gone), in its place in the list if it was there.
+function agPut(id, x) {
+  const a = agState(), put = (list, key, y) => { const i = list.findIndex(z => z.id === key); if (i >= 0) list.splice(i, 1, ...(y ? [y] : [])); else if (y) list.push(y); };
+  put(a.items, agItemId(id), x && x.d ? x : null);
+  put(a.notes, agNoteId(id), x && !x.d ? x : null);
+  if (a.notes.length > AG_NOTES_MAX) a.notes.splice(0, a.notes.length - AG_NOTES_MAX);
+  Store.save();
+}
+// The one with this id as a sheet left it: f is an event's or a to-do's fields,
+// or a note's words alone (t, no day). As another kind it keeps its id, unless
+// another has it by then; a note with more words than an event's Note can hold
+// stays too, so none is lost. Returns its id, or null.
+function agTurn(id, f) {
+  const a = agState(), was = agThing(id), words = (f.t || "").trim().slice(0, AG_NOTE_T), ts = was && was.ts || new Date().toISOString();
+  if (!was || !words) return null;
+  if (f.d && was.d) return agUpdate(id, f) ? id : null;
+  if (!f.d && !was.d) { a.notes.find(y => y.id === was.id).t = words; Store.save(); return was.id; }
+  const list = f.d ? a.items : a.notes, taken = new Set(list.map(x => x.id)), stays = !was.d && was.t.length > AG_N_MAX, own = f.d ? agItemId(id) : agNoteId(id);
+  const nid = !stays && !taken.has(own) ? own : f.d ? agNewId(taken) : agNoteNewId(taken);
+  const x = f.d ? agItemClean({...f, id: nid, ts}) : {id: nid, t: words, ts};
+  if (!x) return null;
+  if (was.d) a.items = a.items.filter(y => y.id !== id);
+  else if (!stays) a.notes = a.notes.filter(y => y.id !== was.id);
+  agPut(nid, x);
+  return nid;
+}
+// A note's words as a name and its details: the first line, and the rest; the
+// start of a first line too long for a name, with every word in the details.
+function agSplit(words) {
+  const [t, ...rest] = words.trim().split("\n").map(l => l.trim()).filter(Boolean), all = [t, ...rest].join(" · ");
+  return !t ? {t: "", n: ""} : t.length <= AG_T_MAX ? {t, n: rest.join(" · ").slice(0, AG_N_MAX)} : {t: t.slice(0, AG_T_MAX).trim(), n: all.slice(0, AG_N_MAX)};
 }
 const agSnapshot = () => JSON.parse(JSON.stringify(agState()));
 function agRestore(snap) { Store.state.agenda = agClean(snap); Store.save(); }

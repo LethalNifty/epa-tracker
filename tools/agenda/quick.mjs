@@ -252,6 +252,13 @@ function missed(items, out, text) {
 function fixOf(x, text, said, last, same) {
   const once = ONCE.test(plain(text)), out = {}, becomes = ["event", "todo", "note"].includes(x.becomes) ? x.becomes : null;
   const m = meaning({...x, kind: "fix", ...(once ? {repeat: ""} : {})}, text, said, {alone: true, from: last.d});
+  // An hour with no am or pm, on the same day, stays in the half of the day it was in: "8 PM", then
+  // "no, 8:30". Never to the early morning unless it was there (08:00 may only be a to-do's own).
+  if (m.s !== null && last.s && !(m.d && m.d !== last.d) && (timeOf(str(x.time)) || {}).bare) {
+    const was = minutes(last.s), twin = (m.s + 720) % 1440, by = Math.abs(m.s - was) > 180 && Math.abs(twin - was) <= 180 && (twin > m.s || was < 420) ? twin - m.s : 0;
+    m.s += by;
+    if (by && m.e != null) m.e = (m.e + by + 1440) % 1440;
+  }
   if (becomes && becomes !== last.kind) out.becomes = becomes;
   if (x.kind === "fix" && m.title && !same) out.t = m.title;
   if (m.d && m.d !== last.d && !m.rep) out.d = m.d;
