@@ -101,6 +101,8 @@ test("a correction says only what changes", async () => {
   // Just once, or don't repeat it: the repeat goes.
   assert.deepEqual(await heard([{kind: "fix", repeat: "just once"}], "No, just once", {...DENTIST, rep: "w"}), {fix: {rep: null}});
   assert.deepEqual(await heard([{kind: "fix"}], "Don't repeat it", {...DENTIST, rep: "w"}), {fix: {rep: null}});
+  assert.deepEqual(await heard([{kind: "fix"}], "Make it all day", DENTIST), {fix: {s: null}});
+  assert.deepEqual(await heard([{kind: "fix", day: "all day"}], "No, it's an all-day thing", DENTIST), {fix: {s: null}});
   for (const t of ["Hmm", "No, that's wrong"]) assert.deepEqual(await heard([{kind: "fix"}], t, DENTIST), {ask: "fix"}, t);
 });
 

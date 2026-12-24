@@ -92,6 +92,7 @@ const CLAUDES = /^(?:pearl|teaching point|(?:gi hub|heidi|app) idea|idea for|sco
 const UNDO = /^(?:(?:oh|no|wait|actually|sorry|okay|ok|please|just|can you|could you) )*(?:(?:undo|scratch|cancel|delete|remove|forget|scrap|bin)(?: (?:that|it|this|that one|this one|the last one|the change))?|never ?mind(?: that)?|(?:put|take|change) (?:it|that)(?: (?:back|out|off|away)){1,2}|go back)(?: please| again)?$/;
 // "Just once", "don't repeat it": the repeat goes.
 const ONCE = /\b(?:just|only) (?:the )?once\b|\b(?:doesn't|does not|don't|do not|shouldn't|should not|not) repeat(?:ing)?\b|\bno repeats?\b|\bstop repeating\b/;
+const ALLDAY = /\ball[- ]day\b/;
 const tokens = s => plain(s).match(/[a-z']+|\d+/g) || [];
 const CLINICAL = "(?:biops(?:y|ies)|results?|scope|colonoscopy|gastroscopy|egd|ercp|ct|mri|ultrasound|labs?|blood ?work|pathology|path|chart|consult|referral|admission|discharge|follow ?up|imaging|scan|calprotectin|hemoglobin)";
 const EPONYM = "(?:Crohn|Barrett|Wilson|Whipple|Gilbert|Hirschsprung|Zenker|Meckel|Lynch|Mallory|Schatzki|Cowden|Addison|Cushing|Behcet|Sjogren|Graves|Parkinson|Alzheimer|Child|Mayo|Forrest|Rome|Vienna|Montreal|Baveno)";
@@ -164,7 +165,7 @@ const fits = (d, rep) => rep.nth ? d === rep.d : rep.days ? rep.days.includes(we
 // ---- All of it --------------------------------------------------------------------------------------------
 // What to do with something said, given the AI's items: one of
 //   {file: [results]}   sure enough to save (chk on one: worth a look)
-//   {fix: {...}}        changes to what was just saved: t, d, s, e, rep (null: none any more), al, becomes, chk
+//   {fix: {...}}        changes to what was just saved: t, d, s (null: all day), e, rep (null: none any more), al, becomes, chk
 //   {undo: true}        take back what was just done; {cut: true}: take the thing itself out
 //   {ask: "what"}       too little to go on ("7 AM"); "when": no day or time for title;
 //                       "fix": a correction that changes nothing; "undo": nothing to take back
@@ -250,6 +251,7 @@ function fixOf(x, text, said, last, same) {
   if (x.kind === "fix" && m.title && !same) out.t = m.title;
   if (m.d && m.d !== last.d && !m.rep) out.d = m.d;
   if (m.s !== null && hm(m.s) !== last.s) out.s = hm(m.s);
+  else if (m.s === null && last.s && last.kind === "event" && ALLDAY.test(plain(text))) { out.s = null; m.chk = false; }
   if (m.e != null) out.e = hm(m.e % 1440);
   if (m.rep) { out.rep = m.rep; if (m.d && m.d !== last.d && saysDay(text)) out.d = m.d; }
   if (once && last.rep) out.rep = null;

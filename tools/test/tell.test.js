@@ -467,7 +467,7 @@ test("Claude's reminders are kept only in GI Hub's own words: none said is none 
 });
 
 test("before GI Hub picks it up, an alert at the start goes at the start, and one on the day at or after the start never goes", async () => {
-  const {pendingAlerts} = await mod("tell.mjs");
+  const {alertsNow} = await mod("talk.mjs"), pendingAlerts = (rs, now) => alertsNow(null, rs, now).pending;
   const r = {id: "a0000000001", kind: "event", t: "Huddle", d: "2026-11-12", s: "09:00", al: ["0d@09:00", "0"], said: AT, off: -300};
   const s = Date.UTC(2026, 10, 12, 14);
   assert.deepEqual(pendingAlerts([r], NOW), [{t: s, kind: "ev", s, id: "a0000000001@2026-11-12", w: "Huddle"}]);
