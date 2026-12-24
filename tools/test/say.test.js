@@ -125,7 +125,17 @@ test("a question says what came through, and what it needs", async () => {
   assert.deepEqual(sayWhich("vet", {to: {e: "17:30"}}, C).lines, ["Which vet?", "To end at 17:30."]);
   assert.deepEqual(sayWhich("vet", {cancel: true}, C).lines, ["Which vet?", "To cancel."]);
   assert.deepEqual(sayNone("haircut").lines, ["No \"haircut\" in GI Hub", "Nothing by that name in the next 90 days."]);
+  assert.deepEqual(sayNone("haircut", true).lines, ["No other \"haircut\" in GI Hub", "Nothing else by that name in the next 90 days."]);
   assert.deepEqual(sayRepeats({...DENTIST, t: "Book club", rep: "w"}).lines, ["Book club repeats", "The double tap only changes things that come once. Open it in GI Hub to change or skip it."]);
+});
+
+test("one thing in a list, a scrap in the bin, and what's only undone in GI Hub", async () => {
+  const {sayOne, sayBin, sayThere} = await say();
+  assert.equal(sayOne(DENTIST, C), "Dentist, Fri 8 Jan, 09:30");
+  assert.equal(sayOne({...DENTIST, d: "2027-01-06"}, C), "Dentist, Wed 6 Jan, 09:30 (tomorrow)");
+  assert.deepEqual(sayBin("  7 AM. ").lines, ["Taken out", "7 AM."]);
+  assert.equal(sayBin("x".repeat(300)).lines[1].length, 120);
+  assert.deepEqual(sayThere().lines, ["Undo that one in GI Hub", "The double tap can't take back what Claude filed there."]);
 });
 
 test("what's left for Claude says why, and when", async () => {
@@ -133,6 +143,33 @@ test("what's left for Claude says why, and when", async () => {
   assert.deepEqual(sayClaude("swap").lines, ["Left for Claude", "It's about call. Claude files it in a few minutes."]);
   for (const [why, a] of [["pearl", "It's a pearl."], ["idea", "It's an idea."], ["scope", "It's a scope case."], ["down", "The quick part didn't answer."], ["mixed", "It needs a closer read."], ["unsure", "It needs a closer read."]])
     assert.deepEqual(sayClaude(why).lines, ["Left for Claude", a + " Claude files it in a few minutes."]);
+});
+
+test("what was done, whatever it was: each thing before and after", async () => {
+  const {sayDone, sayUndone, sayAdded, sayChanged, sayCut, sayHave, sayBack} = await say();
+  const later = {...DENTIST, s: "09:45"}, vet = {id: "a6", kind: "event", t: "Vet", d: "2027-01-11", s: "16:00"};
+  const add = x => ({id: x.id, was: null, now: x}), gone = x => ({id: x.id, was: x, now: null});
+  assert.deepEqual(sayDone([add(DENTIST)], C), sayAdded([DENTIST], C));
+  assert.deepEqual(sayDone([{...add(DENTIST), chk: true}], C), sayAdded([{...DENTIST, chk: true}], C));
+  assert.deepEqual(sayDone([{id: "a1", was: DENTIST, now: later}], C), sayChanged(DENTIST, later, C));
+  assert.deepEqual(sayDone([{id: "a1", was: DENTIST, now: later, chk: true}], C).lines.at(-1), "Check the day and time");
+  assert.deepEqual(sayDone([gone(DENTIST)], C), sayCut(DENTIST, C, true));
+  assert.deepEqual(sayDone([{id: "a1", was: DENTIST, now: DENTIST}], C), sayHave(DENTIST, C));
+  assert.deepEqual(sayDone([add(DENTIST), add(vet)], C).lines[0], "2 things added");
+  assert.deepEqual(sayDone([add(DENTIST), gone(PARKING), {id: "a6", was: vet, now: {...vet, d: "2027-01-12"}}, {id: "a6", was: vet, now: {...vet, e: "17:00"}}, {id: "a1", was: DENTIST, now: DENTIST}], C).lines,
+    ["5 things done", "Event: Dentist, Fri 8 Jan, 09:30", "Cancelled: Pay the parking", "Moved: Vet, Tue 12 Jan, 16:00", "Changed: Vet, Mon 11 Jan, 16:00 to 17:00", "Already there: Dentist, Fri 8 Jan, 09:30"]);
+  // Taken back: what was added goes, what had gone comes back, what changed is as it was.
+  assert.deepEqual(sayUndone([gone(DENTIST)], C), sayCut(DENTIST, C));
+  assert.deepEqual(sayUndone([add(DENTIST)], C), sayBack(DENTIST, C, null));
+  assert.deepEqual(sayUndone([{id: "a1", was: later, now: DENTIST}], C), sayBack(DENTIST, C, later));
+  assert.deepEqual(sayUndone([gone(DENTIST), gone(vet)], C).lines, ["2 things taken out", "Dentist, Fri 8 Jan, 09:30", "Vet, Mon 11 Jan, 16:00"]);
+  assert.deepEqual(sayUndone([gone(DENTIST), {id: "a6", was: {...vet, d: "2027-01-12"}, now: vet}, add(PARKING)], C).lines,
+    ["Put back as it was", "Taken out: Dentist, Fri 8 Jan, 09:30", "Back: Vet, Mon 11 Jan, 16:00", "Back: Pay the parking, Mon 1 Feb, then the 1st of each month"]);
+});
+
+test("what's too old to change from here says where to", async () => {
+  const {sayOld} = await say();
+  assert.deepEqual(sayOld().lines, ["That was too long ago", "Open GI Hub to change it."]);
 });
 
 test("as a notification: the name in the title, the rest under it", async () => {

@@ -5,6 +5,7 @@
 // the clock it was said by, in minutes from UTC.
 import {DAY, MINUTE, alertsOf, dayMs, instant} from "./items.mjs";
 import {addDays, dayOf, dayWords, plain, repWords, startsOn, timeOf} from "./words.mjs";
+import {still} from "./talk.mjs";
 
 const KIND = {event: "Event", todo: "To-do", note: "Note"}, A_KIND = {event: "an event", todo: "a to-do", note: "a note"};
 const REPEATS = {d: ["daily", "days"], w: ["weekly", "weeks"], m: ["monthly", "months"], y: ["yearly", "years"]};
@@ -73,13 +74,17 @@ const CHECK = "Check the day and time";
 // The headline goes with the name in a notification's title; body says how many lines that takes up.
 const told = (head, x, rest, chk) => ({lines: [head, name(x), ...rest, ...(chk ? [CHECK] : [])], title: `${head}: ${name(x)}`, body: 2});
 const brief = (x, c) => name(x) + (x.kind === "note" ? "" : ", " + span(x, c, shown(x, c)) + (x.rep ? ", then " + repWords(x) : near(x.d, c) ? ` (${near(x.d, c)})` : ""));
+// One line of several: its name and when.
+export const sayOne = brief;
+// Several: counted, then a line each.
 const SEVERAL = 6;
-// Added: one thing in full, several counted and then a line each. chk on one: it's worth a look.
+const rows = (head, list) => ({lines: [head, ...list.slice(0, SEVERAL), ...(list.length > SEVERAL ? [`and ${list.length - SEVERAL} more`] : [])]});
+const added = (x, c) => `${KIND[x.kind]}: ${brief(x, c)}${x.chk ? " (check this)" : ""}`;
+// Added. chk on one: it's worth a look.
 export function sayAdded(xs, c) {
   const [x] = xs;
-  if (xs.length === 1) return x.kind === "note" ? told("Note kept", x, [alertWords(x, c)]) : told(`${KIND[x.kind]} added${repeats(x)}`, x, [when(x, c), alertWords(x, c)], x.chk);
-  const rows = xs.slice(0, SEVERAL).map(y => `${KIND[y.kind]}: ${brief(y, c)}${y.chk ? " (check this)" : ""}`);
-  return {lines: [`${xs.length} things added`, ...rows, ...(xs.length > SEVERAL ? [`and ${xs.length - SEVERAL} more`] : [])]};
+  if (xs.length > 1) return rows(`${xs.length} things added`, xs.map(y => added(y, c)));
+  return x.kind === "note" ? told("Note kept", x, [alertWords(x, c)]) : told(`${KIND[x.kind]} added${repeats(x)}`, x, [when(x, c), alertWords(x, c)], x.chk);
 }
 // Changed: old and x, the thing before and after.
 export function sayChanged(old, x, c, chk = false) {
@@ -87,14 +92,14 @@ export function sayChanged(old, x, c, chk = false) {
   if (x.kind === "note") return told("Note changed", x, [alertWords(x, c)]);
   // The day and times it was, when those are what changed: the times alone on the same day.
   const now = span(x, c), before = span(old, c), day = far(old.d, c) + ", ", was = now === before || old.rep || x.rep ? "" : old.d === x.d && before.startsWith(day) ? before.slice(day.length) : before;
-  const added = !old.e && x.e && now.startsWith(before);
+  const more = !old.e && x.e && now.startsWith(before);
   const head = `${KIND[x.kind]} ${x.d !== old.d && !x.rep && !old.rep ? "moved" : "changed"}${repeats(x)}`, t = name(x) + (x.t !== old.t ? ` (was ${name(old)})` : "");
-  const lines = [head, t, when(x, c, added ? "" : was) + (old.rep && !x.rep ? ", just once" : ""), alertWords(x, c), ...(chk ? [CHECK] : [])];
+  const lines = [head, t, when(x, c, more ? "" : was) + (old.rep && !x.rep ? ", just once" : ""), alertWords(x, c), ...(chk ? [CHECK] : [])];
   return {lines, title: `${head}: ${name(x)}`, body: 2};
 }
 // Taken out: what was just added, or (cancel) something that was there.
 export const sayCut = (x, c, cancel = false) => x.rep && !cancel ? {lines: ["Taken out, with all its repeats", name(x)]}
-  : {lines: [cancel ? `${KIND[x.kind]} cancelled` : "Taken out", x.d ? brief({...x, rep: undefined}, c) : name(x)]};
+  : {lines: [cancel ? `${KIND[x.kind]} cancelled` : "Taken out", out(x, c)]};
 // Put back as it was: from, what it had been changed to, or null when it had gone.
 export function sayBack(x, c, from) {
   const rest = x.kind === "note" ? [alertWords(x, c)] : [when(x, c), alertWords(x, c)];
@@ -102,8 +107,28 @@ export function sayBack(x, c, from) {
   if (from.kind !== x.kind) return told(`Back to ${A_KIND[x.kind]}`, x, rest);
   return x.kind === "note" || span(from, c) === span(x, c) ? told("Changed back", x, rest) : told(`Back to ${span(x, c)}`, x, [alertWords(x, c)]);
 }
+// Whatever was done, each {was, now, chk?} the thing before and after (talk.mjs).
+const out = (x, c) => x.d ? brief({...x, rep: undefined}, c) : name(x);
+export function sayDone(dids, c) {
+  const [d] = dids, x = y => ({...y.now, ...(y.chk ? {chk: true} : {})});
+  if (dids.every(y => !y.was)) return sayAdded(dids.map(x), c);
+  if (dids.length === 1) return !d.now ? sayCut(d.was, c, true) : still(d) ? sayHave(d.now, c) : sayChanged(d.was, d.now, c, d.chk);
+  return rows(`${dids.length} things done`, dids.map(y => !y.was ? added(x(y), c) : !y.now ? `Cancelled: ${y.was.rep ? name(y.was) : out(y.was, c)}`
+    : `${still(y) ? "Already there" : y.was.d !== y.now.d ? "Moved" : "Changed"}: ${brief(y.now, c)}${y.chk ? " (check this)" : ""}`));
+}
+// The same taken back: was, what it had been made, and now, as it was before that.
+export function sayUndone(dids, c) {
+  const [d] = dids;
+  if (dids.length === 1) return d.now ? sayBack(d.now, c, d.was) : sayCut(d.was, c);
+  if (dids.every(y => !y.now)) return rows(`${dids.length} things taken out`, dids.map(y => out(y.was, c)));
+  return rows("Put back as it was", dids.map(y => y.now ? `Back: ${brief(y.now, c)}` : `Taken out: ${out(y.was, c)}`));
+}
 export const sayHave = (x, c) => told("Already in GI Hub", x, [when(x, c), alertWords(x, c)]);
 export const sayGone = t => ({lines: ["Nothing changed", `${t || "That"} isn't in GI Hub any more.`]});
+// Something Claude hasn't filed yet, dropped; and something Claude filed that only GI Hub can take back.
+export const sayBin = text => ({lines: ["Taken out", cut(text.trim(), 120)]});
+export const sayThere = () => ({lines: ["Undo that one in GI Hub", "The double tap can't take back what Claude filed there."]});
+export const sayOld = () => ({lines: ["That was too long ago", "Open GI Hub to change it."]});
 
 // ---- What it needs to know ------------------------------------------------------------------------------------------
 // kept: the words wait as a note until it's answered, which a notification says, having nothing to tap.
@@ -120,11 +145,12 @@ export function sayWhich(m, r, c) {
   const to = r.to || {};
   return {lines: [`Which ${m}?`, "To " + (r.cancel ? "cancel" : to.d ? `move to ${far(to.d, c)}${to.s ? ", " + to.s : ""}` : to.s ? "move to " + to.s : "end at " + to.e) + "."], kept: true};
 }
-export const sayNone = m => ({lines: [`No "${m}" in GI Hub`, "Nothing by that name in the next 90 days."], kept: true});
+// other: after a list with none of the ones meant.
+export const sayNone = (m, other = false) => ({lines: [`No ${other ? "other " : ""}"${m}" in GI Hub`, `Nothing ${other ? "else " : ""}by that name in the next 90 days.`], kept: true});
 export const sayRepeats = x => ({lines: [`${name(x)} repeats`, "The double tap only changes things that come once. Open it in GI Hub to change or skip it."], kept: true});
 
 // ---- Left for Claude --------------------------------------------------------------------------------------------------
-const WHY = {swap: "It's about call.", pearl: "It's a pearl.", idea: "It's an idea.", scope: "It's a scope case.", down: "The quick part didn't answer."};
+const WHY = {swap: "It's about call.", pearl: "It's a pearl.", idea: "It's an idea.", scope: "It's a scope case.", long: "It's a long one.", down: "The quick part didn't answer."};
 export const sayClaude = why => ({lines: ["Left for Claude", `${WHY[why] || "It needs a closer read."} Claude files it in a few minutes.`]});
 
 // ---- As a notification --------------------------------------------------------------------------------------------------

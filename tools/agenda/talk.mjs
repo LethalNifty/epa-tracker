@@ -53,8 +53,10 @@ export function haveClean(raw) {
 export const itemOf = r => { const x = {id: r.id, kind: r.kind}; for (const k of [...PARTS, "auto"]) if (r[k] !== undefined && r[k] !== null) x[k] = r[k]; return x; };
 const about = r => ADDS.includes(r.kind) ? r.id : r.on || null;
 // Fields set on a thing; null clears one.
-const put = (x, to) => { const y = {...x, ...to}; for (const k of Object.keys(y)) if (y[k] === null || y[k] === undefined) delete y[k]; return y; };
+export const put = (x, to) => { const y = {...x, ...to}; for (const k of Object.keys(y)) if (y[k] === null || y[k] === undefined) delete y[k]; return y; };
 const differ = (a, b) => { const to = {}; for (const k of ["kind", ...PARTS]) if (!same(a[k], b[k])) to[k] = b[k] === undefined ? null : b[k]; return to; };
+// Whether something done ({was, now}) left the thing as it was.
+export const still = d => !!d.was && !!d.now && !Object.keys(differ(d.was, d.now)).length;
 // Everything GI Hub has or is about to, by id. have null: a phone that never
 // says, so what was filed is all there is; otherwise what it confirmed is in have.
 export function known(have, results) {
@@ -83,26 +85,31 @@ function next(x, today) {
 // its name; or, when none is that, every word of its name was said ("the vet
 // visit"). From today to 90 days ahead, soonest first: one, those that come
 // once, and rep, those that repeat.
+const inName = (x, said) => said.length > 0 && said.every(w => x.t.toLowerCase().includes(w));
+const allSaid = (x, said) => { const own = nameWords(x.t); return own.length > 0 && own.every(w => said.includes(w)); };
+export const calls = (x, words) => { const said = nameWords(words); return !!x.t && (inName(x, said) || allSaid(x, said)); };
 export function match(map, words, today) {
   const said = nameWords(words), out = {one: [], rep: []};
-  if (!said.length) return out;
   const near = [...map.values()].filter(x => x.t && x.kind !== "note").map(x => ({x, on: next(x, today)})).filter(y => y.on);
-  let found = near.filter(({x}) => said.every(w => x.t.toLowerCase().includes(w)));
-  if (!found.length) found = near.filter(({x}) => { const own = nameWords(x.t); return own.length && own.every(w => said.includes(w)); });
+  let found = near.filter(({x}) => inName(x, said));
+  if (!found.length) found = near.filter(({x}) => allSaid(x, said));
   found.sort((a, b) => (a.on + (a.x.s || "") < b.on + (b.x.s || "") ? -1 : 1));
   for (const {x} of found) out[x.rep ? "rep" : "one"].push(x);
   return out;
 }
 // The one GI Hub has already that a filed thing is (the same name, day and
-// start), and what this one adds to it (more, null for nothing); or null.
+// start), and what this one adds to it (more, null for nothing); or null. A
+// time of something that repeats is one it has, and nothing is added to it.
 export function twin(map, r) {
   const name = x => String(x.t || "").trim().toLowerCase();
   for (const x of map.values()) {
-    if (x.kind !== r.kind || r.kind === "note" || name(x) !== name(r) || x.d !== r.d || (x.s || null) !== (r.s || null)) continue;
+    if (x.kind !== r.kind || r.kind === "note" || name(x) !== name(r) || (x.s || null) !== (r.s || null)) continue;
+    if (x.rep && !r.rep && x.d !== r.d && startsOn(x, r.d)) return {x, more: null};
+    if (x.d !== r.d) continue;
     const more = {};
     for (const k of ["e", "d2", "al"]) if (r[k] && !same(r[k], x[k])) more[k] = r[k];
     if (r.rep && REPEAT.some(k => !same(r[k], x[k]))) for (const k of REPEAT) if (r[k] || x[k]) more[k] = r[k] || null;
-    if (r.n && !(x.n || "").includes(r.n)) more.n = r.n;
+    if (r.n && !(x.n || "").includes(r.n)) more.n = [x.n, r.n].filter(Boolean).join("\n");
     return {x, more: Object.keys(more).length ? more : null};
   }
   return null;

@@ -53,15 +53,24 @@ test("the AI is told only what was said, and what was just saved when something 
   assert.equal(user2.content, 'Just saved: event "Dentist", Fri 8 Jan, 09:30. Said: "no, 9:45"');
   assert.equal(lastWords({kind: "todo", t: "Groceries", d: "2027-01-06", s: "08:00"}), 'to-do "Groceries", Wed 6 Jan, 08:00');
   assert.equal(lastWords({kind: "note", t: "The gate code is on the fridge"}), 'note "The gate code is on the fridge"');
-  // The rest of something asked about goes with what was asked about, a day or time last.
-  assert.equal(messages("Call the pharmacy", {scrap: "7 AM"})[1].content, 'Said: "Call the pharmacy, 7 AM"');
-  assert.equal(messages("Thursday at 3", {scrap: "I have a meeting with Quill."})[1].content, 'Said: "I have a meeting with Quill, Thursday at 3"');
 });
 
 test("an answer is read as JSON alone, in a fence, after thinking, or with a bracket too many", async () => {
   const {readAnswer} = await quick(), items = [{kind: "event", title: "A {b} \"c\""}], j = JSON.stringify({items});
   for (const a of [j, "```json\n" + j + "\n```", "<think>{no}</think>" + j, j + "}", {items}]) assert.deepEqual(readAnswer(a), items);
   for (const a of ["", null, undefined, "sorry", "{\"items\":", "{\"thing\":1}", {}, 7]) assert.equal(readAnswer(a), null);
+});
+
+test("the rest of something said joins what came through, once", async () => {
+  const {whole, covers, takesBack} = await quick();
+  assert.equal(whole("Call the pharmacy", "7 AM"), "Call the pharmacy, 7 AM");
+  assert.equal(whole("Thursday at 3", "I have a meeting with Quill."), "I have a meeting with Quill, Thursday at 3");
+  // Said again in full, it's already all there.
+  assert.equal(whole("Call the pharmacy tomorrow at 7 AM.", "7 am"), "Call the pharmacy tomorrow at 7 AM.");
+  assert.equal(whole("  Buy  milk ", ""), "Buy milk");
+  for (const [a, b, c] of [["Call the pharmacy at 7 AM", "7 AM", true], ["Call the pharmacy", "7 AM", false], ["Meet at 7 PM", "7 AM", false], ["anything", "", false]]) assert.equal(covers(a, b), c, a);
+  assert.equal(takesBack("Never mind"), true);
+  assert.equal(takesBack("Call the pharmacy"), false);
 });
 
 test("a patient's name never stays, and a disease named for someone does", async () => {

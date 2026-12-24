@@ -7,16 +7,21 @@
 //
 // Storage:
 //   keys     {shortcut, claude}: SHA-256 fingerprints of the keys Settings made
-//   inbox    [{id, text | file, said, off, got, test?}]: what waits for Claude. said
+//   inbox    [{id, text | file, said, off, got, test?, re?, after?}]: what waits for Claude. said
 //            is the phone's clock with its offset, off that offset in minutes;
 //            file {type, size} is a picture, PDF or spreadsheet shared to Add to GI Hub, its
-//            bytes in KV under file:<id> (worker.mjs), 3 days at most
+//            bytes in KV under file:<id> (worker.mjs), 3 days at most; re, what was
+//            said before that this answers, and after what that was filed as (reply.mjs)
+//   have     what the phone says GI Hub has: its events and to-dos, no details and no notes
+//            (talk.mjs). Without it nothing is answered on the spot
+//   talk     what was said in the last day, what came of it and the buttons it offers (reply.mjs)
 //   seen     {hash: {at, id}}: what was said lately, so a resend from Reminders is one item
 //   run      {at, took, tries, next, err, fails, firing}: Claude's run
-//   results  [{id, item, kind, ..., said, off, line, at, with?, keep?, ack?}]: what
-//            Claude filed, until the phone confirms it (and ten minutes more), 200
+//   results  [{id, item, kind, ..., said, off, line, at, with?, keep?, out?, ack?}]: what
+//            was filed, until the phone confirms it (and ten minutes more), 200
 //            at most. with: the other items it came from (one share's sheets);
-//            keep: the shared files the phone keeps with it (call sheets)
+//            keep: the shared files the phone keeps with it (call sheets); out: the
+//            phone has been given it, so it can't change any more
 //   tests    {item id: results}, testIds [item id by place in the set], testSheet
 //            {hsc, stb}: the items the made-up sheets went in as: the test run
 //   last     when Claude last filed anything
@@ -25,8 +30,10 @@
 // Worker matched the phone's token, "worker" for the Worker's own calls; fp is
 // the SHA-256 of any other bearer key. The answer is {status, data}.
 import {TELL_TESTS, TELL_SHEET, TELL_SHIFTS, tellScore} from "./tell-tests.mjs";
-import {DAY, ITEM_ID, MINUTE, TEXT_MAX, list, pad, rec, resultClean, str, tellId} from "./items.mjs";
-import {alertsNow} from "./talk.mjs";
+import {DAY, ITEM_ID, MINUTE, TEXT_MAX, list, rec, resultClean, saidAt, str, tellId} from "./items.mjs";
+import {alertsNow, haveClean} from "./talk.mjs";
+import {covers, takesBack, whole} from "./quick.mjs";
+import {answerOf, filed, heard, lastRec, lastSaid, pushOf, recordOf, tapped} from "./reply.mjs";
 export {resultClean, resultLine, tellId} from "./items.mjs";
 
 const INBOX_MAX = 50, SEEN_KEEP = 3 * DAY, UNREAD = "A shared file Claude couldn't read";
@@ -41,12 +48,6 @@ const sha256 = async text => [...new Uint8Array(await crypto.subtle.digest("SHA-
   .map(b => b.toString(16).padStart(2, "0")).join("");
 
 // ---- When it was said --------------------------------------------------------------------------
-// An instant written as the phone's wall clock with its offset: 2026-11-09T14:05:00-05:00.
-function saidAt(t, off) {
-  const d = new Date(t + off * MINUTE), a = Math.abs(off);
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:` +
-    `${pad(d.getUTCSeconds())}${off < 0 ? "-" : "+"}${pad(Math.floor(a / 60))}:${pad(a % 60)}`;
-}
 const SAID = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 // The phone's clock reading, made whole: {said, off, t}. A time that isn't
 // one, or is more than 30 days old or a day ahead, is now in Winnipeg (UTC-5
@@ -78,8 +79,9 @@ const fresh = (results, now) => results.filter(r => !(r.ack && r.ack <= now - AC
 // The push that says what was filed: the first six lines, how many more, and
 // what each event says (ev, i its place), so the phone can tell a new one from
 // one it has. A push holds 4096 bytes sealed: a long list's events stop there.
-function notice(added, now) {
-  const msg = {kind: "added", t: now, lines: added.slice(0, LINES).map(r => r.line), more: Math.max(0, added.length - LINES), fin: added.some(r => r.kind === "change")};
+// fin: a change waits for GI Hub to be opened.
+function notice(added, now, fin) {
+  const msg = {kind: "added", t: now, lines: added.slice(0, LINES).map(r => r.line), more: Math.max(0, added.length - LINES), fin};
   const bytes = x => new TextEncoder().encode(JSON.stringify(x)).length, ev = [];
   let room = PUSH_MAX - bytes({...msg, ev});
   for (const [i, {kind, id, t, d, d2, s, e, n, al, shift}] of added.entries()) {
@@ -117,32 +119,57 @@ const OPS = {
     else await this.storage.delete("me");
     return [200, {ok: true}];
   }},
-  // Turned off: neither key opens anything.
+  // Turned off: neither key opens anything, and what the phone has and what was said go.
   off: {who: ["phone"], async run() {
-    await this.storage.delete("keys");
+    for (const k of ["keys", "have", "talk"]) await this.storage.delete(k);
     return [200, {ok: true}];
   }},
-  // Something said (the shortcut) or typed (the + box): kept until Claude files it.
+  // Something said (the shortcut) or typed (the + box): kept until it's filed.
+  // re: what was said before that this answers. Once the phone has said what GI
+  // Hub has, the answer carries what the quick part needs (toAsk), or for a
+  // resend the answer it had.
   say: {who: ["shortcut", "phone"], async run(b, now) {
-    const text = typeof b.text === "string" ? b.text.trim() : "";
-    if (!text || text.length > TEXT_MAX) return [400, {error: text ? "too long" : "nothing said"}];
-    const {said, off, noon} = saidParse(b.at, now), h = await sha256((noon || said) + "|" + text);
-    const seen = (await this.storage.get("seen")) || {}, when = k => seen[k].at || seen[k];
+    const typed = typeof b.text === "string" ? b.text.trim() : "";
+    if (!typed || typed.length > TEXT_MAX) return [400, {error: typed ? "too long" : "nothing said"}];
+    const {said, off, noon} = saidParse(b.at, now), re = ITEM_ID.test(b.re || "") ? b.re : "", h = await sha256((noon || said) + "|" + typed + (re && "|" + re));
+    const seen = (await this.storage.get("seen")) || {}, when = k => seen[k].at || seen[k], st = await this.open(now), {inbox} = st;
     // A noon stamp doesn't say when. The same words with one are a resend until
     // something else has come in that they didn't come again with; then they're new.
     if (seen[h] && !(noon && Object.keys(seen).some(k => when(k) > when(h) && when(k) < now - MINUTE))) {
-      seen[h] = {id: seen[h].id, at: noon ? now : when(h)};
+      const {id} = seen[h], old = recordOf(st, id), item = inbox.find(x => x.id === id);
+      seen[h] = {id, at: noon ? now : when(h)};
       await this.storage.put("seen", seen);
-      return [200, {ok: true, dup: true}];
+      return [200, {ok: true, dup: true, ...(old ? answerOf(old) : item && st.have ? toAsk(st, item) : {})}];
     }
-    const inbox = (await this.storage.get("inbox")) || [], id = tellId("i");
+    const id = tellId("i"), item = {id, text: typed, said, off, got: now}, last = re ? recordOf(st, re) : lastRec(st);
     if (inbox.length >= INBOX_MAX) return [429, {error: "the inbox is full"}];
-    inbox.push({id, text, said, off, got: now});
+    // An answer to "What is 7 AM for?" is read with the 7 AM; so is all of it said again, tapped or not.
+    const part = last && last.q && ["what", "when"].includes(last.q.ask) && !takesBack(typed);
+    if (re && last || part && covers(typed, last.text)) item.re = last.id;
+    if (part && item.re) item.text = whole(typed, last.text).slice(0, TEXT_MAX);
+    inbox.push(item);
     for (const k of Object.keys(seen)) if (when(k) < now - SEEN_KEEP) delete seen[k];
     seen[h] = {at: now, id};
     await this.storage.put("inbox", inbox);
     await this.storage.put("seen", seen);
-    return [200, {ok: true}];
+    return [200, {ok: true, ...(st.have ? toAsk(st, item) : {})}];
+  }},
+  // What the two models made of something said (a and b, as they answered; null
+  // for no answer): filed, asked about, or left for Claude, and what to say back.
+  // Nothing to say when it isn't waiting any more and nothing was kept of it.
+  quick: {who: ["worker"], async run(b, now) {
+    const st = await this.open(now), old = recordOf(st, b.id), item = st.inbox.find(x => x.id === b.id);
+    if (!old && (!item || !st.have)) return [200, {lines: [], pick: []}];
+    const r = old || heard(Object.assign(st, {item}), b.a, b.b);
+    if (!old) await this.save(st);
+    return [200, {...answerOf(r), push: pushOf(r)}];
+  }},
+  // A button tapped under an answer (re, what was said).
+  pick: {who: ["shortcut", "phone"], async run(b, now) {
+    if (!ITEM_ID.test(b.re || "") || typeof b.pick !== "string") return [400, {error: "what was said, and the button"}];
+    const st = await this.open(now), r = tapped(st, b.re, b.pick);
+    if (r) await this.save(st);
+    return [200, r ? answerOf(r) : {id: b.re, lines: [], pick: []}];
   }},
   // A file shared to Add to GI Hub: the Worker has its bytes; the item keeps
   // what it is, its size and when it was shared (one share's files carry the same).
@@ -190,7 +217,7 @@ const OPS = {
     run.took = [...new Set([...(run.took || []), ...inbox.map(x => x.id)])];
     await this.storage.put("run", run);
     const fileItem = x => ({id: x.id, said: x.said, file: x.file, ...(x.repo ? {repo: x.repo} : {}), ...(x.me || me ? {me: x.me || me} : {})});
-    return [200, {items: inbox.map(x => x.file ? fileItem(x) : {id: x.id, text: x.text, said: x.said})}];
+    return [200, {items: inbox.map(x => x.file ? fileItem(x) : {id: x.id, text: x.text, said: x.said, ...(x.after ? {after: {text: x.after.text, filed: x.after.filed}} : {})})}];
   }},
   // Claude's results, by the item each came from. An item that's no longer
   // waiting was filed already (a late second run): skipped. A result that
@@ -201,11 +228,10 @@ const OPS = {
   file: {who: ["claude"], async run(b, now) {
     if (!Array.isArray(b.results)) return [400, {error: "results, a list"}];
     if (b.results.length > RESULTS_MAX) return [413, {error: "too many results"}];
-    const inbox = (await this.storage.get("inbox")) || [], byItem = new Map(), waiting = new Map(inbox.map(x => [x.id, x]));
+    const st = await this.open(now), {inbox, results} = st, byItem = new Map(), waiting = new Map(inbox.map(x => [x.id, x]));
     for (const raw of b.results) if (raw && typeof raw.item === "string") byItem.set(raw.item, [...(byItem.get(raw.item) || []), raw]);
-    const results = fresh((await this.storage.get("results")) || [], now), tests = (await this.storage.get("tests")) || {};
-    const added = [], ideas = [], filed = new Set();
-    let kept = 0, skipped = 0;
+    const tests = (await this.storage.get("tests")) || {}, added = [], ideas = [], gone = new Set();
+    let kept = 0, skipped = 0, fin = false;
     for (const [id, raws] of byItem) {
       const item = waiting.get(id);
       if (!item) { skipped += raws.length; continue; }
@@ -230,43 +256,50 @@ const OPS = {
         rs.filter(x => x.kind === "event" && x.d === r.d && x.t.toLowerCase() === r.t.toLowerCase()).length === 1;
       if (item.file) for (const r of rs) if (one(r)) r.shift = true;
       kept += rs.length;
-      for (const w of own) filed.add(w);
+      for (const w of own) gone.add(w);
       if (item.test) { tests[id] = rs; continue; }
-      results.push(...rs); added.push(...rs);
+      if (filed(Object.assign(st, {item}), rs)) fin = true;
+      added.push(...rs);
       for (const r of rs) if (r.kind === "idea") ideas.push({id: r.id, for: r.for, t: r.t, said: r.said});
     }
-    results.splice(0, Math.max(0, results.length - RESULTS_MAX));
     const keep = new Set(added.flatMap(r => r.keep || []));
-    const drop = inbox.filter(x => filed.has(x.id) && x.file && !x.test && !keep.has(x.id)).map(x => x.id);
-    const rest = inbox.filter(x => !filed.has(x.id));
+    const drop = inbox.filter(x => gone.has(x.id) && x.file && !x.test && !keep.has(x.id)).map(x => x.id);
+    const rest = st.inbox = inbox.filter(x => !gone.has(x.id));
     // The run is over once nothing it took still waits.
     const run = (await this.storage.get("run")) || {}, left = (run.took || []).filter(id => rest.some(x => x.id === id));
-    await this.storage.put("inbox", rest);
-    await this.storage.put("results", results);
+    await this.save(st);
     if (Object.keys(tests).length) await this.storage.put("tests", tests);
     await this.storage.put("run", left.length ? run : {});
     if (kept) await this.storage.put("last", now);
-    return [200, {ok: true, kept, skipped, left, drop, ideas, added: added.length ? notice(added, now) : null}];
+    return [200, {ok: true, kept, skipped, left, drop, ideas, added: added.length ? notice(added, now, fin) : null}];
   }},
   // The phone picks up what it hasn't confirmed, and whether anything waits
-  // too long for Claude (a quarter hour, or the last start failed).
+  // too long for Claude (a quarter hour, or the last start failed). What it's
+  // given can't change after (out): it may have it already.
   results: {who: ["phone"], async run(b, now) {
-    const all = (await this.storage.get("results")) || [], results = fresh(all, now);
-    if (results.length !== all.length) await this.storage.put("results", results);
+    const all = (await this.storage.get("results")) || [], results = fresh(all, now), given = results.filter(r => !r.ack && !r.out);
+    for (const r of given) r.out = true;
+    if (given.length || results.length !== all.length) await this.storage.put("results", results);
     const inbox = (await this.storage.get("inbox")) || [], run = (await this.storage.get("run")) || {};
     const since = inbox.length ? Math.min(...inbox.map(x => x.got)) : null;
     const wait = inbox.length && (now - since >= WAIT_SHOW || run.err) ? {n: inbox.length, since, err: run.err || null} : null;
-    return [200, {results: results.filter(r => !r.ack), wait}];
+    return [200, {results: results.filter(r => !r.ack).map(({out, ...r}) => r), wait}];
   }},
   // The phone's plan upload confirmed these (the Worker passes them on, with
-  // the time that upload was kept). drop: the files they kept, on the phone now.
+  // the time that upload was kept), and said what GI Hub has now (have): the two
+  // go together, so what was filed is always in one or the other. An app that
+  // confirms without a list is an older one: the last list isn't true any more.
+  // drop: the files they kept, on the phone now; have: whether the list was kept.
   ack: {who: ["worker"], async run(b, now) {
     const ids = new Set(Array.isArray(b.ids) ? b.ids : []), at = Number.isFinite(b.at) ? b.at : now;
+    const list = await this.storage.get("keys") ? haveClean(b.have) : null;
+    if (list) await this.storage.put("have", list);
+    else if (ids.size) await this.storage.delete("have");
     const results = (await this.storage.get("results")) || [], drop = [];
     let n = 0;
     for (const r of results) if (ids.has(r.id) && !r.ack) { r.ack = at; n++; drop.push(...(r.keep || [])); }
     if (n) await this.storage.put("results", results);
-    return [200, {ok: true, n, drop}];
+    return [200, {ok: true, n, drop, have: !!list}];
   }},
   // The test set (tell-tests.mjs): the sentences go in the inbox as if said at
   // their fixed times, the made-up call sheets as if shared together, and the
@@ -301,8 +334,9 @@ const OPS = {
     const rs = sheet && (tests[sheet.hsc] || tests[sheet.stb]) ? [...(tests[sheet.hsc] || []), ...(tests[sheet.stb] || [])] : null;
     return [200, tellScore([...TELL_TESTS, TELL_SHIFTS], got, sheet ? {ids: sheet, rs} : undefined)];
   }},
-  // The minute check: whether to start Claude now, and the alerts Claude's
-  // results need until the phone has them. It tidies the results as it goes.
+  // The minute check: whether to start Claude now, the alerts that what was filed
+  // needs until the phone has it, and the things whose alerts in the phone's
+  // plan are over (talk.mjs). It tidies the results as it goes.
   tick: {who: ["worker"], async run(b, now) {
     const at = Number.isFinite(b.at) ? b.at : now;
     const all = (await this.storage.get("results")) || [], results = fresh(all, at);
@@ -317,7 +351,7 @@ const OPS = {
       }
     }
     if (JSON.stringify(run) !== was) await this.storage.put("run", run);
-    return [200, {fire, ...alertsNow(null, results, at)}];
+    return [200, {fire, ...alertsNow((await this.storage.get("have")) || null, results, at)}];
   }},
   // How the start went (the status Claude's side answered, 0 for no answer).
   fired: {who: ["worker"], async run(b, now) {
@@ -342,8 +376,24 @@ const OPS = {
   }},
 };
 
+// What the quick part needs to read something said: the words, what was just
+// saved that they may be about, and late when they were said a while ago
+// (two minutes): nobody is waiting for the answer then.
+const LATE = 2 * MINUTE;
+const toAsk = (st, x) => ({id: x.id, text: x.text, last: lastSaid(st, x.re ? recordOf(st, x.re) : lastRec(st)), ...(Date.parse(x.said) < st.now - LATE ? {late: true} : {})});
+
 export class Tell {
   constructor(state, env) { this.storage = state.storage; this.env = env; }
+  // What filing works on (reply.mjs), read and kept together.
+  async open(now) {
+    const get = async k => (await this.storage.get(k)) || [];
+    return {now, have: (await this.storage.get("have")) || null, inbox: await get("inbox"), talk: await get("talk"), results: fresh(await get("results"), now)};
+  }
+  async save(st) {
+    await this.storage.put("inbox", st.inbox);
+    await this.storage.put("results", st.results.slice(-RESULTS_MAX));
+    await this.storage.put("talk", st.talk);
+  }
   async fetch(req) {
     let m = null;
     try { m = await req.json(); } catch (e) {}

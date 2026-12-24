@@ -17,6 +17,13 @@ export function tellId(prefix) {
 }
 export const pad = n => String(n).padStart(2, "0");
 
+// An instant written as the phone's wall clock with its offset: 2026-11-09T14:05:00-05:00.
+export function saidAt(t, off) {
+  const d = new Date(t + off * MINUTE), a = Math.abs(off);
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:` +
+    `${pad(d.getUTCSeconds())}${off < 0 ? "-" : "+"}${pad(Math.floor(a / 60))}:${pad(a % 60)}`;
+}
+
 // ---- Days, from the date alone --------------------------------------------------------------------
 const ISO = /^\d{4}-\d{2}-\d{2}$/, HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const dayMs = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));

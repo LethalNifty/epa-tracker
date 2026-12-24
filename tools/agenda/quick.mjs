@@ -53,12 +53,16 @@ Just saved: event "Vet", Mon 3 Aug, 16:30. Said: "groceries tomorrow"
 // What was just saved, as those words show it: {kind, t, d, s}.
 export const lastWords = x => `${x.kind === "todo" ? "to-do" : x.kind} ${JSON.stringify(x.t)}` + (x.d ? ", " + dayWords(x.d) + (x.s ? ", " + x.s : "") : "");
 const tidy = t => t.replace(/\s+/g, " ").trim();
-// scrap: what was asked about ("7 AM"), which the new words finish: the two as one, a day or a time last.
-export const whole = (text, scrap) => { const a = tidy(text).replace(/[.,;!?]+$/, ""), b = tidy(scrap || "").replace(/[.,;!?]+$/, "");
-  return !b ? tidy(text) : timeOf(b) || saysDay(b) ? a + ", " + b : b + ", " + a; };
-export function messages(text, {last = null, scrap = ""} = {}) {
+// scrap: what was asked about ("7 AM"), which the new words finish: the two as
+// one, a day or a time last, or the new words alone when they say it all again.
+export const covers = (text, scrap) => { const had = new Set(tokens(text)), ws = tokens(scrap); return ws.length > 0 && ws.every(w => had.has(w)); };
+export function whole(text, scrap = "") {
+  const a = tidy(text).replace(/[.,;!?]+$/, ""), b = tidy(scrap).replace(/[.,;!?]+$/, "");
+  return !b || covers(a, b) ? tidy(text) : timeOf(b) || saysDay(b) ? a + ", " + b : b + ", " + a;
+}
+export function messages(text, {last = null} = {}) {
   return [{role: "system", content: RULES + (last ? "\n" + AFTER : "")},
-    {role: "user", content: (last ? `Just saved: ${last}. ` : "") + `Said: ${JSON.stringify(whole(text, scrap))}`}];
+    {role: "user", content: (last ? `Just saved: ${last}. ` : "") + `Said: ${JSON.stringify(tidy(text))}`}];
 }
 export const SCHEMA = {type: "object", properties: {items: {type: "array", items: {type: "object", properties: {
   kind: {type: "string", enum: ["event", "todo", "move", "cancel", "note", "pearl", "idea", "scope", "swap", "unclear", "fix", "undo"]},
@@ -90,6 +94,7 @@ const CALLS = /\bon call\b|\b(?:my|their|his|her|\w+'s) (?:\w+ )?call\b(?! (?:wi
 const CLAUDES = /^(?:pearl|teaching point|(?:gi hub|heidi|app) idea|idea for|scope case)\b/;
 // "Undo that", "never mind", "put it back": all there is to say, so the AI isn't needed for it.
 const UNDO = /^(?:(?:oh|no|wait|actually|sorry|okay|ok|please|just|can you|could you) )*(?:(?:undo|scratch|cancel|delete|remove|forget|scrap|bin)(?: (?:that|it|this|that one|this one|the last one|the change))?|never ?mind(?: that)?|(?:put|take|change) (?:it|that)(?: (?:back|out|off|away)){1,2}|go back)(?: please| again)?$/;
+export const takesBack = text => UNDO.test(plain(text));
 // "Just once", "don't repeat it": the repeat goes.
 const ONCE = /\b(?:just|only) (?:the )?once\b|\b(?:doesn't|does not|don't|do not|shouldn't|should not|not) repeat(?:ing)?\b|\bno repeats?\b|\bstop repeating\b/;
 const ALLDAY = /\ball[- ]day\b/;
@@ -173,7 +178,7 @@ const fits = (d, rep) => rep.nth ? d === rep.d : rep.days ? rep.days.includes(we
 // items: the AI's, or null. last: what was just saved, {kind, t, d, s, rep}.
 export function understand(items, text, said, {last = null} = {}) {
   const p = plain(text);
-  if (UNDO.test(p)) return last ? {undo: true} : {ask: "undo"};
+  if (takesBack(text)) return last ? {undo: true} : {ask: "undo"};
   if (CALLS.test(p)) return {claude: "swap"};
   if (CLAUDES.test(p)) return {claude: "pearl"};
   if (!items || !items.length) return {claude: "down"};

@@ -90,6 +90,15 @@ test("the same thing said twice is found, and what's new about it", async () => 
   assert.deepEqual(of({}), [DENTIST.id, null]);
   assert.deepEqual(of({e: "10:00", al: ["1w@19:00"]}), [DENTIST.id, {e: "10:00", al: ["1w@19:00"]}]);
   assert.deepEqual(of({rep: "w"}), [DENTIST.id, {rep: "w"}]);
+  // One time of something that repeats is there already, and can't be changed from here.
+  const weekly = new Map([["asoccer", {id: "asoccer", kind: "event", t: "Soccer", d: "2026-10-01", s: "21:00", rep: "w"}]]), soccer = {kind: "event", t: "Soccer", d: "2027-01-07", s: "21:00"};
+  assert.deepEqual([twin(weekly, soccer).x.id, twin(weekly, {...soccer, e: "22:00"}).more], ["asoccer", null]);
+  assert.equal(twin(weekly, {...soccer, d: "2027-01-08"}), null);
+  assert.equal(twin(weekly, {...soccer, rep: "w"}), null, "another repeat is its own thing");
+  // Its details are added to, never replaced.
+  assert.deepEqual(of({n: "Bring the card"}), [DENTIST.id, {n: "Bring the card"}]);
+  assert.deepEqual(twin(new Map([[DENTIST.id, {...DENTIST, n: "Suite 4"}]]), {...DENTIST, n: "Bring the card"}).more, {n: "Suite 4\nBring the card"});
+  assert.equal(twin(new Map([[DENTIST.id, {...DENTIST, n: "Suite 4, bring the card"}]]), {...DENTIST, n: "Suite 4"}).more, null);
   assert.equal(of({s: "10:30"}), null);
   assert.equal(of({kind: "todo"}), null);
   assert.equal(of({t: "Dentist check"}), null);
