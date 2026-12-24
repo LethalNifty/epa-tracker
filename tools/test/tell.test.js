@@ -216,6 +216,37 @@ test("each line says what was added and when", async () => {
   assert.equal(resultClean({kind: "scope", text: ""}, it), null);
 });
 
+test("a repeat is kept by GI Hub's own rules, from the first day that fits", async () => {
+  const {resultClean} = await mod("tell.mjs");
+  const it = {id: "iaaaaaaaaaa", text: "x", said: "2026-11-09T14:00:00-05:00", off: -300};   // a Monday
+  const rep = (r, kind = "event") => { const {d, rep, every, until, days, nth} = resultClean({kind, t: "Book club", ...r}, it);
+    return JSON.parse(JSON.stringify({d, rep, every, until, days, nth})); };
+  assert.deepEqual(rep({d: "2026-11-16", rep: "w", every: 2, until: "2027-03-31"}), {d: "2026-11-16", rep: "w", every: 2, until: "2027-03-31"});
+  assert.deepEqual(rep({d: "2026-11-16", rep: "m"}), {d: "2026-11-16", rep: "m"});
+  assert.deepEqual(rep({d: "2026-11-16", rep: "fortnightly", every: 2}), {d: "2026-11-16"}, "not a repeat GI Hub has");
+  assert.deepEqual(rep({d: "2026-11-16", rep: "w", every: 1, until: "2026-11-01", days: [1]}), {d: "2026-11-16", rep: "w"}, "only what says something");
+  // Tuesdays and Thursdays filed from a Monday start on the Tuesday; the last Friday of the month on that Friday.
+  assert.deepEqual(rep({d: "2026-11-16", rep: "w", days: [4, 2, 2]}), {d: "2026-11-17", rep: "w", days: [2, 4]});
+  assert.deepEqual(rep({d: "2026-11-16", rep: "m", nth: {n: -1, wd: 5}}), {d: "2026-11-27", rep: "m", nth: {n: -1, wd: 5}});
+  assert.deepEqual(rep({d: "2026-11-16", rep: "m", nth: {n: 9, wd: 5}}), {d: "2026-11-16", rep: "m"});
+  // A to-do repeats too, from its next 08:00.
+  assert.deepEqual(rep({rep: "d"}, "todo"), {d: "2026-11-10", rep: "d"});
+  assert.deepEqual(rep({rep: "w", days: [0, 6]}, "todo"), {d: "2026-11-14", rep: "w", days: [0, 6]});
+});
+
+test("a repeat ends the line in words", async () => {
+  const {resultClean} = await mod("tell.mjs");
+  const it = {id: "iaaaaaaaaaa", text: "x", said: "2026-11-09T14:00:00-05:00", off: -300};
+  const line = r => resultClean({kind: "event", t: "Book club", d: "2026-11-16", ...r}, it).line;
+  assert.equal(line({s: "19:00", rep: "w", every: 2}), "Book club, Mon 16 Nov, 19:00, every 2 weeks");
+  for (const [r, want] of [[{rep: "d"}, "every day"], [{rep: "d", every: 3}, "every 3 days"], [{rep: "w"}, "every Monday"], [{rep: "w", days: [1, 3, 5]}, "every Mon, Wed and Fri"],
+    [{rep: "w", days: [1, 2, 3, 4, 5]}, "every weekday"], [{rep: "w", days: [1, 5], every: 2}, "Mon and Fri every 2 weeks"], [{rep: "m"}, "the 16th of each month"], [{rep: "m", every: 3}, "the 16th every 3 months"],
+    [{rep: "m", nth: {n: 3, wd: 1}}, "the 3rd Monday of each month"], [{rep: "y"}, "every year"], [{rep: "y", every: 2}, "every 2 years"], [{rep: "w", until: "2027-03-29"}, "every Monday until Mon 29 Mar"]])
+    assert.equal(line(r), "Book club, Mon 16 Nov, " + want);
+  assert.equal(line({rep: "m", nth: {n: -1, wd: 5}, every: 2, chk: true}), "Book club, Fri 27 Nov, the last Friday every 2 months (check this)");
+  assert.equal(resultClean({kind: "todo", t: "Pay the parking", d: "2026-12-01", rep: "m"}, it).line, "To-do: Pay the parking, Tue 1 Dec, 08:00, the 1st of each month");
+});
+
 test("the added notice lists six and counts the rest, and says Open GI Hub for a change", async () => {
   const b = await ready();
   for (let k = 0; k < 8; k++) await say(b, "Note " + k, at(k));

@@ -77,6 +77,8 @@ test("a repeat in words is agenda.js's own, with the first day it comes", async 
     ["every year", {rep: "y", d: "2027-06-04"}, {from: "2027-06-04"}], ["June 4 every year", {rep: "y", d: "2027-06-04"}], ["every day", {rep: "d", d: "2027-01-06"}, {at: 480}], ["daily", {rep: "d", d: "2027-01-05"}, {at: 1200}],
     ["every 2 weeks", {rep: "w", every: 2, d: "2027-01-08"}, {from: "2027-01-08"}], ["every three months", {rep: "m", every: 3, d: "2027-01-08"}, {from: "2027-01-08"}], ["weekly", {rep: "w", d: "2027-01-08"}, {from: "2027-01-08"}],
     ["every six months", {rep: "m", every: 6, d: "2027-01-08"}, {from: "2027-01-08"}], ["every other day", {rep: "d", every: 2, d: "2027-01-05"}],
+    // The next month with a fifth Monday is March: monthly still, never weekly.
+    ["fifth Monday of every month", {rep: "m", nth: {n: 5, wd: 1}, d: "2027-03-29"}], ["fifth Thursday of every month", {rep: "m", nth: {n: 5, wd: 4}, d: "2027-04-29"}],
   ]) assert.deepEqual(repOf(t, TUE, o), want, t);
   assert.equal(repOf("sometimes", TUE), null);
 });

@@ -17,6 +17,7 @@ export const hm = min => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
 export const minutes = s => +s.slice(0, 2) * 60 + +s.slice(3);
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const FULL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 // "Wed 11 Nov", as the app writes a day.
 export const dayWords = iso => `${DAYS[weekday(iso)]} ${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]}`;
 
@@ -209,12 +210,12 @@ export function repOf(words, said, {at = null, from = null} = {}) {
   // The first Monday of every month, the last Friday of the month.
   if ((m = new RegExp(`\\b(1st|2nd|3rd|4th|5th|last) (${WDS})\\b`).exec(t)) && /\bmonth/.test(t) && !/^every (?:2nd)/.test(t)) {
     const nth = {n: m[1] === "last" ? -1 : +m[1][0], wd: WD[m[2]]};
-    for (let d = first, k = 0; k < 70; k++, d = addDays(d, 1)) if (nthIs(d, nth)) return out({rep: "m", nth, d});
+    return out({rep: "m", nth, d: firstOn(first, {nth})});
   }
-  if (/\b(?:every weekday|weekdays|monday (?:to|through) friday)\b/.test(t)) return out({rep: "w", days: [1, 2, 3, 4, 5], d: firstOf(first, [1, 2, 3, 4, 5])});
-  if (/\b(?:every weekend|weekends)\b/.test(t)) return out({rep: "w", days: [0, 6], d: firstOf(first, [0, 6])});
+  if (/\b(?:every weekday|weekdays|monday (?:to|through) friday)\b/.test(t)) return out({rep: "w", days: [1, 2, 3, 4, 5], d: firstOn(first, {days: [1, 2, 3, 4, 5]})});
+  if (/\b(?:every weekend|weekends)\b/.test(t)) return out({rep: "w", days: [0, 6], d: firstOn(first, {days: [0, 6]})});
   if (days.length && !(n && n.u !== "week")) {
-    const d = firstOf(first, days), every = alt ? 2 : n ? n.k : 1;
+    const d = firstOn(first, {days}), every = alt ? 2 : n ? n.k : 1;
     return out({rep: "w", ...(every > 1 ? {every} : {}), ...(days.length > 1 ? {days} : {}), d});
   }
   // The 17th of every month, every month on the 1st, every 17th.
@@ -248,7 +249,22 @@ export function startsOn(x, iso) {
     (x.nth ? nthIs(iso, x.nth) : iso.slice(8) === x.d.slice(8));
   return (+iso.slice(0, 4) - +x.d.slice(0, 4)) % k === 0 && iso.slice(5) === x.d.slice(5);
 }
-const firstOf = (from, days) => { for (let k = 0, d = from; k < 7; k++, d = addDays(d, 1)) if (days.includes(weekday(d))) return d; return from; };
+// The first day from one on that a repeat's weekdays, or its weekday of the month, fall on (a fifth Monday can be months off).
+export function firstOn(from, {days, nth}) {
+  for (let k = 0, d = from; k < 130; k++, d = addDays(d, 1)) if (days ? days.includes(weekday(d)) : !nth || nthIs(d, nth)) return d;
+  return from;
+}
+// A repeat after its first day, in words: "every 2 weeks", "every Monday", "the 1st of each month until Mon 1 Mar".
+export function repWords(x) {
+  const k = x.every || 1, of = k > 1 ? ` every ${k} months` : " of each month", short = n => DAYS[n];
+  const days = ds => ds.length > 1 ? ds.slice(0, -1).map(short).join(", ") + " and " + short(ds.at(-1)) : FULL[ds[0]];
+  const w = x.rep === "d" ? k > 1 ? `every ${k} days` : "every day"
+    : x.rep === "w" ? x.days && x.days.length === 5 && k === 1 && !x.days.includes(0) && !x.days.includes(6) ? "every weekday"
+      : x.days ? k > 1 ? `${days(x.days)} every ${k} weeks` : "every " + days(x.days) : k > 1 ? `every ${k} weeks` : "every " + FULL[weekday(x.d)]
+    : x.rep === "m" ? (x.nth ? `the ${x.nth.n === -1 ? "last" : suffix(x.nth.n)} ${FULL[x.nth.wd]}` : `the ${suffix(+x.d.slice(8))}`) + of
+    : k > 1 ? `every ${k} years` : "every year";
+  return w + (x.until ? " until " + dayWords(x.until) : "");
+}
 
 // ---- Phrases that are plain enough to find without the AI ------------------------------------------
 // The repeat in what was said ("every other wednesday until march"), "in 20

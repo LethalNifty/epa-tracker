@@ -25,7 +25,7 @@
 // Worker matched the phone's token, "worker" for the Worker's own calls; fp is
 // the SHA-256 of any other bearer key. The answer is {status, data}.
 import {TELL_TESTS, TELL_SHEET, TELL_SHIFTS, tellScore} from "./tell-tests.mjs";
-import {addDays, dayWords, monthsBack} from "./words.mjs";
+import {addDays, dayWords, firstOn, monthsBack, repWords, weekday} from "./words.mjs";
 
 const TEXT_MAX = 4000, INBOX_MAX = 50, MINUTE = 60000, DAY = 864e5;
 const SEEN_KEEP = 3 * DAY;
@@ -112,6 +112,24 @@ const alClean = (v, timed) => [...new Set(v.map(alNorm).filter(c => c && (timed 
 const alDayOf = (c, iso) => { const b = c.split("@")[0], n = +b.slice(0, -1), u = b.slice(-1);
   return u === "m" ? monthsBack(iso, n) : addDays(iso, -n * AL_DAYS[u]); };
 
+// ---- A repeat --------------------------------------------------------------------------------------
+// As GI Hub keeps one (agenda.js): rep, daily, weekly, monthly or yearly, and
+// only the extras that say something: every (every 2 weeks), until (the last
+// day it can start), a weekly one's days (0 Sunday), a monthly one's weekday
+// (nth; n -1 is the last). d moves on to the first day that fits them.
+const REPS = ["d", "w", "m", "y"];
+export function repClean(x, d) {
+  if (!REPS.includes(x.rep)) return {d};
+  const out = {rep: x.rep}, nth = x.nth && typeof x.nth === "object" ? x.nth : {}, whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
+  if (whole(x.every, 2, 99)) out.every = x.every;
+  if (x.rep === "w" && Array.isArray(x.days)) { const ds = [...new Set(x.days.filter(n => whole(n, 0, 6)))].sort(); if (ds.length) out.days = ds; }
+  if (x.rep === "m" && whole(nth.wd, 0, 6) && (nth.n === -1 || whole(nth.n, 1, 5))) out.nth = {n: nth.n, wd: nth.wd};
+  out.d = firstOn(d, out);
+  if (out.days && out.days.length === 1 && out.days[0] === weekday(out.d)) delete out.days;
+  if (realDay(x.until) && x.until >= out.d) out.until = x.until;
+  return out;
+}
+
 // ---- What Claude files --------------------------------------------------------------------------
 const str = (v, max) => typeof v === "string" ? v.trim().slice(0, max) : "";
 const cut = (t, n) => t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
@@ -182,8 +200,8 @@ export function resultClean(raw, item) {
   if (raw.kind === "event") {
     const t = str(raw.t, 120), d = day(raw.d), s = hm(raw.s), e = s ? hm(raw.e) : null, d2 = day(raw.d2), n = str(raw.n, 500);
     if (!t || !d) return null;
-    r = {kind: "event", t, d};
-    if (d2 && d2 > d && d2 <= addDays(d, 60)) r.d2 = d2;
+    r = {kind: "event", t, ...repClean(raw, d)};
+    if (d2 && d2 > r.d && d2 <= addDays(r.d, 60)) r.d2 = d2;
     if (s) r.s = s;
     if (e) r.e = e;
     if (n) r.n = n;
@@ -202,7 +220,7 @@ export function resultClean(raw, item) {
       s = "08:00";
       if (d === sd && s <= shm) { const h = +shm.slice(0, 2) + 1; if (h <= 23) s = pad(h) + ":00"; else d = addDays(sd, 1); }
     }
-    r = {kind: "todo", t, d, s};
+    r = {kind: "todo", t, ...repClean(raw, d), s};
     if (q) r.q = q;
   } else if (raw.kind === "change") {
     const m = str(raw.m, 80), to = {}, x = raw.to && typeof raw.to === "object" ? raw.to : {};
@@ -245,10 +263,10 @@ export function resultClean(raw, item) {
 // A scope case never says more than that it's there, a call schedule or swap
 // no more than its dates.
 export function resultLine(r) {
-  const when = (d, s) => dayWords(d) + (s ? ", " + s : "");
+  const when = (d, s) => dayWords(d) + (s ? ", " + s : ""), rep = r.rep ? ", " + repWords(r) : "";
   let line;
-  if (r.kind === "event") line = `${r.t}, ${when(r.d, r.s)}` + (r.d2 ? ` to ${dayWords(r.d2)}` : "");
-  else if (r.kind === "todo") line = `To-do: ${r.t}, ${when(r.d, r.s)}`;
+  if (r.kind === "event") line = `${r.t}, ${when(r.d, r.s)}` + (r.d2 ? ` to ${dayWords(r.d2)}` : "") + rep;
+  else if (r.kind === "todo") line = `To-do: ${r.t}, ${when(r.d, r.s)}` + rep;
   else if (r.kind === "change") line = r.cancel ? `Cancel: ${r.m}` : r.to.d || r.to.s ? `Move ${r.m} to ${r.to.d ? when(r.to.d, r.to.s) : r.to.s}` : `Change ${r.m}: ends at ${r.to.e}`;
   else if (r.kind === "scope") line = "Scope case, check it in Endo";
   else if (r.kind === "pearl") line = "Pearl: " + cut(r.t, 60);
