@@ -143,7 +143,7 @@ test("a question says what came through, and what it needs", async () => {
   assert.deepEqual(sayWhich("vet", {cancel: true}, C).lines, ["Which vet?", "To cancel."]);
   assert.deepEqual(sayNone("haircut").lines, ["No \"haircut\" in GI Hub", "Nothing by that name in the next 90 days."]);
   assert.deepEqual(sayNone("haircut", true).lines, ["No other \"haircut\" in GI Hub", "Nothing else by that name in the next 90 days."]);
-  assert.deepEqual(sayRepeats({...DENTIST, t: "Book club", rep: "w"}).lines, ["Book club repeats", "The double tap only changes things that come once. Open it in GI Hub to change or skip it."]);
+  assert.deepEqual(sayRepeats({...DENTIST, t: "Book club", rep: "w"}).lines, ["Book club repeats", "Tell GI Hub only changes things that come once. Open it in GI Hub to change or skip it."]);
 });
 
 test("one thing in a list, a scrap in the bin, and what's only undone in GI Hub", async () => {
@@ -152,7 +152,7 @@ test("one thing in a list, a scrap in the bin, and what's only undone in GI Hub"
   assert.equal(sayOne({...DENTIST, d: "2027-01-06"}, C), "Dentist, Wed 6 Jan, 09:30 (tomorrow)");
   assert.deepEqual(sayBin("  7 AM. ").lines, ["Taken out", "7 AM."]);
   assert.equal(sayBin("x".repeat(300)).lines[1].length, 120);
-  assert.deepEqual(sayThere().lines, ["Undo that one in GI Hub", "The double tap can't take back what Claude filed there."]);
+  assert.deepEqual(sayThere().lines, ["Undo that one in GI Hub", "Tell GI Hub can't take back what Claude filed there."]);
 });
 
 test("what's left for Claude says why, and when", async () => {

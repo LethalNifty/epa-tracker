@@ -133,7 +133,7 @@ export const sayHave = (x, c) => told("Already in GI Hub", x, [when(x, c), alert
 export const sayGone = t => ({lines: ["Nothing changed", `${t || "That"} isn't in GI Hub any more.`]});
 // Something Claude hasn't filed yet, dropped; and something Claude filed that only GI Hub can take back.
 export const sayBin = text => ({lines: ["Taken out", cut(text.trim(), 120)]});
-export const sayThere = () => ({lines: ["Undo that one in GI Hub", "The double tap can't take back what Claude filed there."]});
+export const sayThere = () => ({lines: ["Undo that one in GI Hub", "Tell GI Hub can't take back what Claude filed there."]});
 export const sayOld = () => ({lines: ["That was too long ago", "Open GI Hub to change it."]});
 
 // ---- What it needs to know ------------------------------------------------------------------------------------------
@@ -153,7 +153,7 @@ export function sayWhich(m, r, c) {
 }
 // other: after a list with none of the ones meant.
 export const sayNone = (m, other = false) => ({lines: [`No ${other ? "other " : ""}"${m}" in GI Hub`, `Nothing ${other ? "else " : ""}by that name in the next 90 days.`], kept: true});
-export const sayRepeats = x => ({lines: [`${name(x)} repeats`, "The double tap only changes things that come once. Open it in GI Hub to change or skip it."], kept: true});
+export const sayRepeats = x => ({lines: [`${name(x)} repeats`, "Tell GI Hub only changes things that come once. Open it in GI Hub to change or skip it."], kept: true});
 
 // ---- Left for Claude --------------------------------------------------------------------------------------------------
 const WHY = {swap: "It's about call.", pearl: "It's a pearl.", idea: "It's an idea.", scope: "It's a scope case.", long: "It's a long one.", down: "The quick part didn't answer."};
