@@ -173,12 +173,12 @@ test("so much later, earlier, longer or shorter is read from the words, and what
   for (const [text, want] of [
     ["make it an hour later", {min: 60}], ["an hour earlier", {min: -60}], ["no, half an hour later", {min: 30}], ["fifteen minutes sooner", {min: -15}], ["an hour and a half later", {min: 90}], ["two and a half hours later", {min: 150}],
     ["a couple of hours later", {min: 120}], ["a day later", {days: 1}], ["two weeks earlier", {days: -14}], ["a month later", {months: 1}],
-    ["push it back an hour", {min: 60}], ["push that back by 15 minutes", {min: 15}], ["Push it back a week.", {days: 7}], ["delay it half an hour", {min: 30}], ["postpone it two days", {days: 2}],
+    ["push it back an hour", {min: 60}], ["push that back by 15 minutes", {min: 15}], ["Push it back a week.", {days: 7}], ["delay it half an hour", {min: 30}], ["postpone it two days", {days: 2}], ["push the dentist back an hour", {min: 60}], ["move my team meeting up half an hour", {min: -30}],
     ["move it up an hour", {min: -60}], ["bring it forward an hour", {min: -60}], ["make it an hour longer", {min: 60, end: true}], ["half an hour shorter", {min: -30, end: true}],
     // Some mean earlier by it.
     ["move it back an hour", {min: 60, chk: true}],
   ]) assert.deepEqual(of(text), want, text);
-  for (const text of ["move it forward an hour", "move it an hour", "it's an hour long", "remind me an hour earlier", "an hour before", "in an hour", "put it back", "half a day later", "no later than 5", "push it back to 4"]) assert.equal(of(text), null, text);
+  for (const text of ["move it forward an hour", "move it an hour", "it's an hour long", "remind me an hour earlier", "an hour before", "in an hour", "put it back", "half a day later", "no later than 5", "push it back to 4", "push the button", "move the meeting an hour", "take the lasagna out in an hour"]) assert.equal(of(text), null, text);
 });
 
 test("the phrases plain enough to find without the AI are found, and nothing that only looks like one", async () => {

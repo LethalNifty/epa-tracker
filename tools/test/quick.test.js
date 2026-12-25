@@ -255,6 +255,7 @@ test("so much later or earlier is counted from what it has, whatever the AI made
     ["an hour later", {kind: "unclear"}, {s: "16:00"}],
     ["push it back a week", {kind: "fix", day: "a week"}, {d: "2027-01-19"}],
     ["a month later", {kind: "fix", day: "a month later"}, {d: "2027-02-12"}],
+    ["push the meeting back an hour", {kind: "move", title: "meeting", time: "16:00"}, {s: "16:00"}],
     ["ten hours later", {kind: "fix"}, {d: "2027-01-13", s: "01:00"}],
     ["move it back an hour", {kind: "fix"}, {s: "16:00", chk: true}],
     ["make it an hour longer", {kind: "fix", end: "an hour longer"}, {e: "17:00"}],
@@ -265,6 +266,9 @@ test("so much later or earlier is counted from what it has, whatever the AI made
   const day = {kind: "event", t: "Conference", d: "2027-01-12"}, bare = {...meeting, e: undefined};
   for (const [text, last] of [["an hour later", day], ["make it an hour longer", bare], ["two hours shorter", meeting], ["a month earlier", meeting]]) assert.deepEqual(await heard([{kind: "fix"}], text, last), {ask: "fix"}, text);
   assert.deepEqual(await heard([{kind: "fix"}], "a day later", day), {fix: {d: "2027-01-13"}});
+  // About another thing, it's never this one that moves.
+  assert.deepEqual(await heard([{kind: "move", title: "physio", time: "17:00"}], "push physio back an hour", meeting), {ask: "when", title: "Physio"});
+  assert.deepEqual(await heard([{kind: "move", title: "physio", time: "17:00"}], "push the physio back an hour", meeting), {ask: "when", title: "Physio"});
   // Something else said as well is not lost.
   assert.deepEqual(await heard([{kind: "todo", title: "Call the bank", day: "a week later"}], "call the bank a week later", meeting), {claude: "unsure"});
 });

@@ -237,7 +237,7 @@ export function endOf(words, start) {
 // way by it; words}, or null. "Move it forward an hour" is said for both.
 const MUCH = "(half an?|an?|a couple(?: of)?|\\d{1,3})( and a half)? (minute|min|hour|hr|day|week|month)s?( and a half)?";
 const BY = new RegExp(`\\b${MUCH} (later|earlier|sooner|longer|shorter)\\b`);
-const PUSH = new RegExp(`\\b(push|put|set|move|bring|pull|delay|postpone) (?:it|this|that)(?: (back|off|out|up|forward))?(?: by)? ${MUCH}\\b(?! (?:before|after|long))`);
+const PUSH = new RegExp(`\\b(push|put|set|move|bring|pull|delay|postpone) (?:it|this|that|(?:the|my) [a-z' ]+?)(?: (back|off|out|up|forward))?(?: by)? ${MUCH}\\b(?! (?:before|after|long))`);
 export function shiftOf(text) {
   const t = plain(text), a = BY.exec(t), b = a ? null : PUSH.exec(t);
   if ((!a && !b) || /\b(?:remind|alert|notif)/.test(t)) return null;
