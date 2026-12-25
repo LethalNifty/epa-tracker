@@ -50,9 +50,9 @@
 //   POST   /inbox    {text, at, show?}: something said, and the phone's clock then. With
 //                    show the answer is {id, say, lines, pick}: the words to show and the
 //                    buttons; without it a notification says it. {re, pick, show?}: a
-//                    button tapped under answer re, with text and at when it's one to say
-//                    something. Or a picture, PDF or text as the body, its time in X-At
-//                    (Add to GI Hub)
+//                    button tapped under answer re, with text when it's one to say
+//                    something (and at, or it's now, where re was said). Or a picture,
+//                    PDF or text as the body, its time in X-At (Add to GI Hub)
 // With Claude's key:
 //   GET    /inbox    what waits to be filed
 //   GET    /file/<id>  a shared file while it waits
@@ -60,7 +60,7 @@
 import {newVapid, sendPush} from "./webpush.mjs";
 import {tellId, FILE_MAX, XLSX} from "./tell.mjs";
 import {messages, SCHEMA} from "./quick.mjs";
-import {ASK_MAX} from "./reply.mjs";
+import {ASK_MAX, sentAnswer} from "./reply.mjs";
 import {cardsRoute} from "./cards.mjs";
 export {Tell} from "./tell.mjs";
 
@@ -252,7 +252,8 @@ export async function readBoth(env, text, last, {most = 8000, more = 1500} = {})
 }
 // Something said, typed, or tapped under an answer. It's in the inbox before
 // anything else, so whatever fails after that, Claude files it. The answer goes
-// back to a caller that shows it, or to the phone as a notification.
+// back to a caller that shows it (there's always one to show, unless what was said
+// is old by now), or to the phone as a notification.
 async function answered(b, env, now, fetchImpl, ask) {
   const spoken = typeof b.text === "string" && b.text.trim() !== "", shown = a => ({id: a.id, say: a.lines.join("\n"), lines: a.lines, pick: a.pick});
   if (typeof b.pick === "string" && !spoken) {
@@ -261,9 +262,9 @@ async function answered(b, env, now, fetchImpl, ask) {
   }
   const r = await ask("say", {text: b.text, at: b.at, re: b.re});
   if (r.status !== 200) return reply(r.status, r.data);
-  const kept = {ok: true, ...(r.data.dup ? {dup: true} : {})};
+  const kept = {ok: true, ...(r.data.dup ? {dup: true} : {})}, sent = b.show ? {...kept, ...shown(sentAnswer())} : kept;
   // The phone hasn't said what GI Hub has (an older one), or there's nobody to ask: Claude's, as before.
-  if (!r.data.id || (!r.data.lines && !env.AI)) return reply(200, kept);
+  if (!r.data.id || (!r.data.lines && !env.AI)) return reply(200, sent);
   try {
     const {id, text, last, late} = r.data;
     let a = r.data;
@@ -274,8 +275,9 @@ async function answered(b, env, now, fetchImpl, ask) {
     if (b.show && !late) return reply(200, {...kept, ...shown({...a, id})});
     const sub = a.push ? await env.AGENDA.get("sub") : null;
     if (sub) await push(env, JSON.parse(sub), {kind: "added", t: now, say: a.push}, fetchImpl);
+    return reply(200, kept);
   } catch (e) { console.log("Kept, but the quick answer didn't work."); }
-  return reply(200, kept);
+  return reply(200, sent);
 }
 async function tellRoute(req, env, now, fetchImpl, path, m) {
   if (!env.TELL) return reply(404, {error: "not found"});

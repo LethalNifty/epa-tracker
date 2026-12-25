@@ -392,7 +392,7 @@ function rosterNow(now) {
 
 // ---- Picking up -----------------------------------------------------------------------------------
 // A call schedule or swap Claude filed, held for a check with the pictures it
-// keeps: the entry for the Claude added card. undefined when a picture didn't
+// keeps: the entry for the Just added card. undefined when a picture didn't
 // come (no signal, or trouble at the sender): the result waits for the next
 // pickup, unconfirmed, so the sender keeps the pictures. A picture already
 // gone (its 3 days are up) doesn't stop the check. null when the phone can't
@@ -417,7 +417,7 @@ async function rosterTake(res, now) {
 
 // ---- A roster file from chat ---------------------------------------------------------------------
 // The file Claude makes in chat after Not right: the same reading, with no
-// pictures. It waits for the same check, with its row on the Claude added
+// pictures. It waits for the same check, with its row on the Just added
 // card, and the check opens. null when it isn't a roster the phone can use.
 function rosterImport(obj, name, now) {
   const st = RosterStore.state, r = rosterClean(obj, now), abc = "abcdefghijklmnopqrstuvwxyz0123456789";

@@ -217,7 +217,7 @@ export function resultClean(raw, item) {
   r.line = resultLine(r);
   return r;
 }
-// What a result says in the "added" notification and on the Claude added card.
+// What a result says in the "added" notification and on the Just added card.
 // A scope case never says more than that it's there, a call schedule or swap
 // no more than its dates.
 export function resultLine(r) {

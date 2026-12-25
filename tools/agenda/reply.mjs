@@ -16,7 +16,7 @@ import {DAY, MINUTE, resultClean, saidAt} from "./items.mjs";
 import {addResult, back, calls, cutItem, fixed, known, match, put, setItem, still, twin} from "./talk.mjs";
 import {agree, lastWords, readAnswer, understand} from "./quick.mjs";
 import {addDays} from "./words.mjs";
-import {pushWords, sayAdded, sayAsk, sayBin, sayClaude, sayDone, sayGone, sayNone, sayOld, sayOne, sayRepeats, sayThere, sayUndone, sayWhich} from "./say.mjs";
+import {pushWords, sayAdded, sayAsk, sayBin, sayClaude, sayDone, sayGone, sayNone, sayOld, sayOne, sayRepeats, saySent, sayThere, sayUndone, sayWhich} from "./say.mjs";
 
 const TALK_MAX = 20, RECENT = 10 * MINUTE, CHOICES = 6;
 // The most the quick part is asked to read. Longer is a story: Claude's.
@@ -37,6 +37,8 @@ function record(st, id, r) {
   return kept;
 }
 export const answerOf = r => ({id: r.id, lines: r.out.lines, pick: r.pick});
+// For words that only went to the inbox: there's no record, so nothing to do but nod.
+export const sentAnswer = () => ({...saySent(), pick: [GOOD]});
 // The thing a record last did something to, as it is now, or as it was when it's gone; or null.
 function about(st, rec) {
   const did = rec && !rec.q && rec.did.at(-1);

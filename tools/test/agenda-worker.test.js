@@ -458,6 +458,19 @@ test("a button, and a change said after it", async () => {
   assert.equal((await call(x.w, x.e, "POST", "/inbox", {tok: SK, body: {re: "x", pick: "Undo"}})).status, 400);
 });
 
+test("the shortcut's own calls, as its steps make them: no time of its own, and a tap with no words", async () => {
+  const x = await quick(ai(DENTIST)), {id} = await tell(x, {text: "Dentist Friday at 9", at: "2026-11-09T23:30:00+09:00"}, {now: Date.UTC(2026, 10, 9, 14, 30)});
+  // GI Hub Answer sends no time: it's read as where the thing it's about was said, not in Winnipeg.
+  x.e.AI = models(ai({kind: "fix", day: "tomorrow"}));
+  const c = await tell(x, {re: id, pick: "Say a change", text: "no, tomorrow", at: undefined, show: "1"}, {now: Date.UTC(2026, 10, 9, 14, 31)});
+  assert.equal(c.lines[2], "Tue 10 Nov, 09:00 (tomorrow, was Fri 13 Nov, 09:00)");
+  const later = await tell(x, {re: c.id, pick: "Say a change", text: "no, tomorrow", at: undefined, show: "1"}, {now: Date.UTC(2026, 10, 9, 20, 30)});
+  assert.match(later.lines[2], /^Wed 11 Nov, 09:00 \(tomorrow, was /, "the next morning there, still Monday in Winnipeg");
+  assert.deepEqual(later.pick, ["Good", "Say a change", "Put it back"]);
+  const u = await tell(x, {re: later.id, pick: "Put it back", text: "", at: undefined, show: 1}, {now: Date.UTC(2026, 10, 9, 20, 31)});
+  assert.equal(u.lines[0], "Back to Tue 10 Nov, 09:00");
+});
+
 test("a shortcut that doesn't show the answer gets it as a notification", async () => {
   const x = await quick(ai(DENTIST)), push = pushService();
   assert.deepEqual(await tell(x, {text: "Dentist Friday at 9", show: undefined}, {fetchImpl: push}), {ok: true});
@@ -472,13 +485,17 @@ test("a shortcut that doesn't show the answer gets it as a notification", async 
   assert.equal(push.got.length, 2);
 });
 
-test("no models, or a phone that hasn't said what it has: it waits for Claude, as before", async () => {
-  const x = await quick(ai(DENTIST)), push = pushService();
+const SENT = ["Sent to Claude", "It files it in a few minutes."];
+test("no models, or a phone that hasn't said what it has: it waits for Claude, and says so", async () => {
+  const x = await quick(ai(DENTIST)), push = pushService(), sent = {ok: true, say: SENT.join("\n"), lines: SENT, pick: ["Good"]};
   delete x.e.AI;
-  assert.deepEqual(await tell(x, {text: "Dentist Friday at 9"}, {fetchImpl: push}), {ok: true});
+  assert.deepEqual(await tell(x, {text: "Dentist Friday at 9"}, {fetchImpl: push}), sent);
+  // The same again is still kept once, and the shortcut that shows nothing hears only that it's in.
+  assert.deepEqual(await tell(x, {text: "Dentist Friday at 9"}, {fetchImpl: push}), {...sent, dup: true});
+  assert.deepEqual(await tell(x, {text: "Dentist Friday at 9", show: undefined}, {fetchImpl: push}), {ok: true, dup: true});
   const y = await quick(ai(DENTIST));
   y.e.TELL.storage.m.delete("have");
-  assert.deepEqual(await tell(y, {text: "Dentist Friday at 9"}, {fetchImpl: push}), {ok: true});
+  assert.deepEqual(await tell(y, {text: "Dentist Friday at 9"}, {fetchImpl: push}), sent);
   assert.equal(y.e.AI.asked.length + push.got.length, 0);
   for (const z of [x, y]) assert.equal((await (await call(z.w, z.e, "GET", "/inbox", {tok: CK})).json()).items.length, 1);
 });
@@ -500,7 +517,7 @@ test("one model down, the other answers; both down, Claude gets it and the answe
 test("when the answer can't be worked out, the words are still kept", async () => {
   const x = await quick(ai(DENTIST)), real = x.e.TELL.get;
   x.e.TELL.get = () => ({async fetch(req) { const {op} = await req.clone().json(); if (op === "quick") throw new Error("down"); return real().fetch(req); }});
-  assert.deepEqual(await tell(x, {text: "Dentist Friday at 9"}), {ok: true});
+  assert.deepEqual((await tell(x, {text: "Dentist Friday at 9"})).lines, SENT);
   assert.equal((await (await call(x.w, x.e, "GET", "/inbox", {tok: CK})).json()).items.length, 1);
 });
 
@@ -592,16 +609,16 @@ test("the test run goes through Claude like anything said, and never reaches the
   assert.equal((await call(w, e, "POST", "/tell/test", {tok: SK})).status, 401);
   assert.equal((await call(w, e, "POST", "/tell/test")).status, 200);
   const {items} = await (await call(w, e, "GET", "/inbox", {tok: CK})).json();
-  assert.equal(items.length, 28, "25 things said, the two made-up sheets and the made-up ICU schedule");
+  assert.equal(items.length, 33, "30 things said, the two made-up sheets and the made-up ICU schedule");
   assert.equal(items[0].said, "2026-11-09T14:05:00-05:00", "said at its fixed time, not now");
   const push = pushService();
   const res = await call(w, e, "POST", "/results", {tok: CK, fetchImpl: push, body: {results: items.map(x => ({item: x.id, kind: "note", t: x.text}))}});
-  assert.equal((await res.json()).kept, 28);
+  assert.equal((await res.json()).kept, 33);
   assert.equal(push.got.length, 0);
   assert.deepEqual((await (await call(w, e, "GET", "/results")).json()).results, []);
   // Filed as notes, only the two that are notes are right: notes aren't a call schedule, or shifts.
   const score = await (await call(w, e, "GET", "/tell/test")).json();
-  assert.deepEqual([score.n, score.done, score.right, score.misses.length], [27, 27, 2, 25]);
+  assert.deepEqual([score.n, score.done, score.right, score.misses.length], [32, 32, 2, 30]);
 });
 
 test("the phone's own reminders still go when the inbox doesn't answer", async () => {

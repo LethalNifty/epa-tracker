@@ -434,6 +434,21 @@ test("a correction Claude has to read says what it's about, and lands on that ve
   assert.deepEqual((await pending(b)).map(y => [y.kind, y.d, y.s]), [["event", "2027-01-27", "15:00"]]);
 });
 
+test("what a change can't say, Claude cancels and files again whole", async () => {
+  const b = await ready([VET]);
+  await tap(b, "Vet on the 27th at 4", {kind: "event", title: "Vet", day: "the 27th", time: "4"});
+  // Not one of the two models answered: Claude gets it, with what it's about.
+  await tap(b, "And remind me the day before", null, {now: NOW + MIN});
+  const [x] = await waits(b);
+  await file(b, [{item: x.id, kind: "change", m: "vet", cancel: true},
+    {item: x.id, kind: "event", t: "Vet", d: "2027-01-27", s: "16:00", al: ["1d@19:00"]}], NOW + 3 * MIN);
+  // The one just said went, not the vet GI Hub had, and the new one is there with its reminder.
+  assert.deepEqual((await pending(b)).map(y => [y.kind, y.on, y.cancel, y.d, y.al]), [["event", undefined, undefined, "2027-01-27", ["1d@19:00"]]]);
+  // Taken back, it's as it was before the reminder was asked for.
+  assert.equal((await tap(b, "undo that", null, {now: NOW + 4 * MIN})).lines[0], "Put back as it was");
+  assert.deepEqual((await pending(b)).map(y => [y.t, y.d, y.s, y.al]), [["Vet", "2027-01-27", "16:00", undefined]]);
+});
+
 test("said right after something Claude has, words too thin alone go to Claude with it", async () => {
   const b = await ready();
   await tap(b, "I traded my Friday call with Morgan", {kind: "swap"});

@@ -138,7 +138,7 @@ test("a call result is held for a check with its two pictures, and confirmed", a
   assert.deepEqual([pic.type, Array.from(new Uint8Array(pic.bytes))], ["image/png", Array.from(PNG)]);
   // What kind of file each is, so the screen knows a PDF before it has the bytes.
   assert.deepEqual(h.val(`RosterStore.state.types`), {[hsc]: "image/png", [stb]: "image/jpeg"});
-  // On the Claude added card, and nothing goes into Call until it's checked.
+  // On the Just added card, and nothing goes into Call until it's checked.
   assert.deepEqual(kept(h).added.map(e => [e.id, e.kind, e.line, e.call]), [[rid, "call", line, rid]]);
   assert.deepEqual(h.val(`CallStore.list()`), []);
   // Confirmed with the plan upload: the sender deletes the pictures.
@@ -188,7 +188,7 @@ test("a swap is held for a check, with no pictures to fetch", async () => {
   assert.ok(!c.calls.some(x => x.startsWith("GET /file/")));
 });
 
-test("the Claude added row waits until the check is done", async () => {
+test("the Just added row waits until the check is done", async () => {
   const {c, h} = await tellPhone();
   const {rid} = await sheets(c);
   await pick(h, "2026-11-09T14:05");

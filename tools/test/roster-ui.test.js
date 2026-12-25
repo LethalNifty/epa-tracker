@@ -1,6 +1,6 @@
 "use strict";
 // The call roster's screens: the check before Call changes (a new block, a
-// revised sheet, a swap), the row on Week's Claude added card, and a sheet's
+// revised sheet, a swap), the row on Week's Just added card, and a sheet's
 // picture full screen. Placeholder names only, on Block 6's dates (Thu 19 Nov
 // to Wed 16 Dec 2026).
 const test = require("node:test");
@@ -53,7 +53,7 @@ const got = async (h, expr) => JSON.parse(JSON.stringify(await h.run(expr)) ?? "
 // A block already in, the way a check's Add puts it in.
 const added = (h, r) => { put(h, r); return h.val(`rosterAddCall(__r.id, rosterClean(__r, callNow()), callNow())`); };
 // Picked up as tellPick does it: the pictures are on the phone, the result
-// waits for its check, and its row goes on the Claude added card.
+// waits for its check, and its row goes on the Just added card.
 function take(h, res) {
   put(h, res);
   return got(h, `(async () => {

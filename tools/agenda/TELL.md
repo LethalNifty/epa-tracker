@@ -5,8 +5,9 @@ GI Hub's inbox ("Dentist Friday at 9", "Remind me to send the slides"), and
 shares pictures, PDFs and spreadsheets to it (the call schedule, an ICU
 schedule, a booking). You turn each one into what GI Hub keeps: events, to-dos,
 changes, scope cases, pearls, ideas, notes, call schedules and call swaps.
-GI Hub shows the owner what you filed, with Undo, and tells them by
-notification.
+GI Hub shows the owner what you filed, to fix or take back, and tells them
+by notification. It files the plainest things itself as they're said; what
+waits for you is the rest.
 
 ## Run once, then stop
 
@@ -23,7 +24,9 @@ notification.
    {"items": [
      {"id": "ik3m9x2p4qa", "text": "Dentist Friday at 9", "said": "2026-11-09T14:05:00-05:00"},
      {"id": "ih7d2v8c1xs", "said": "2026-11-12T08:40:00-05:00", "file": {"type": "image/jpeg", "size": 812345}},
-     {"id": "is4n6b2m8qz", "said": "2026-11-12T08:40:00-05:00", "file": {"type": "image/jpeg", "size": 790112}}
+     {"id": "is4n6b2m8qz", "said": "2026-11-12T08:40:00-05:00", "file": {"type": "image/jpeg", "size": 790112}},
+     {"id": "iv5t8k1w3ne", "text": "And remind me the day before", "said": "2026-11-09T14:07:00-05:00",
+      "after": {"text": "Dentist Friday at 9", "filed": "event \"Dentist\", Fri 13 Nov, 09:00"}}
    ]}
    ```
 
@@ -59,6 +62,10 @@ notification.
 
    Files shared together carry the same `said` to the second. Call sheets
    shared a few minutes apart, for the same days, came together too.
+
+   An item may have `after`: what the owner said just before it (`text`),
+   and what GI Hub made of that (`filed`: its kind, name, day and time). That
+   one is filed already; how to use it is under "Corrections".
 
 2. File every item as one or more results (below). Every item gets at
    least one, or goes `with` another item's result.
@@ -197,6 +204,43 @@ asks once, at its time, whether it's done.
 - `q`: the question it asks then, "Did you ...?" in the owner's words, up
   to 140 characters.
 
+### An event or to-do that repeats
+
+"Every Monday", "on the 1st of every month": one result, its first day in
+`d`, with how it comes round:
+
+```json
+{"item": "ik3m9x2p4qa", "kind": "event", "t": "Team meeting", "d": "2026-11-16", "s": "08:00", "e": "09:00", "c": "work", "rep": "w", "until": "2027-03-31"}
+```
+
+```json
+{"item": "ik3m9x2p4qa", "kind": "event", "t": "Spin class", "d": "2026-11-10", "s": "18:00", "rep": "w", "every": 2, "days": [2, 4]}
+```
+
+```json
+{"item": "ik3m9x2p4qa", "kind": "event", "t": "Journal club", "d": "2026-12-03", "s": "12:00", "c": "work", "rep": "m", "nth": {"n": 1, "wd": 4}}
+```
+
+```json
+{"item": "ik3m9x2p4qa", "kind": "todo", "t": "Pay the parking", "d": "2026-12-01", "rep": "m", "q": "Did you pay the parking?"}
+```
+
+- `rep`: `"d"` daily, `"w"` weekly, `"m"` monthly, `"y"` yearly.
+- `every`: only when some are skipped, 2 to 99: every other week is 2, every
+  three months is 3.
+- `days`: only for more than one day of the week, by number, Sunday 0 to
+  Saturday 6: Tuesday and Thursday `[2, 4]`, weekdays `[1, 2, 3, 4, 5]`.
+- `nth`: only for a weekday of the month: `n`, which one (1 to 5, or -1 for
+  the last), and `wd`, its number. The first Thursday of every month is
+  `{"n": 1, "wd": 4}`. The 1st of every month needs none: `d` says it.
+- `until`: the last day it can come, only when an end was said. "Until the
+  end of March" is 2027-03-31. "For six weeks" counts from `d`: from
+  10 November to 2026-12-21, the 42nd day.
+- `d`: the first time it comes after it was said, later that same day
+  included, with no `chk` for its weekday. With no day to go by ("every
+  three months"): the next day, with `chk: true`.
+- Its times and reminders are the same every time.
+
 ### change
 
 A change to something already in GI Hub: move it, change its end, or
@@ -216,6 +260,10 @@ cancel it.
 - `to`: only what changes, any of `d`, `s` and `e`. A new start keeps its
   length.
 - `cancel`: `true` to cancel it instead.
+- Nothing else can change this way: not a name, reminders or how it
+  repeats. When the item's `after` tells you the whole of it, cancel it and
+  file it again as it should be, two results in that order. When it doesn't,
+  file a note in the owner's words.
 
 ### scope
 
@@ -415,6 +463,28 @@ the owner's own shifts go in, each one an `event`, in date order.
   "A shift schedule, but Claude doesn't know your name yet: open GI Hub, then share it again (if Call has never asked which fellow is you, check a call schedule there first)".
   The owner nowhere on it: one note,
   "A shift schedule with none of your shifts on it".
+
+## Corrections
+
+- Corrected as it's spoken ("scratch that", "no, make it", "I mean",
+  "actually"): file only what they ended on, once. "Dentist Friday at 9,
+  scratch that, make it 9:30" is one event, at 09:30.
+- Correcting the item said just before it, both still waiting ("no, 9:30",
+  "make that Thursday"): file the first as corrected, with the second's id
+  in its `with`. Taken back with nothing in its place ("never mind"): one
+  note, with the words of both.
+- An item with `after` may lean on what was just filed ("make that 2
+  o'clock", "no, the week after"): a change to that one, with `m` from its
+  name. "And remind me the day before", about the dentist above, is more
+  than a change can say:
+
+  ```json
+  [{"item": "iv5t8k1w3ne", "kind": "change", "m": "dentist", "cancel": true},
+   {"item": "iv5t8k1w3ne", "kind": "event", "t": "Dentist", "d": "2026-11-13", "s": "09:00", "al": ["1d@19:00"]}]
+  ```
+
+  Never file that one again without the cancel. Words that don't lean on it
+  are filed as if `after` weren't there.
 
 ## How to sort
 

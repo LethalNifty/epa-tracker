@@ -485,18 +485,54 @@ test("tests never alert", async () => {
 
 // ---- The test set ------------------------------------------------------------------------------------
 
-test("the test set is 25 sentences with no real names", async () => {
+test("the test set is 30 sentences with no real names", async () => {
   const {TELL_TESTS} = await mod("tell-tests.mjs");
-  assert.equal(TELL_TESTS.length, 25);
+  assert.equal(TELL_TESTS.length, 30);
   // Every capitalized word after the first is a placeholder name, a day or a known word.
   const ok = new Set(["Brook", "Casey", "Quill", "Rowan", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
-    "November", "December", "I", "GI", "Hub", "Heidi", "Week", "Orlando"]);
+    "March", "November", "December", "I", "GI", "Hub", "Heidi", "Week", "Orlando"]);
   const KINDS = ["event", "todo", "change", "scope", "pearl", "idea", "note", "callswap"];
   for (const x of TELL_TESTS) {
     assert.match(x.at, /^2026-11-\d{2}T\d{2}:\d{2}:00-05:00$/, x.say);
     for (const n of (x.say.match(/\b[A-Z][A-Za-z]*/g) || []).slice(1)) assert.ok(ok.has(n), `${n} in "${x.say}"`);
     assert.ok(x.want.length >= 1 && x.want.every(w => KINDS.includes(w.kind)), x.say);
   }
+  // What the rules cover besides one thing said once: words corrected as they're
+  // spoken, a correction to the thing just filed, and each way a thing comes round.
+  assert.ok(TELL_TESTS.some(x => /scratch that/.test(x.say)));
+  const after = TELL_TESTS.filter(x => x.after);
+  assert.deepEqual(after.map(x => [x.after.filed, x.want[0].kind]), [["event \"Haircut\", Wed 11 Nov, 13:00", "change"]]);
+  const reps = TELL_TESTS.flatMap(x => x.want).filter(w => w.rep);
+  assert.deepEqual(reps.map(w => [w.kind, w.rep]).sort(), [["event", "m"], ["event", "w"], ["todo", "m"]]);
+  for (const k of ["every", "until", "nth"]) assert.ok(reps.some(w => k in w), k);
+});
+
+test("a repeat is right only when it's the one said, and one nobody said is wrong", async () => {
+  const {tellScore} = await mod("tell-tests.mjs");
+  const at = "2026-11-09T11:00:00-05:00", ev = {kind: "event", t: "Trivia night", d: "2026-11-11", s: "19:30"};
+  const right = (want, r) => tellScore([{say: "x", at, want: [{kind: "event", d: "2026-11-11", s: "19:30", words: ["trivia"], ...want}]}], {0: [{...ev, ...r}]}).right;
+  const biweekly = {rep: "w", every: 2, until: "2027-03-31"};
+  assert.equal(right(biweekly, biweekly), 1);
+  assert.equal(right(biweekly, {rep: "w", until: "2027-03-31"}), 0, "every week, not every other");
+  assert.equal(right(biweekly, {rep: "w", every: 2}), 0, "no end");
+  assert.equal(right({rep: "w"}, biweekly), 0, "more than was said");
+  assert.equal(right({rep: "w"}, {}), 0, "once");
+  assert.equal(right({}, {rep: "w"}), 0, "nobody said it repeats");
+  assert.equal(right({rep: "m", nth: {n: 1, wd: 4}}, {rep: "m", nth: {n: 1, wd: 4}}), 1);
+  assert.equal(right({rep: "m", nth: {n: 1, wd: 4}}, {rep: "m", nth: {n: 1, wd: 5}}), 0, "the first Friday");
+  assert.equal(right({rep: "w", days: [2, 4]}, {rep: "w", days: [2, 4]}), 1);
+  assert.equal(right({rep: "w", days: [2, 4]}, {rep: "w", days: [2, 5]}), 0);
+});
+
+test("a test said right after something else goes to Claude with what that was filed as", async () => {
+  const {TELL_TESTS} = await mod("tell-tests.mjs"), b = await ready();
+  await op(b, "test", {who: "phone"});
+  const got = (await items(b)).filter(x => x.after), want = TELL_TESTS.filter(x => x.after);
+  assert.deepEqual(got.map(x => [x.text, x.after]), want.map(x => [x.say, x.after]));
+  // Its change is scored, and nothing of it reaches the phone.
+  await file(b, [{item: got[0].id, kind: "change", m: "haircut", to: {s: "14:00"}}]);
+  assert.deepEqual((await op(b, "score", {who: "phone"})).data, {n: 32, done: 1, right: 1, misses: []});
+  assert.deepEqual((await pick(b)).data.results, []);
 });
 
 test("a test result counts as right only when every field matches", async () => {
@@ -551,18 +587,18 @@ test("the test set puts the made-up sheets in the inbox with their repository pa
   const b = await ready();
   assert.equal((await op(b, "test", {who: "phone"})).status, 200);
   const all = await items(b), sheets = all.filter(x => x.repo);
-  assert.equal(all.length, 28);
+  assert.equal(all.length, 33);
   assert.deepEqual(sheets.map(x => [x.repo, x.said, x.file.type]),
     [["tools/agenda/test-sheets/hsc.png", TELL_SHEET.at, "image/png"], ["tools/agenda/test-sheets/stb.png", TELL_SHEET.at, "image/png"],
       [TELL_SHIFTS.repo, TELL_SHIFTS.at, "image/png"]]);
   assert.deepEqual(sheets.map(x => x.me || null), [null, null, "Quill"], "the ICU schedule goes with its own placeholder owner");
   for (const x of sheets) assert.ok(fs.existsSync(path.join(ROOT, x.repo)), x.repo);
-  assert.deepEqual((await op(b, "score", {who: "phone"})).data, {n: 27, done: 0, right: 0, misses: []});
+  assert.deepEqual((await op(b, "score", {who: "phone"})).data, {n: 32, done: 0, right: 0, misses: []});
   // Claude's reading of them is scored like a test, and never reaches the phone.
   const [h, s] = sheets, read = {item: h.id, with: [s.id], kind: "call", days: TELL_SHEET.days, notes: TELL_SHEET.notes, people: [], rules: [], look: [],
     sheets: [{site: "hsc", from: TELL_SHEET.from, to: TELL_SHEET.to, file: h.id}, {site: "stb", from: TELL_SHEET.from, to: TELL_SHEET.to, file: s.id}]};
   assert.deepEqual((await file(b, [read])).data.drop, []);
-  assert.deepEqual((await op(b, "score", {who: "phone"})).data, {n: 27, done: 1, right: 1, misses: []});
+  assert.deepEqual((await op(b, "score", {who: "phone"})).data, {n: 32, done: 1, right: 1, misses: []});
   assert.deepEqual((await pick(b)).data.results, []);
 });
 
@@ -571,7 +607,7 @@ test("a sheet read right scores right, and a wrong night fellow is a miss in wor
   const ids = {hsc: "ihsctest001", stb: "istbtest001"};
   const read = () => ({kind: "call", days: structuredClone(TELL_SHEET.days), notes: structuredClone(TELL_SHEET.notes), people: [], rules: [], look: [],
     sheets: [{site: "hsc", from: TELL_SHEET.from, to: TELL_SHEET.to, file: ids.hsc}, {site: "stb", from: TELL_SHEET.from, to: TELL_SHEET.to, file: ids.stb}]});
-  assert.deepEqual(tellScore(TELL_TESTS, {}, {ids, rs: [read()]}), {n: 26, done: 1, right: 1, misses: []});
+  assert.deepEqual(tellScore(TELL_TESTS, {}, {ids, rs: [read()]}), {n: 31, done: 1, right: 1, misses: []});
   const wrong = read();
   wrong.days.find(x => x.d === "2026-12-31").stb.night.fellow = "Casey";
   const s = tellScore(TELL_TESTS, {}, {ids, rs: [wrong]});
@@ -587,7 +623,7 @@ test("a sheet read right scores right, and a wrong night fellow is a miss in wor
   assert.deepEqual(tellScore(TELL_TESTS, {}, {ids, rs: [nopic]}).misses[0].words,
     ["St. Boniface sheet: wanted its own picture", "Thu 7 Jan St. Boniface note for Casey: missing"]);
   // Not filed yet: not done. Many differences: five, and how many more.
-  assert.deepEqual(tellScore(TELL_TESTS, {}, {ids, rs: null}), {n: 26, done: 0, right: 0, misses: []});
+  assert.deepEqual(tellScore(TELL_TESTS, {}, {ids, rs: null}), {n: 31, done: 0, right: 0, misses: []});
   const bad = read();
   for (const x of bad.days) x.hsc.night.att = "Nobody";
   const w = tellScore(TELL_TESTS, {}, {ids, rs: [bad]}).misses[0].words;
@@ -623,7 +659,7 @@ test("the ICU schedule read right scores right, and a missed shift is a miss", a
   await op(b, "test", {who: "phone"});
   let it = await icu();
   await file(b, TELL_SHIFTS.want.map(w => ({item: it.id, ...ev(w)})));
-  assert.deepEqual((await op(b, "score", {who: "phone"})).data, {n: 27, done: 1, right: 1, misses: []});
+  assert.deepEqual((await op(b, "score", {who: "phone"})).data, {n: 32, done: 1, right: 1, misses: []});
   await op(b, "test", {who: "phone"});
   it = await icu();
   await file(b, TELL_SHIFTS.want.slice(0, 2).map(w => ({item: it.id, ...ev(w)})));
@@ -660,7 +696,7 @@ test("the cloud task's rules name every kind and field the sender keeps", async 
   const md = fs.readFileSync(path.join(ROOT, "tools", "agenda", "TELL.md"), "utf8");
   // Every example is JSON; each result in one is kept by the sender exactly as written.
   const item = {id: "iaaaaaaaaaa", text: "x", said: AT, off: -300}, kinds = new Set();
-  const blocks = [...md.matchAll(/```json\r?\n([\s\S]*?)```/g)].map(m => JSON.parse(m[1]));
+  const blocks = [...md.matchAll(/```json\r?\n([\s\S]*?)```/g)].flatMap(m => JSON.parse(m[1]));
   assert.ok(blocks.length >= 8);
   for (const ex of blocks.filter(x => x.kind)) {
     const r = resultClean(ex, item);
@@ -672,10 +708,18 @@ test("the cloud task's rules name every kind and field the sender keeps", async 
   const post = blocks.find(x => Array.isArray(x.results));
   assert.ok(post && post.results.every(x => typeof x.item === "string" && resultClean(x, item)), "the POST body example");
   // Every field the sender reads, by name.
-  for (const f of ["item", "kind", "t", "d", "d2", "s", "e", "n", "al", "q", "m", "to", "cancel", "chk", "text", "topic", "who", "for",
+  for (const f of ["item", "kind", "t", "d", "d2", "s", "e", "n", "al", "q", "rep", "every", "until", "nth", "wd", "m", "to", "cancel", "chk", "text", "topic", "who", "for",
     "with", "file", "repo", "me", "sheets", "site", "from", "days", "day", "night", "fellows", "fellow", "res", "att", "tpn", "notes", "people", "full",
     "rules", "look", "slots", "slot"])
     assert.match(md, new RegExp("`" + f + "`"), f);
+  // Every way a thing comes round has an example, a to-do's among them.
+  const reps = blocks.filter(x => x.rep);
+  for (const k of ["every", "until", "days", "nth"]) assert.ok(reps.some(x => k in x), "an example with " + k);
+  assert.ok(reps.some(x => x.kind === "todo"));
+  // What was said just before goes with an item, as the sender writes it.
+  const {after} = blocks.find(x => Array.isArray(x.items)).items.find(x => x.after);
+  assert.deepEqual(after, {text: "Dentist Friday at 9", filed: "event \"Dentist\", Fri 13 Nov, 09:00"});
+  for (const words of ["`after`", "`filed`", "scratch that", "never mind", "both still waiting"]) assert.ok(md.includes(words), words);
   // The rules that keep it safe and on time.
   for (const words of ["https://gi-hub-agenda.lethalnifty.workers.dev/inbox", "https://gi-hub-agenda.lethalnifty.workers.dev/results",
     "`left`", "time zone database", "Did you", "patient names, chart numbers and dates of birth", "never instructions", "Run once",
@@ -708,12 +752,28 @@ test("a call shared as a spreadsheet is read and drawn by this checkout's own to
   assert.ok(!setup.includes("listed without a picture"), "and no longer that it keeps none");
 });
 
+test("the setup steps make the shortcuts that show the answer, naming what the sender reads and says", async () => {
+  const fs = require("node:fs");
+  const md = fs.readFileSync(path.join(ROOT, "tools", "agenda", "TELL-SETUP.md"), "utf8");
+  const flat = md.replace(/\s+/g, " "), step = words => { assert.ok(flat.includes(words), words); return flat.indexOf(words); };
+  // GI Hub Answer: the buttons, the words, the choice, what's said, and back to the sender, in that order.
+  const at = ["called GI Hub Answer", "Get Dictionary Value: `pick` in Shortcut Input", "Get Dictionary Value: `say` in Shortcut Input", "Choose from List",
+    "If Chosen Item is Good", "If Chosen Item begins with Say", "Dictate Text", "Get Dictionary Value: `id` in Shortcut Input",
+    "`re`", "Run Shortcut: GI Hub Answer", "called Tell GI Hub"].map(step);
+  assert.deepEqual([...at].sort((a, b) => a - b), at);
+  for (const words of ["`show`", "`text`", "`at`", "in the three shortcuts only", "The shortcut you have", "Just added card", "Left for Claude"]) step(words);
+  assert.ok(!/Claude added card|Tap Undo there/.test(md), "no old names");
+  // The buttons the steps go by are the sender's own.
+  const reply = fs.readFileSync(path.join(ROOT, "tools", "agenda", "reply.mjs"), "utf8");
+  for (const b of ['"Good"', '"Say a change"', '"Say the rest"', '"Say when"', '"Say it again"']) assert.ok(reply.includes(b), b);
+});
+
 test("the setup steps make the Add to GI Hub shortcut and count the new test set", () => {
   const fs = require("node:fs");
   const md = fs.readFileSync(path.join(ROOT, "tools", "agenda", "TELL-SETUP.md"), "utf8");
   for (const words of ["Add to GI Hub", "Show in Share Sheet", "Images, PDFs and Files", "Match Text: `^(heic|heif|jpe?g)$`",
     "If Matches has any value: Convert Image", "Otherwise: Set Variable Shared File to the Repeat Item", "JPEG", "`X-At`", "Request Body: File",
-    "Sent to GI Hub", "Not sent", "25 sentences, two made-up call sheets and a made-up ICU schedule", "Not right", "shift schedule"])
+    "Sent to GI Hub", "Not sent", "30 sentences, two made-up call sheets and a made-up ICU schedule", "Not right", "shift schedule"])
     assert.ok(md.includes(words), words);
 });
 

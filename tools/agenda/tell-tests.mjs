@@ -1,4 +1,4 @@
-// Tell GI Hub's test set: 25 things said, each with what Claude should file,
+// Tell GI Hub's test set: 30 things said, each with what Claude should file,
 // a pair of made-up call sheets (TELL_SHEET) and a made-up ICU schedule
 // (TELL_SHIFTS), to score Claude's sorting before go-live (Settings, Run the
 // test) and after any change to TELL.md.
@@ -9,10 +9,12 @@
 // A want lists the results in order: the kind, and any of d (a day, or a list
 // of days either of which is right; for a change, the day it moves to), s
 // (likewise its time), d2, chk, cancel, for; al, every reminder in any order
-// and no others; c, its colour (pers: none); words, which must appear in its
+// and no others; c, its colour (pers: none); how it repeats (rep, every, until,
+// days, nth; without them, it mustn't); words, which must appear in its
 // title, text or what it changes; not, words that must appear nowhere (a
 // patient's name). A swap's want gives its slots, matched in any order, the
-// site only when the words name one. Placeholder names only.
+// site only when the words name one. after: what was said just before, and
+// what that was filed as. Placeholder names only.
 export const TELL_TESTS = [
   {say: "Flight on the 11th at 9:35", at: "2026-11-09T14:05:00-05:00",
     want: [{kind: "event", d: "2026-11-11", s: "09:35", c: "trav", words: ["flight"]}]},
@@ -65,6 +67,16 @@ export const TELL_TESTS = [
     want: [{kind: "event", d: "2026-12-18", s: "12:00", al: ["2w@19:00", "1d@19:00"], c: "work", words: ["presentation"]}]},
   {say: "Haircut December 4 at 5 pm, remind me that morning and an hour before", at: "2026-11-22T10:05:00-05:00",
     want: [{kind: "event", d: "2026-12-04", s: "17:00", al: ["0d@08:00", "60"], c: "pers", words: ["haircut"]}]},
+  {say: "Dentist Friday at 9, scratch that, make it 9:30", at: "2026-11-09T10:05:00-05:00",
+    want: [{kind: "event", d: "2026-11-13", s: "09:30", c: "pers", words: ["dentist"], not: ["scratch"]}]},
+  {say: "Pay the parking on the 1st of every month, remind me", at: "2026-11-09T14:10:00-05:00",
+    want: [{kind: "todo", d: "2026-12-01", s: "08:00", rep: "m", words: ["parking"]}]},
+  {say: "Trivia night every other Wednesday at 7:30 until the end of March", at: "2026-11-09T14:15:00-05:00",
+    want: [{kind: "event", d: "2026-11-11", s: "19:30", chk: true, rep: "w", every: 2, until: "2027-03-31", words: ["trivia"]}]},
+  {say: "Journal club first Thursday of every month at noon", at: "2026-11-09T14:20:00-05:00",
+    want: [{kind: "event", d: "2026-12-03", s: "12:00", rep: "m", nth: {n: 1, wd: 4}, c: "work", words: ["journal club"]}]},
+  {say: "Actually make that 2 o'clock", at: "2026-11-09T14:30:00-05:00", after: {text: "Haircut Wednesday at 1", filed: "event \"Haircut\", Wed 11 Nov, 13:00"},
+    want: [{kind: "change", s: "14:00", words: ["haircut"]}]},
 ];
 
 // The made-up call sheets (test-sheets/make.mjs draws them from this): Block 7
@@ -129,6 +141,8 @@ export const TELL_SHIFTS = {
 };
 
 const FIELDS = ["d", "s", "e", "d2", "chk", "cancel", "for"];
+// How it repeats, whole: a repeat nobody said is as wrong as one that's missing.
+const repeat = x => JSON.stringify(["rep", "every", "until", "days", "nth"].map(k => x[k] ?? null));
 const strings = o => Object.values(o || {}).flatMap(v => typeof v === "string" ? [v] : v && typeof v === "object" ? strings(v) : []);
 const low = v => (typeof v === "string" ? v : "").trim().toLowerCase();
 const same = (a, b) => low(a) === low(b);
@@ -152,6 +166,7 @@ function matches(want, r) {
   if (want.kind === "callswap") return slotsMatch(want.slots, r.slots);
   const val = k => r.kind === "change" && (k === "d" || k === "s") ? (r.to || {})[k] : r[k];
   for (const k of FIELDS) if (k in want && !(Array.isArray(want[k]) ? want[k].includes(val(k)) : want[k] === val(k))) return false;
+  if (["event", "todo"].includes(r.kind) && repeat(r) !== repeat(want)) return false;
   if ("al" in want && !(Array.isArray(r.al) && r.al.length === want.al.length && want.al.every(c => r.al.includes(c)))) return false;
   if ("c" in want && (r.c || "pers") !== want.c) return false;
   const words = [r.t, r.text, r.m].filter(x => typeof x === "string").join("\n").toLowerCase();

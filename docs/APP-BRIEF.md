@@ -37,14 +37,14 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 - Week: the same for 7 days from Monday, or 3 days from the chosen one; a day's head opens it
 - Month: a Monday-first grid with each day's things by name (up to three, then +N), all-day events as bars, a key to the colours, and the chosen day's rows under it
 - back, on and Today in each; colours by kind: call in blue stripes, reading an amber outline, holidays red, to-dos an outline, work hours grey
-- + Add at the top: a new event, or a to-do from the Event | To-do switch at the top of its sheet
-- your own events: timed, all day, over several days or past midnight, repeating weekly, monthly or yearly, with a note and a colour (Work, Personal by default, Social or Travel; Tell GI Hub picks it from what was said); add, edit and delete with Undo
+- + Add at the top: a new event, or a to-do or note from the switch at the top of its sheet (Event | To-do | Note), which also changes what an open one is
+- your own events: timed, all day, over several days or past midnight, repeating weekly, every 2 weeks, monthly or yearly, until a day or not (Tell GI Hub also hears daily, "every Tuesday and Thursday" and "the first Thursday of every month"), with a note and a colour (Work, Personal by default, Social or Travel; Tell GI Hub picks it from what was said); add, edit and delete with Undo
 - Add from file: an invite or calendar export (.ics), times converted from the sender's zone; a GI call file goes to Call
 - your usual week: work blocks per day (Thursday half day), used for the day view
 - alerts for your events: 19:00 the evening before (one notification lists the day) and 30 minutes before unless you pick others, up to eight per event: 30 min, 1 hour, Day of, Day before, 1 week, 2 weeks or 1 month before, each one a day or more before at its own time (19:00 unless changed, Day of 07:00); a line under the chips says when each goes; an all-day event gets only those a day or more before; Tell GI Hub hears "remind me two weeks before and the day before"
-- to-dos: a day and time; at that time one notification asks whether it's done (Done, Tomorrow or Drop it), and Week asks too for the rest of that day; one never answered stays on its day in Agenda, unasked
+- to-dos: a day and time, once or repeating (each time ticked on its own day); at that time one notification asks whether it's done (Done, Tomorrow or Drop it), and Week asks too for the rest of that day; one never answered stays on its day in Agenda, unasked
 - Notes: things to keep that aren't on a day yet, each one tap from becoming an event or a to-do
-- Tell GI Hub (full app only): say it to a Back Tap shortcut, type it on the + (Tell), or share a picture, PDF or spreadsheet to Add to GI Hub (the call schedule straight from email, a texted swap as a screenshot); Claude's cloud task files it in a few minutes as events, to-dos, changes, scope cases, pearls, ideas, notes, call schedules or call swaps, and a Claude added card at the top of Week shows each with Undo; a revised shift schedule changes the hours and names of the shifts it has, and the notification says what's new, changed or the same; a call schedule or swap waits for a check before it changes Call
+- Tell GI Hub (full app only): say it to a Back Tap shortcut or type it on the + (Tell), and in a second or two it says what it made: events, to-dos, notes, and moves and cancels of what's there, with Good, Say a change and Undo, or a question when something's missing or two things have that name; pearls, ideas, scope cases, call swaps and anything it can't place go to Claude's cloud task, which files them in a few minutes, as it does a picture, PDF or spreadsheet shared to Add to GI Hub (the call schedule straight from email, a texted swap as a screenshot); a Just added card at the top of Week and Agenda shows each thing, with Fix and Right (Undo on a change); a revised shift schedule changes the hours and names of the shifts it has, and the notification says what's new, changed or the same; a call schedule or swap waits for a check before it changes Call
 
 **EPAs:**
 - the Checklist: every EPA by stage (Transition to Discipline, Foundations, Core, Transition to Practice) by short name, with a ring and approved and pending against the required count; each EPA's page has the Royal College wording
@@ -104,7 +104,9 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
   - the phone writes the words from what it has saved
 - **Tell GI Hub:**
   - the same Worker keeps an inbox (a Durable Object) for what's said to the shortcut or typed on the +, and for files shared to Add to GI Hub, whose bytes wait in KV until the phone has them (3 days at most), then go
-  - a minute after the last thing said, it starts a Claude Code routine on the owner's plan, which files it by `tools/agenda/TELL.md`
+  - two small free models on Cloudflare pick the words out of what's said and the Worker works out the days and times, files it and answers at once; only those words go to the models
+  - what that leaves waits: a minute after the last thing said, it starts a Claude Code routine on the owner's plan, which files it by `tools/agenda/TELL.md`
+  - it keeps the names, days and times of what's ahead in Agenda (never notes), to know what's meant, until Tell GI Hub is turned off
   - the phone picks up the results, puts each in once, and confirms them with its next plan upload; until then the sender alerts for them itself
   - two keys made on the phone, one for the shortcut and one for Claude's task; the sender keeps only their fingerprints
 - **Tests:** about 360, using Node's built-in runner with a small vm harness and no DOM (`node --test tools/test/*.test.js`).
@@ -125,7 +127,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 | `pearls.js`, `pearls-view.js` | Pearls: catching, the Pearls page, the file sent on |
 | `remind.js`, `notify.js` | push reminders on the phone: the brief, the words, Settings |
 | `alerts.js` | the reminder plan the phone gives the sender, and joining it (full app only) |
-| `tell.js` | Tell GI Hub: its keys, picking up what Claude filed, the Claude added card, the + Tell box (full app only) |
+| `tell.js` | Tell GI Hub: its keys, telling the sender what Agenda has, picking up what was filed, the Just added card, the + Tell box with its answers (full app only) |
 | `roster.js` | the call roster from shared sheets: both sites' day and night teams every day, your shifts, swaps, what changed, the kept pictures (full app only) |
 | `roster-view.js` | the call checks, Who's on, Find someone and the sheets on Call (full app only) |
 | `live.js` | page transitions, sheet stacking, per-tab lighting |

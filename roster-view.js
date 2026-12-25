@@ -1,5 +1,5 @@
 "use strict";
-// GI Hub's call roster on screen: the Claude added row for a shared call
+// GI Hub's call roster on screen: the Just added row for a shared call
 // schedule or swap, the check before Call changes (a new block, a revised
 // sheet, a swap), and a sheet's picture full screen. The roster itself is
 // roster.js. Owner only: the fellows' edition leaves this file out. Loaded
@@ -51,7 +51,7 @@ function rosterFellows(days, span) {
   return out.sort((a, b) => a.localeCompare(b));
 }
 
-// ---- The row on Week's Claude added card ----------------------------------------------------------
+// ---- The row on the Just added card ---------------------------------------------------------------
 // Waiting: what it is, what it means for you, and Check. Added: what it did,
 // with Undo while what it replaced is kept. A check cleared away, or a change
 // undone along with an earlier one, has nothing left to say.

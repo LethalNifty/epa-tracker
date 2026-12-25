@@ -1,13 +1,15 @@
 # Tell GI Hub: setting it up
 
 Once, in this order. Everything here is free: the sender is the reminder
-sender's free Cloudflare Worker, and Claude runs on your own plan.
+sender's free Cloudflare Worker, Claude runs on your own plan, and the
+answers on the spot come from Cloudflare's free AI, enough for a few
+hundred things said a day (past that, Claude files them).
 
 Two keys come out of step 1: the Shortcut key and the Claude key. The
-Claude key goes in step 2 only, the Shortcut key in the two shortcuts only
+Claude key goes in step 2 only, the Shortcut key in the three shortcuts only
 (steps 4 and 7). Never paste them anywhere else: not in a chat, not in this
 repository. If one gets out, New keys in Settings makes both again (then
-redo the network secret in step 2 and both shortcuts' headers, steps 4 and
+redo the network secret in step 2 and the shortcuts' headers, steps 4 and
 7).
 
 ## 1. Turn it on in GI Hub
@@ -70,7 +72,38 @@ The routine's token.
 Until both are in, Week says "Waiting for Claude: the task isn't set up
 yet" once something has waited a quarter hour.
 
-## 4. The shortcut
+## 4. The two shortcuts
+
+Tell GI Hub is the one you double tap. It runs the other, GI Hub Answer, to
+show what came of what you said, so make that one first.
+
+### GI Hub Answer
+
+In Shortcuts, a new shortcut called GI Hub Answer (name it before the last
+step, which picks it by name). Where a step says "in" something, tap the
+word that's there and pick that one instead.
+
+1. Get Dictionary Value: `pick` in Shortcut Input. Then Set Variable, named
+   Buttons, to the Dictionary Value.
+2. Get Dictionary Value: `say` in Shortcut Input. Then Set Variable, named
+   Answer, to the Dictionary Value.
+3. If Buttons has any value, all of these before End If:
+   1. Choose from List: Buttons. Tap its arrow and set Prompt to Answer.
+   2. If Chosen Item is Good: Stop This Shortcut. End If.
+   3. If Chosen Item begins with Say: Dictate Text. End If. (No "begins
+      with" in the list: tap Chosen Item and set its Type to Text.)
+   4. Get Dictionary Value: `id` in Shortcut Input.
+   5. Get Contents of URL: `https://gi-hub-agenda.lethalnifty.workers.dev/inbox`
+      - Method: POST
+      - Header: `Authorization`, value `Bearer `, a space, then the
+        Shortcut key from step 1
+      - Request Body: JSON, with four fields: `re`, Text, the Dictionary
+        Value from the step before; `pick`, Text, the Chosen Item; `text`,
+        Text, the Dictated Text; and `show`, Number, 1
+   6. Run Shortcut: GI Hub Answer. Tap its arrow and set Input to the
+      Contents of URL. That shows the next answer the same way.
+
+### Tell GI Hub
 
 In Reminders, make a list called To GI Hub. Then in Shortcuts, a new
 shortcut called Tell GI Hub:
@@ -92,20 +125,32 @@ shortcut called Tell GI Hub:
       - Header: `Authorization`, value `Bearer `, a space, then the
         Shortcut key from step 1
       - Request Body: JSON, with `text` set to the Repeat Item's Title
-        (once picked, it shows as just Repeat Item) and `at` set to the
-        Formatted Date
+        (once picked, it shows as just Repeat Item), `at` set to the
+        Formatted Date, and `show`, a Number, 1
    3. Get Dictionary Value: `ok` in the Contents of URL.
    4. If the Dictionary Value has any value: Remove Reminders (the Repeat
-      Item), then Show Notification "Sent to GI Hub".
+      Item), then Run Shortcut: GI Hub Answer, its Input the Contents of
+      URL.
 
-The first run asks for the microphone, Reminders, the sender and deleting
-reminders: allow each, Always Allow where it's offered. If it still asks
+### The shortcut you have
+
+A Tell GI Hub made before GI Hub Answer still works: what it made comes as
+a notification a moment later. For the pop-up, make GI Hub Answer, then
+change two things in Tell GI Hub: add `show`, a Number, 1, to the Request
+Body, and put Run Shortcut: GI Hub Answer, its Input the Contents of URL,
+in place of Show Notification.
+
+### The first run
+
+It asks for the microphone, Reminders, the sender, running GI Hub Answer and
+deleting reminders: allow each, Always Allow where it's offered. If it still asks
 before every delete: iPhone Settings, Apps, Shortcuts, Advanced, Allow
 Deleting Without Confirmation. When the delete question offers Add To
 Calendar, skip it: GI Hub is the calendar.
 
 With no signal, what you said waits in To GI Hub and goes the next time the
-shortcut runs. The same words sent twice count once.
+shortcut runs; what GI Hub made of it then comes as a notification. The same
+words sent twice count once.
 
 ## 5. Back Tap
 
@@ -113,12 +158,18 @@ iPhone Settings, Accessibility, Touch, Back Tap, Double Tap: Tell GI Hub.
 
 ## 6. Try it
 
-Double tap the back of the phone and say "Dentist Friday at 9". In a
-few minutes GI Hub says what it added, and it's on the Claude added card at
-the top of Week. Tap Undo there.
+Open GI Hub once, so the sender knows what's in Agenda. Then double tap the
+back of the phone and say "Dentist Friday at 9". In a second or two it shows
+what it made, with Good, Say a change and Undo. Tap Say a change and say
+"9:30": it shows the new time. Tap Good. Then double tap again and say
+"cancel the dentist": it's gone.
+
+Anything you say is on the Just added card, on Week and Agenda, until you
+tap Right there. A pearl, an idea, a scope case, a call swap or a long story
+says Left for Claude: GI Hub tells you once it's filed, in a few minutes.
 
 Then Settings, Tell GI Hub, Run the test set:
-25 sentences, two made-up call sheets and a made-up ICU schedule go through Claude like anything
+30 sentences, two made-up call sheets and a made-up ICU schedule go through Claude like anything
 said or shared, but never into GI Hub. A few minutes later, Check the test
 shows how many came out right, with the misses. Run it again after any change to `TELL.md`.
 
@@ -170,7 +221,7 @@ check. The first check asks which fellow is you.
 A shift schedule (the ICU's) goes the same way, once that first check is
 done: GI Hub then knows your name, and Claude adds only your shifts to
 Agenda. A revised one shared later changes the shifts that differ and adds
-new ones, each with Undo on Week. A shift that's no longer on it stays:
+new ones, each on the Just added card. A shift that's no longer on it stays:
 delete that one yourself.
 
 A shared file waits in the sender until GI Hub picks it up: minutes, and
@@ -205,8 +256,17 @@ npx wrangler kv key delete "idea:<id>" --binding AGENDA --remote
   run at claude.ai/code/routines. A 401 from gi-hub-agenda there means the
   network secret isn't the current Claude key: delete the secret and add
   it again (step 2), with only the key as its Value.
-- The shortcut never says Sent: check its header has the Shortcut key, and
-  that Tell GI Hub is still on in Settings.
+- The double tap shows nothing: check Tell GI Hub's header has the Shortcut
+  key, and that it's still on in Settings. What you said waits in To GI Hub.
+- A tap on Undo or Say a change shows nothing: the same key goes in GI Hub
+  Answer's header.
+- The pop-up cuts the words short: in GI Hub Answer, put Show Notification,
+  with Answer in it, before Choose from List.
+- It always says Sent to Claude: open GI Hub, so the sender hears what's in
+  Agenda.
+- It says The quick part didn't answer, again and again: the day's free AI
+  is used up, or down. Claude files what you say until it's back; the day
+  starts again at 19:00 in Winnipeg.
 - Turning Tell GI Hub off in Settings shuts the inbox: both keys stop
   working at once.
 - Add to GI Hub stops with an error about the internet connection: share

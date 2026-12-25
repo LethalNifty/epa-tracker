@@ -151,6 +151,8 @@ export const sayRepeats = x => ({lines: [`${name(x)} repeats`, "The double tap o
 
 // ---- Left for Claude --------------------------------------------------------------------------------------------------
 const WHY = {swap: "It's about call.", pearl: "It's a pearl.", idea: "It's an idea.", scope: "It's a scope case.", long: "It's a long one.", down: "The quick part didn't answer."};
+// Before the quick part has anything to go on: no list from the phone yet, or no answer worked out.
+export const saySent = () => ({lines: ["Sent to Claude", "It files it in a few minutes."]});
 export const sayClaude = why => ({lines: ["Left for Claude", `${WHY[why] || "It needs a closer read."} Claude files it in a few minutes.`]});
 
 // ---- As a notification --------------------------------------------------------------------------------------------------

@@ -50,13 +50,13 @@ const sha256 = async text => [...new Uint8Array(await crypto.subtle.digest("SHA-
 // ---- When it was said --------------------------------------------------------------------------
 const SAID = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 // The phone's clock reading, made whole: {said, off, t}. A time that isn't
-// one, or is more than 30 days old or a day ahead, is now in Winnipeg (UTC-5
-// all year), never a time zone database's idea of it. The shortcut's Format
+// one, or is more than 30 days old or a day ahead, is now, on the offset given
+// or in Winnipeg (UTC-5 all year), never a time zone database's idea of it. The shortcut's Format
 // Date sometimes gives today at noon in place of the time (45% of what came
 // in, found 2026-12-24): exactly noon when it isn't noon is now, on that
 // offset, with noon the stamp as it came.
 const NEAR_NOON = 2 * MINUTE;
-export function saidParse(at, now) {
+export function saidParse(at, now, here = -300) {
   const m = typeof at === "string" ? SAID.exec(at.trim()) : null;
   if (m) {
     const off = m[7] === "Z" ? 0 : (m[7][0] === "-" ? -1 : 1) * (+m[7].slice(1, 3) * 60 + +m[7].slice(4));
@@ -64,11 +64,11 @@ export function saidParse(at, now) {
     const said = Math.abs(off) <= 14 * 60 ? saidAt(t, off) : "";
     // A day or hour that doesn't exist (31 November, 25:00) doesn't survive the round trip.
     if (said.slice(0, 16) === `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}` && t >= now - 30 * DAY && t <= now + DAY) {
-      const here = saidAt(now, off);
-      return said.slice(11, 19) === "12:00:00" && Math.abs(t - now) > NEAR_NOON && here.slice(0, 10) === said.slice(0, 10) ? {said: here, off, t: now, noon: said} : {said, off, t};
+      const clock = saidAt(now, off);
+      return said.slice(11, 19) === "12:00:00" && Math.abs(t - now) > NEAR_NOON && clock.slice(0, 10) === said.slice(0, 10) ? {said: clock, off, t: now, noon: said} : {said, off, t};
     }
   }
-  return {said: saidAt(now, -300), off: -300, t: now};
+  return {said: saidAt(now, here), off: here, t: now};
 }
 
 // ---- What was filed, for the phone -----------------------------------------------------------------
@@ -131,8 +131,10 @@ const OPS = {
   say: {who: ["shortcut", "phone"], async run(b, now) {
     const typed = typeof b.text === "string" ? b.text.trim() : "";
     if (!typed || typed.length > TEXT_MAX) return [400, {error: typed ? "too long" : "nothing said"}];
-    const {said, off, noon} = saidParse(b.at, now), re = ITEM_ID.test(b.re || "") ? b.re : "", h = await sha256((noon || said) + "|" + typed + (re && "|" + re));
-    const seen = (await this.storage.get("seen")) || {}, when = k => seen[k].at || seen[k], st = await this.open(now), {inbox} = st;
+    const re = ITEM_ID.test(b.re || "") ? b.re : "", st = await this.open(now), {inbox} = st, about = re ? recordOf(st, re) : null;
+    // Words that answer something, with no time of their own, are said where that was.
+    const {said, off, noon} = saidParse(b.at, now, about ? about.off : undefined), h = await sha256((noon || said) + "|" + typed + (re && "|" + re));
+    const seen = (await this.storage.get("seen")) || {}, when = k => seen[k].at || seen[k];
     // A noon stamp doesn't say when. The same words with one are a resend until
     // something else has come in that they didn't come again with; then they're new.
     if (seen[h] && !(noon && Object.keys(seen).some(k => when(k) > when(h) && when(k) < now - MINUTE))) {
@@ -141,7 +143,7 @@ const OPS = {
       await this.storage.put("seen", seen);
       return [200, {ok: true, dup: true, ...(old ? answerOf(old) : item && st.have ? toAsk(st, item) : {})}];
     }
-    const id = tellId("i"), item = {id, text: typed, said, off, got: now}, last = re ? recordOf(st, re) : lastRec(st);
+    const id = tellId("i"), item = {id, text: typed, said, off, got: now}, last = re ? about : lastRec(st);
     if (inbox.length >= INBOX_MAX) return [429, {error: "the inbox is full"}];
     // An answer to "What is 7 AM for?" is read with the 7 AM; so is all of it said again, tapped or not.
     const part = last && last.q && ["what", "when"].includes(last.q.ask) && !takesBack(typed);
@@ -312,7 +314,7 @@ const OPS = {
     for (const x of TELL_TESTS) {
       const z = x.at.slice(-6), off = (z[0] === "-" ? -1 : 1) * (+z.slice(1, 3) * 60 + +z.slice(4));
       ids.push(tellId("i"));
-      inbox.push({id: ids.at(-1), text: x.say, said: x.at, off, got: now, test: true});
+      inbox.push({id: ids.at(-1), text: x.say, said: x.at, off, got: now, test: true, ...(x.after ? {after: x.after} : {})});
     }
     for (const f of TELL_SHEET.files) {
       sheet[f.site] = tellId("i");

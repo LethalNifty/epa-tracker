@@ -512,17 +512,20 @@ function tellKeyHTML(which, label) {
     (tellShow === which ? `<input class="tellshow mono" type="text" readonly value="${esc(key)}" aria-label="${label}">` : "");
 }
 // What was wanted or filed, in short: the kind, day, start and end, any reminders,
-// and an event's colour when one was wanted (one filed with none is Personal).
-const tellBrief = (x, got) => [x.kind, ...[x.d, x.s].filter(Boolean).map(v => Array.isArray(v) ? v.join(" or ") : v),
+// how it repeats, an event's colour when one was wanted (one filed with none is
+// Personal), and whether it's marked to check.
+const tellBrief = ({to, ...r}, got) => { const x = {...r, ...to}; return [x.kind, ...[x.d, x.s].filter(Boolean).map(v => Array.isArray(v) ? v.join(" or ") : v),
   ...(x.e ? ["to " + x.e] : []),
   ...(Array.isArray(x.al) ? [x.al.length ? "alerts " + x.al.join(" ") : "no alerts"] : []),
-  ...(x.kind === "event" && (x.c || got) ? [(AG_COLOUR_CHIPS.find(([k]) => k === (x.c || "pers")) || [, x.c])[1]] : [])].join(" ");
+  ...(x.rep ? [agRepSay(x) + (x.until ? " until " + x.until : "")] : []),
+  ...(x.kind === "event" && (x.c || got) ? [(AG_COLOUR_CHIPS.find(([k]) => k === (x.c || "pers")) || [, x.c])[1]] : []),
+  ...(x.chk ? ["(to check)"] : [])].join(" "); };
 // A miss in words: what was wanted and what came, or, for the made-up sheets, what was read wrong.
 const tellMissWords = m => Array.isArray(m.words) ? m.words.join("; ") :
   `Wanted ${(m.want || []).map(w => tellBrief(w)).join(", ")}; got ${m.got && m.got.length ? m.got.map(r => tellBrief(r, true)).join(", ") : "nothing"}`;
 function tellTestHTML() {
   const s = tellResult, miss = m => `<li><b>${esc(m.say)}</b><span class="mono">${esc(tellMissWords(m))}</span></li>`;
-  return `<p class="rnote">The test set: 25 made-up things said, a pair of made-up call sheets and a made-up ICU schedule, to see how Claude files them. Check it a few minutes after you run it.</p>` +
+  return `<p class="rnote">The test set: 30 made-up things said, a pair of made-up call sheets and a made-up ICU schedule, to see how Claude files them. Check it a few minutes after you run it.</p>` +
     `<div class="rbtns"><button class="btn" data-action="teltest">Run the test set</button><button class="btn" data-action="telscore">Check the test</button></div>` +
     (s ? `<p class="rnote"><b>${s.right} of ${s.n} right</b>${s.done < s.n ? `, ${s.done} filed so far` : ""}.</p>` +
       (s.misses && s.misses.length ? `<ul class="tellmiss">${s.misses.map(miss).join("")}</ul>` : "") : "");
@@ -683,7 +686,7 @@ function tellPost(s, what) {
   s.busy = true; s.err = null;
   alertsRun(async () => {
     const r = await alertsAsk("POST", "/inbox", {...what, show: 1}), ok = r.status === 200, waits = said && r.status === 0, d = (ok && r.data) || {};
-    const ans = Array.isArray(d.lines) && d.lines.length && Array.isArray(d.pick) ? {id: d.id, lines: d.lines, pick: d.pick} : null;
+    const ans = d.id && Array.isArray(d.lines) && d.lines.length && Array.isArray(d.pick) ? {id: d.id, lines: d.lines, pick: d.pick} : null;
     if (r.status === 401) alertsGone = true;
     if (waits) { const k = tellLoad(); k.out = [...k.out, what].slice(-TELL_OUT_MAX); tellSave(); }
     const err = ok || waits ? null : (said ? "Not sent. " : "") + alertsNoGo(r.status), here = tellSheet === s;
