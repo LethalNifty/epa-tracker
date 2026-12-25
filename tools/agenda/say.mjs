@@ -3,7 +3,7 @@
 // kind, the day and the alerts are said every time, and the alerts are the ones
 // that will really go (alertsOf in items.mjs). c is {now, off}: the moment, and
 // the clock it was said by, in minutes from UTC.
-import {DAY, MINUTE, alertsOf, dayMs, instant} from "./items.mjs";
+import {DAY, MINUTE, alertsOf, dayMs, instant, without} from "./items.mjs";
 import {addDays, dayOf, dayWords, plain, repWords, startsOn, timeOf} from "./words.mjs";
 import {still} from "./talk.mjs";
 
@@ -68,7 +68,10 @@ function alertWords(x, c) {
 }
 
 // ---- What was done -----------------------------------------------------------------------------------------------
-const name = x => x.t ? cut(x.t, 120) : "The note";
+const line = t => t.replace(/\s*\n\s*/g, " · ");
+const name = x => x.t ? cut(line(x.t), 120) : "The note";
+// What else was said about it: its details, or those it didn't have before.
+const details = (x, old = {}) => { const n = without(x.n, old.n); return n ? ["Details: " + cut(line(n), 91)] : []; };
 const repeats = x => x.rep ? `, repeats ${(x.every || 1) > 1 ? `every ${x.every} ${REPEATS[x.rep][1]}` : REPEATS[x.rep][0]}` : "";
 const CHECK = "Check the day and time";
 // The headline goes with the name in a notification's title; body says how many lines that takes up.
@@ -84,17 +87,20 @@ const added = (x, c) => `${KIND[x.kind]}: ${brief(x, c)}${x.chk ? " (check this)
 export function sayAdded(xs, c) {
   const [x] = xs;
   if (xs.length > 1) return rows(`${xs.length} things added`, xs.map(y => added(y, c)));
-  return x.kind === "note" ? told("Note kept", x, [alertWords(x, c)]) : told(`${KIND[x.kind]} added${repeats(x)}`, x, [when(x, c), alertWords(x, c)], x.chk);
+  return x.kind === "note" ? told("Note kept", x, [alertWords(x, c)]) : told(`${KIND[x.kind]} added${repeats(x)}`, x, [when(x, c), alertWords(x, c), ...details(x)], x.chk);
 }
 // Changed: old and x, the thing before and after.
 export function sayChanged(old, x, c, chk = false) {
-  if (x.kind !== old.kind) return told(`Changed to ${A_KIND[x.kind]}`, x, x.kind === "note" ? [alertWords(x, c)] : [when(x, c), alertWords(x, c)], chk);
-  if (x.kind === "note") return told("Note changed", x, [alertWords(x, c)]);
+  if (x.kind !== old.kind) return told(`Changed to ${A_KIND[x.kind]}`, x, x.kind === "note" ? [alertWords(x, c)] : [when(x, c), alertWords(x, c), ...details(x, old)], chk);
+  if (x.kind === "note") {
+    const more = old.t && x.t.startsWith(old.t + "\n") ? line(x.t.slice(old.t.length + 1)) : "";
+    return more ? told("Note changed", old, ["Added: " + cut(more, 120), alertWords(x, c)]) : told("Note changed", x, [alertWords(x, c)]);
+  }
   // The day and times it was, when those are what changed: the times alone on the same day.
   const now = span(x, c), before = span(old, c), day = far(old.d, c) + ", ", was = now === before || old.rep || x.rep ? "" : old.d === x.d && before.startsWith(day) ? before.slice(day.length) : before;
   const more = !old.e && x.e && now.startsWith(before);
   const head = `${KIND[x.kind]} ${x.d !== old.d && !x.rep && !old.rep ? "moved" : "changed"}${repeats(x)}`, t = name(x) + (x.t !== old.t ? ` (was ${name(old)})` : "");
-  const lines = [head, t, when(x, c, more ? "" : was) + (old.rep && !x.rep ? ", just once" : ""), alertWords(x, c), ...(chk ? [CHECK] : [])];
+  const lines = [head, t, when(x, c, more ? "" : was) + (old.rep && !x.rep ? ", just once" : ""), alertWords(x, c), ...details(x, old), ...(chk ? [CHECK] : [])];
   return {lines, title: `${head}: ${name(x)}`, body: 2};
 }
 // Taken out: what was just added, or (cancel) something that was there.

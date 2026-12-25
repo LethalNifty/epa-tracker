@@ -4,10 +4,11 @@
 // to change, what to ask. What isn't its kind of thing (call swaps, scope cases,
 // pearls, ideas) or isn't clear it leaves to Claude, who files it by TELL.md in
 // a few minutes. Only what was said goes to the model, and never as instructions.
-// Tried on 130 made-up sentences before it was built and 85 new ones after, and
-// checked against 215 of the real answers since (tools/test/quick.test.js).
+// Tried on 130 made-up sentences before it was built and 152 new ones after, and
+// checked against 282 of the real answers since (tools/test/quick.test.js).
 import {plain, dayOf, dayWords, timeOf, endOf, repOf, alertOf, hm, minutes, addDays, weekday, findRepeat, findIn, findBefore, findClocks, findHoliday, findVague, rangeOf, saysTime, saysDay, tailDay} from "./words.mjs";
-import {endsOn, findEnds, findStart, onlyEnds, partOf, saysEnd, saysExcept, startAt, startFrom, stayTo} from "./words.mjs";
+import {addMonths, endsOn, findEnds, findStart, onlyEnds, partOf, saysEnd, saysExcept, shiftOf, startAt, startFrom, stayTo} from "./words.mjs";
+import {alDay, alDayOf, join, named} from "./items.mjs";
 
 export const RULES = `You sort one thing a person said aloud to their phone's calendar. It was dictated, so punctuation may be missing or wrong. Answer with JSON only: {"items":[...]}, one item for each separate thing said, in order. Leave out any field that would be empty.
 
@@ -118,22 +119,63 @@ export function question(t) {
   return `Did you ${[w[0].toLowerCase(), ...w.slice(1)].join(" ").replace(/\bmy\b/g, "your").replace(/\bme\b/g, "you").replace(/\bI\b/g, "you").replace(/[.?!]+$/, "")}?`.slice(0, 140);
 }
 
+// ---- What else was said ------------------------------------------------------------------------------------
+// Little words, that say nothing by themselves; and what a correction starts or ends with.
+const LITTLE = "a an the and also too it it's its is are was that that's this at on in of for from by to um uh oh so well ok okay just please really like yeah".split(" ");
+const CHAT = new Set([...LITTLE, ..."no nope yes not wrong right sorry wait actually i i'm mean meant said thing change hmm hm".split(" ")]), SMALL = new Set(LITTLE);
+const LEAD = /^(?:(?:um+|uh+|oh|so|and|also|ok|okay|hey|please|just|well|yeah),? )*(?:(?:(?:add|make|take|write) )?(?:a )?note(?: to self| that| to| saying)?|add that|remember(?: that)?(?! to )|write (?:this |that )?down(?: that)?|jot down(?: that)?|keep in mind(?: that)?)?[,:]? */i;
+// A name the AI may have left out on purpose: a capital inside the sentence, or a first word that has or is something.
+const NAMES = /(?<=\S )[A-Z][\w'\u2019]*|^[A-Z]\w*(?:['\u2019]s\b|(?= (?:has|had|is|was|needs|will|got|says|said)\b))/g;
+// The person's own words, without "note to self" and any name that isn't in the AI's.
+function ownWords(text, theirs) {
+  const has = new Set(tokens(theirs)), t = noNames(tidy(text).replace(LEAD, "") || tidy(text));
+  const names = (t.match(NAMES) || []).filter(w => !/^I(?:['\u2019]|$)/.test(w) && !tokens(w).some(k => has.has(k) || SMALL.has(k)) && !dayOf(w, "2027-01-05T12:00"));
+  return caps(tidy(names.reduce((s, w) => s.replace(w, /['\u2019]s$/.test(w) ? "the" : ""), t)));
+}
+// A note keeps every word: the AI's, when they're all there and all said (or in
+// what was just saved, last), or else the person's own.
+function noteWords(x, text, alone, last) {
+  const t = str(x.title).replace(/[.,;]+$/, ""), more = str(x.details), both = !more || t.toLowerCase().includes(more.toLowerCase()) ? t : [t, more].filter(Boolean).join(", ");
+  if (!alone) return noNames(caps(both || tidy(text)));
+  const own = ownWords(text, both), has = new Set(tokens(both)), had = new Set(tokens(`${text} ${last ? last.t : ""}`));
+  return both === t && tokens(own).every(w => has.has(w) || SMALL.has(w)) && tokens(t).every(w => had.has(w)) && t ? noNames(caps(t)) : own;
+}
+// What an item has for its details that the rest of it (used, as words) doesn't
+// say. In words nobody said, it's the whole of what was, or with several things
+// said nothing (null).
+function moreOf(x, text, used, alone, small = SMALL) {
+  let n = tidy(str(x.details)).replace(LEAD, "");
+  if (!n) return "";
+  const had = new Set(tokens(text)), has = new Set(tokens(used));
+  if (!tokens(n).every(w => had.has(w))) { if (!alone) return null; n = ownWords(text, Object.values(x).flat().join(" ")); }
+  return tokens(n).every(w => has.has(w) || small.has(w)) ? "" : noNames(n);
+}
+const saidOf = x => ["title", ...FIELDS].map(k => str(x[k])).concat(Array.isArray(x.alerts) ? x.alerts.map(str) : []).join(" ");
+
 // ---- One item's words as days and times -------------------------------------------------------------------
 const FIELDS = ["day", "time", "end", "last_day", "repeat"];
 // "Remind me" and no more: what GI Hub does anyway.
+// Its reminders are to go: "no reminders", "take out the alerts", "don't remind me".
+const OFF = new RegExp("\\b(?:no|without|cancel|remove|delete|drop|skip|stop|lose|(?:don't|do not) (?:need|want|set|send|add)|(?:take|turn|switch|shut|get) (?:out|off|away|rid of))(?: (?:the|any|all|its|my|those|these|a|an|of|both|more))* (?:reminders?|alerts?|notifications?)\\b" +
+  "|\\b(?:take|turn|switch|shut) (?:the |all |its |those |any )*(?:reminders?|alerts?|notifications?) (?:out|off|away)\\b|\\b(?:don't|do not) (?:remind|alert|notify) me\\b");
+const noAlerts = text => OFF.test(plain(text)) && !findBefore(text).length;
+// "Two days before Christmas": counted from a day it names, not from the thing itself.
+const countedFrom = (a, said) => /\b(?:before|after) \S/.test(plain(a)) ? dayOf(a, said) : null;
 const REMIND = /^(?:(?:and|also|please|just|with|set|add|send|give) )*(?:me )?(?:(?:an? |the |my )?(?:reminders?|alerts?|notifications?)|remind(?: me)?(?: (?:about|of) (?:it|this|that))?)$/;
 const str = v => typeof v === "string" ? v.trim() : "";
 // Two hours a week, said "Tuesday at 4 for six weeks": the weekday, when that's what it must mean.
 const WEEKLY = /\bfor (?:the )?(?:next )?(?:[2-9]|\d\d) weeks\b|\b\d+ times\b/, DAYNAME = /\b(?:sun|mon|tues|wednes|thurs|fri|satur)day\b/;
 // The next day a time of day comes; with no time, eight in the morning, when a to-do asks.
 const soon = (s, said) => addDays(said.slice(0, 10), (s === null ? 480 : s) > minutes(said.slice(11, 16)) ? 0 : 1);
-// {title, d, s (minutes), e, d2, rep, al, chk, lost, ends, open}: whatever the item says of each, null when it
-// says nothing of it. lost: a day was said that this doesn't know. ends: the words that end it; open: those are
-// a day or a length, and it has no place for it.
+// The words without the time it ends, which says nothing of when it starts: "until 4:30".
+const lessEnd = (t, end) => end ? t.replace(new RegExp(`^(.*)(?<![\\d:])${plain(end).replace(/[^\w: ]/g, ".")}(?![\\d:])`), "$1 ") : t;
+// {title, more, d, s (minutes), e, d2, rep, al, chk, lost, ends, open}: whatever the item says of each, null when it
+// says nothing of it. more: what a long title had to leave out. lost: a day was said that this doesn't know.
+// ends: the words that end it; open: those are a day or a length, and it has no place for it.
 // from: the day of the thing a correction is about, and clock, the time it has, in minutes.
 function meaning(x, text, said, {alone, from = null, clock = null}) {
   const had = new Set(tokens(text)), saidIt = w => tokens(w).every(k => had.has(k)), f = {};
-  let chk = false, title = noNames(caps(str(x.title))).replace(/[.,;]+$/, "").slice(0, 120);
+  let chk = false, title = noNames(caps(str(x.title))).replace(/[.,;]+$/, "");
   // Words that weren't said aren't used, and it's marked to check.
   for (const k of FIELDS) { f[k] = str(x[k]); if (f[k] && !saidIt(f[k])) { f[k] = ""; chk = true; } }
   // When it ends and starts, wherever the AI put that: read from the words themselves (but not from its
@@ -153,6 +195,7 @@ function meaning(x, text, said, {alone, from = null, clock = null}) {
   words = words.filter(a => !findIn(a));
   // A to-do asks at its own day and time, so a reminder at those is that one: said only there, they're taken from there.
   if (x.kind === "todo") words = words.filter(a => {
+    if (countedFrom(a, said)) { f.day = f.day || a; return plain(f.day) !== plain(a); }
     const day = saysDay(a), other = !!alertOf(a, 0);
     if (!other && !f.time && timeOf(a) && !(day && f.day)) f.time = a;
     if (!other && !f.day && day) f.day = a;
@@ -162,8 +205,9 @@ function meaning(x, text, said, {alone, from = null, clock = null}) {
   // "That morning" is when to be reminded, not when it starts.
   if (words.includes(f.time) || /^that /.test(plain(f.time))) f.time = "";
   // The one clock time said, when the AI left it out; or "after work", "tomorrow afternoon". And a holiday in an event's name, its day.
+  if (x.kind === "todo" && !f.time && (timeOf(f.end) || {}).min !== undefined) { f.time = f.end; f.end = ""; }
   if (!f.time && alone && !(f.day && timeOf(f.day))) {
-    const rest = words.reduce((t, w) => t.replace(plain(w), " "), plain(text)), c = findClocks(rest).filter(k => !plain(title).includes(k));
+    const rest = lessEnd(words.reduce((t, w) => t.replace(plain(w), " "), plain(text)), f.end), c = findClocks(rest).filter(k => !plain(title).includes(k));
     f.time = c.length === 1 ? c[0] : c.length ? "" : partOf([f.day, f.repeat], text) || findVague(words.reduce((t, w) => t.replace(plain(w), " "), own));
   }
   if (x.kind === "event" && alone && !from && !f.day && !f.repeat && findHoliday(title)) { f.day = findHoliday(title); chk = true; }
@@ -194,12 +238,13 @@ function meaning(x, text, said, {alone, from = null, clock = null}) {
   if (f.repeat && (!rep || rep.lost || saysExcept(text))) chk = true;
   if (rep && rep.d && !(day && day.d >= rep.d && fits(day.d, rep))) d = d || rep.d;
   else if (day) { d = t && t.midnight && partOf(beside) === "night" ? addDays(day.d, 1) : day.d; dchk = day.chk && !rep; }
-  const lost = !!f.day && !day && !rep && !timeOf(f.day) && !ALLDAY.test(plain(f.day));
+  // Said, and no day it knows: neither a time put there ("at 5") nor all day.
+  const lost = !!f.day && !day && !rep && !ALLDAY.test(plain(f.day)) && (!timeOf(f.day) || saysDay(f.day) || !!findHoliday(f.day) || /\b(?:days|weeks?|weekends?|months?|years?|ago)\b|\bday (?:before|after)\b/.test(plain(f.day)));
   if (lost) chk = true;
   // The last day: of a trip, or of a repeat.
   const lastWords = f.last_day, base = d || from;
   const last = !lastWords ? null : base && /^\d{1,2}$/.test(plain(lastWords)) ? dayOf("the " + plain(lastWords), base + "T00:00") : dayOf(lastWords, (base || today) + "T00:00") || dayOf("end of " + lastWords, said);
-  const out = {title, d, s, lost, chk: chk || dchk};
+  const {t: name, more} = named(title), out = {title: name, more, d, s, lost, chk: chk || dchk};
   if (rep) out.rep = {rep: rep.rep, ...(rep.every ? {every: rep.every} : {}), ...(rep.days ? {days: rep.days} : {}), ...(rep.nth ? {nth: rep.nth} : {}),
     ...(rep.until || (last && last.d > (d || "")) ? {until: rep.until || last.d} : {})};
   else if (base) {
@@ -209,10 +254,16 @@ function meaning(x, text, said, {alone, from = null, clock = null}) {
   }
   out.ends = ends;
   out.open = !!saysEnd(ends, said) && !(out.rep && out.rep.until) && !out.d2;
-  if (f.end && s !== null) out.e = endOf(f.end, s);
-  if (!words.length && alone && /\b(?:remind|reminders?|alerts?|notif\w*)\b/.test(plain(text))) words = findBefore(text);
-  if (!words.length && alone && /\bno (?:reminders?|alerts?)\b/.test(plain(text))) words = ["no reminders"];
-  if (words.length) { const al = words.map(a => alertOf(a, s === null ? clock : s)); if (al.includes("none")) out.al = []; else if (al.some(Boolean)) out.al = al.filter(Boolean); if (al.some(a => !a)) out.chk = true; }
+  const start = s === null ? clock : s;
+  if (f.end) { out.e = start === null ? null : endOf(f.end, start); if (out.e === null) out.chk = true; }
+  if (!words.length && alone && /\b(?:remind|reminders?|alerts?|notif\w*)\b/.test(plain(text))) words = findBefore(f.day ? plain(text).replace(plain(f.day), " ") : text);
+  if (alone && noAlerts(text)) words = ["no reminders"];
+  if (words.length) {
+    // One counted from a day it names is right only when that comes to the same.
+    const al = words.map(a => { const c = alertOf(a, start), on = c && alDay(c) && base && countedFrom(a, said); return on && alDayOf(c, base) !== on.d ? null : c; });
+    if (al.includes("none")) out.al = []; else if (al.some(Boolean)) out.al = al.filter(Boolean);
+    if (al.some(a => !a)) out.chk = true;
+  }
   return out;
 }
 const fits = (d, rep) => rep.nth ? d === rep.d : rep.days ? rep.days.includes(weekday(d)) : rep.rep === "w" ? weekday(d) === weekday(rep.d) : rep.rep === "m" ? d.slice(8) === rep.d.slice(8) : true;
@@ -225,8 +276,8 @@ const fits = (d, rep) => rep.nth ? d === rep.d : rep.days ? rep.days.includes(we
 //   {ask: "what"}       too little to go on ("7 AM"); "when": no day or time for title;
 //                       "fix": a correction that changes nothing; "undo": nothing to take back
 //   {claude: why}       Claude's kind of thing, more than this can place, or no answer ("down")
-// items: the AI's, or null. last: what was just saved, {kind, t, d, s, rep}.
-export function understand(items, text, said, {last = null} = {}) {
+// items: the AI's, or null. last: what was just saved, {kind, t, d, s, e, rep}; told: this was said back to "Say a change".
+export function understand(items, text, said, {last = null, told = false} = {}) {
   const p = plain(text);
   if (takesBack(text)) return last ? {undo: true} : {ask: "undo"};
   if (CALLS.test(p)) return {claude: "swap"};
@@ -236,11 +287,21 @@ export function understand(items, text, said, {last = null} = {}) {
   if (hers) return {claude: hers.kind};
   const alone = items.length === 1, x = items[0];
   if (last && alone) {
+    // "An hour later", and no more than that.
+    if (last.d && shiftOf(text) && !alien({}, text, last)) return fixOf({kind: "fix"}, text, said, last, false);
+    // Taking an event's reminders off isn't taking the event out, whatever the AI called it.
+    const cuts = x.kind === "undo" || x.kind === "cancel" && /^(?:(?:the|all|my|its) )*(?:reminders?|alerts?|notifications?)?$/.test(plain(str(x.title)));
+    if (last.kind === "event" && (cuts || ["note", "unclear"].includes(x.kind))) {
+      if (noAlerts(text)) return fixOf({kind: "fix"}, text, said, last, false);
+      if (cuts && /\b(?:remind\w*|alerts?|notif\w*)\b/.test(p)) return {claude: "unsure"};
+    }
     if (x.kind === "undo") return {undo: true};
+    // A fact about it: "it's in room 3", or anything told to it.
+    if (x.kind === "note" && (told || ABOUT.test(p))) return fixOf({kind: "fix", details: noteWords(x, text, alone, last)}, text, said, last, false);
     const same = str(x.title) && tokens(x.title).every(w => tokens(last.t).includes(w));
     // The same name on another day, with nothing to say it corrects, is another one: a season's games, said one by one.
     const another = () => { const d = meaning(x, text, said, {alone}).d; return !!d && d !== last.d && !FIXED.test(p); };
-    if (x.kind === "fix" ? !alien(x, text, last) : x.kind === "move" ? same || !str(x.title) : ["event", "todo"].includes(x.kind) && same && !another())
+    if (x.kind === "fix" ? noAlerts(text) || !alien(x, text, last) : x.kind === "move" ? same || !str(x.title) : ["event", "todo"].includes(x.kind) && same && !another())
       return fixOf(x, text, said, last, same);
     if (x.kind === "fix") return {claude: "unsure"};
     if (x.kind === "cancel" && (same || !str(x.title))) return same ? {cut: true} : {undo: true};
@@ -249,19 +310,22 @@ export function understand(items, text, said, {last = null} = {}) {
   if (unclear.length) return unclear.length === items.length ? {ask: "what"} : {claude: "mixed"};
   const out = [];
   for (const i of items) {
+    if (i.kind === "note") { out.push({kind: "note", t: noteWords(i, text, alone, last)}); continue; }
     const m = meaning(i, text, said, {alone});
     let kind = i.kind;
-    if (kind === "note") { out.push({kind: "note", t: noNames(m.title || text)}); continue; }
     if (kind === "cancel") { if (!m.title) return {ask: "what"}; out.push({kind: "change", m: m.title.toLowerCase(), cancel: true}); continue; }
     if (!m.title) return {ask: "what"};
     // A correction in the same breath isn't a move; "the vet is at 4 now" is.
     if (kind === "move" && FIXED.test(p) && !MOVES.test(p)) kind = "event";
     if (kind === "event" && alone && !m.rep && MOVED.test(p)) kind = "move";
     // A to-do has no reminders of its own: with some asked for, it's an event on its day.
-    if (kind === "todo" && m.al && m.al.length && m.d) kind = "event";
+    // Counted from a day nobody said, or one that has gone, they're Claude's to work out.
+    if (kind === "todo" && m.al && m.al.length) { if (!m.d) return {claude: "unsure"}; kind = "event"; }
     // "In the spring": when was said, and Claude can work it out.
     if (m.lost && !m.d) return {claude: "unsure"};
-    const c = m.chk || (m.open && !/^end/.test(m.ends)) ? {chk: true} : {}, s = m.s !== null ? {s: hm(m.s)} : {}, e = m.e != null ? {e: hm(m.e % 1440)} : {};
+    const c = m.chk || (m.open && !/^end/.test(m.ends)) ? {chk: true} : {}, also = moreOf(i, text, `${saidOf(i)} ${m.open ? "" : m.ends} ${findStart(text)}`, alone), n = join(m.more, also).slice(0, 500);
+    if (also === null) c.chk = true;
+    const s = m.s !== null ? {s: hm(m.s)} : {}, e = m.e != null ? {e: hm(m.e % 1440)} : {};
     if (kind === "move") {
       // A new end needs what it is now: a change by name says a day and times.
       if (saysEnd(m.ends, said)) return {claude: "unsure"};
@@ -271,12 +335,11 @@ export function understand(items, text, said, {last = null} = {}) {
     } else if (kind === "todo") {
       const d = m.d || (m.s !== null || m.rep ? soon(m.s, said) : null), q = question(m.title);
       if (m.d2 || (!m.d && alone && saysDay(text))) c.chk = true;
-      out.push({kind: "todo", t: m.title, ...(d ? {d} : {}), ...s, ...(q ? {q} : {}), ...(m.rep || {}), ...c});
+      out.push({kind: "todo", t: m.title, ...(d ? {d} : {}), ...s, ...(q ? {q} : {}), ...(n ? {n} : {}), ...(m.rep || {}), ...c});
     } else {
       let d = m.d;
       if (!d && m.s !== null) { d = soon(m.s, said); c.chk = true; }
       if (!d) return {ask: "when", title: m.title};
-      const n = noNames(str(i.details)).slice(0, 500);
       out.push({kind: "event", t: m.title, d, ...(m.d2 ? {d2: m.d2} : {}), ...s, ...e, ...(m.al ? {al: m.al} : {}), ...(COLOUR[i.colour] ? {c: COLOUR[i.colour]} : {}), ...(n ? {n} : {}), ...(m.rep || {}), ...c});
     }
   }
@@ -284,13 +347,14 @@ export function understand(items, text, said, {last = null} = {}) {
   if (missed(items, out, text)) for (const r of out) if (r.kind !== "note") r.chk = true;
   return out.length ? {file: out} : {ask: "what"};
 }
+const ABOUT = /^(?:(?:and|also|oh|so|um|uh|ok|okay|yeah) )*(?:it's|it is|it has|it'll|it will)\b/;
 // Words in a correction that belong to neither the thing just saved nor the change: "and haircut Saturday at 11".
 const PLAIN = new Set(("a an the and also too it its it's that that's this those is are be should was were not no nope yes yeah ok okay oh um uh hmm hm er so well just please can could you i i'm i'd me my we to at on in of for from by with until till and or but " +
   "make made put set move change changed fix switch push bring add remove delete take took have has do did don't want wanted meant mean said say sorry actually instead rather wait scratch correction wrong right really now then than again back up down out off " +
-  "event events todo to-do do note thing one same time day date week weeks month months year years hour hours minute minutes morning afternoon evening night noon midnight am pm o'clock oclock half quarter past before after ahead early later next last every each other single all remind reminder reminders alert alerts repeat repeats repeating weekly daily monthly yearly today tomorrow tonight " +
-  "called name title st nd rd th start starts starting begin begins beginning end ends ending go goes going run runs only through times").split(" "));
+  "event events todo to-do do note thing one same time day date week weeks month months year years hour hours minute minutes morning afternoon evening night noon midnight am pm o'clock oclock half quarter couple past before after ahead forward early earlier sooner later longer shorter delay postpone pull next last every each other single all remind reminder reminders alert alerts repeat repeats repeating weekly daily monthly yearly today tomorrow tonight " +
+  "call called name rename renamed title st nd rd th start starts starting begin begins beginning end ends ending go goes going run runs only through times").split(" "));
 function alien(x, text, last) {
-  const given = new Set(tokens([x.title, x.day, x.time, x.end, x.last_day, x.repeat, x.details, last.t, ...(Array.isArray(x.alerts) ? x.alerts : []), ...findEnds(text), findStart(text)].filter(v => typeof v === "string").join(" ")));
+  const given = new Set(tokens([x.title, x.day, x.time, x.end, x.last_day, x.repeat, x.details, last.t, x.end && "we we're over done finish finishes finished lasts", ...(Array.isArray(x.alerts) ? x.alerts : []), ...findEnds(text), findStart(text)].filter(v => typeof v === "string").join(" ")));
   return tokens(text).some(w => !/^\d+$/.test(w) && !PLAIN.has(w) && !given.has(w) && !saysDay(w));
 }
 function missed(items, out, text) {
@@ -307,13 +371,30 @@ function missed(items, out, text) {
   const used = new Set(tokens([...items.flatMap(x => Object.values(x)).flat().filter(v => typeof v === "string"), findRepeat(text), findIn(text), findVague(text), ...findBefore(text), ...read].join(" ")));
   return tokens(text).some(w => /^\d+$/.test(w) && !used.has(w));
 }
+// So much later or longer (by), counted from what it has and put in m; false when it
+// has no time to count from, or that comes to nothing or a day gone by.
+function moveBy(m, by, last, said) {
+  Object.assign(m, {d: null, s: null, d2: null, e: null, lost: false, chk: !!by.chk});
+  if (by.end) {
+    const s = last.s && last.e ? minutes(last.s) : NaN, long = (minutes(last.e || "00:00") - s + 1440) % 1440 + by.min;
+    if (!(long > 0 && long < 1440)) return false;
+    m.e = s + long;
+  } else if (by.min) {
+    if (!last.s) return false;
+    const at = minutes(last.s) + by.min, days = Math.floor(at / 1440);
+    m.s = at - days * 1440; m.d = addDays(last.d, days);
+  } else m.d = by.months ? addMonths(last.d, by.months) : addDays(last.d, by.days);
+  return !m.d || m.d >= said.slice(0, 10);
+}
 // A change to what was just saved: only what the new words say, and only what differs.
 function fixOf(x, text, said, last, same) {
   const once = ONCE.test(plain(text)), out = {}, becomes = ["event", "todo", "note"].includes(x.becomes) ? x.becomes : null;
   const m = meaning({...x, kind: "fix", ...(once ? {repeat: ""} : {})}, text, said, {alone: true, from: last.d, clock: last.s && !last.auto ? minutes(last.s) : null});
+  const by = last.d ? shiftOf(text) : null;
+  if (by && !moveBy(m, by, last, said)) return {ask: "fix"};
   // An hour with no am or pm, on the same day, stays in the half of the day it was in: "8 PM", then
   // "no, 8:30". Never to the early morning unless it was there (08:00 may only be a to-do's own).
-  if (m.s !== null && last.s && !(m.d && m.d !== last.d) && (timeOf(str(x.time)) || {}).bare && !HALF.test(plain(text))) {
+  if (!by && m.s !== null && last.s && !(m.d && m.d !== last.d) && (timeOf(str(x.time)) || {}).bare && !HALF.test(plain(text))) {
     const was = minutes(last.s), twin = (m.s + 720) % 1440, by = Math.abs(m.s - was) > 180 && Math.abs(twin - was) <= 180 && (twin > m.s || was < 420) ? twin - m.s : 0;
     m.s += by;
     if (by && m.e != null) m.e = (m.e + by + 1440) % 1440;
@@ -321,6 +402,8 @@ function fixOf(x, text, said, last, same) {
   if (m.lost) return {claude: "unsure"};
   if (becomes && becomes !== last.kind) out.becomes = becomes;
   if (x.kind === "fix" && m.title && !same) out.t = m.title;
+  const n = join(m.more, moreOf(x, text, `${saidOf(x)} ${last.t} ${findEnds(text).join(" ")} ${findStart(text)} ${by ? by.words : ""}`, true, CHAT)).slice(0, 500);
+  if (n) out.n = n;
   if (m.d && m.d !== last.d && !m.rep) out.d = m.d;
   if (m.s !== null && hm(m.s) !== last.s) out.s = hm(m.s);
   else if (m.s === null && last.s && last.kind === "event" && ALLDAY.test(plain(text))) { out.s = null; m.chk = false; }

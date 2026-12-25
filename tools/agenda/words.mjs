@@ -66,7 +66,7 @@ const nextDom = (from, n) => {   // the next day n of a month, from a day on
 };
 const nextWd = (from, wd) => addDays(from, (wd - weekday(from) + 7) % 7);
 const comingSunday = iso => nextWd(iso, 0);
-const addMonths = (iso, n) => { const i = +iso.slice(5, 7) - 1 + n, y = +iso.slice(0, 4) + Math.floor(i / 12), m = ((i % 12) + 12) % 12 + 1;
+export const addMonths = (iso, n) => { const i = +iso.slice(5, 7) - 1 + n, y = +iso.slice(0, 4) + Math.floor(i / 12), m = ((i % 12) + 12) % 12 + 1;
   return mk(y, m, Math.min(+iso.slice(8, 10), lastDate(y, m))); };
 // The same date n months before, or that month's last day.
 export const monthsBack = (iso, n) => addMonths(iso, -n);
@@ -74,6 +74,8 @@ const COUNT = "(\\d{1,2}|an?|a couple(?: of)?|couple(?: of)?)";
 const count = v => /couple/.test(v) ? 2 : /^an?$/.test(v) ? 1 : +v;
 // Days that move from year to year, and weeks said by number or by another day: not worked out here.
 const MOVING = /\b(?:(?:good|black) friday|cyber monday|easter|thanksgiving|labou?r day|victoria day|louis riel day|family day|mother'?s day|father'?s day|long weekend|\d(?:st|nd|rd|th) week|(?:week|weekend|month)s? (?:after|before))\b/;
+// Last Friday, the Monday just past: gone, so never the next one by that name.
+const PAST = new RegExp(`\\b(?:last|past) (?:${WDS}|week(?:end)?|month|year)\\b|\\b${WDS} (?:last|past)\\b(?! \\d)|\\bago\\b`);
 // ahead: for a move, where the same weekday always means the one a week on.
 export function dayOf(words, said, at = null, ahead = false) {
   const x = readDay(words, said, at, ahead);
@@ -89,7 +91,7 @@ function readDay(words, said, at, ahead) {
   // A week from Friday, 2 weeks from tomorrow, 2 days before Christmas; a week Friday.
   if ((m = new RegExp(`\\b${COUNT} (day|week|month)s? (from|after|before) (.+)$`).exec(t)) || (m = new RegExp(`^${COUNT} (week)s? (on )?(tomorrow|today|${WDS})$`).exec(t))) {
     const base = /^(?:now|today)\b/.test(m[4]) ? {d: today, chk: false} : dayOf(m[4], said, at), n = count(m[1]) * (m[3] === "before" ? -1 : 1);
-    if (base) return {d: m[2] === "month" ? addMonths(base.d, n) : addDays(base.d, n * (m[2] === "week" ? 7 : 1)), chk: base.chk};
+    if (base) { const d = m[2] === "month" ? addMonths(base.d, n) : addDays(base.d, n * (m[2] === "week" ? 7 : 1)); return d >= today ? {d, chk: base.chk} : null; }
   }
   // Friday in 2 weeks, Friday week, 2 Fridays from now, the Friday after next.
   if ((m = new RegExp(`^(${WDS}) in ${COUNT} weeks?$|^in ${COUNT} weeks? (?:on )?(${WDS})$`).exec(t)) && dayOf(m[1] || m[4], said, at)) return {d: addDays(dayOf(m[1] || m[4], said, at).d, 7 * count(m[2] || m[3])), chk: true};
@@ -98,10 +100,10 @@ function readDay(words, said, at, ahead) {
   if ((m = /^(?:the )?(\w+) after next$/.exec(t)) && (m = dayOf("next " + m[1], said, at))) return {d: addDays(m.d, 7), chk: true};
   if (/\bday after tomorrow\b/.test(t)) return {d: addDays(today, night ? 1 : 2), chk: night};
   // The day after Christmas, the Friday before the 20th; the first Monday in February.
-  if ((m = new RegExp(`^(?:the )?(?:1st )?(day|${WDS}) (after|before) (${DAYSAID})$`).exec(t))) {
+  if ((m = new RegExp(`^(?:the )?(?:1st )?(day|night|evening|morning|${WDS}) (after|before) (${DAYSAID})$`).exec(t))) {
     const base = dayIn(m[3], said), step = m[2] === "after" ? 1 : -1;
     let d = base && addDays(base.d, step);
-    while (d && m[1] !== "day" && weekday(d) !== WD[m[1]]) d = addDays(d, step);
+    while (d && m[1] in WD && weekday(d) !== WD[m[1]]) d = addDays(d, step);
     return d && d >= today ? {d, chk: base.chk} : null;
   }
   if ((m = new RegExp(`\\b(1st|2nd|3rd|4th|5th|last) (${WDS}) (?:of|in) (?:(the|this|next) month|(${MOS}))\\b`).exec(t))) {
@@ -110,7 +112,7 @@ function readDay(words, said, at, ahead) {
     const [d, later] = [month, addMonths(month, m[4] ? 12 : 1)].map(f => { const x = firstOn(f, {nth}); return x.slice(0, 7) === f.slice(0, 7) ? x : null; });
     return d && d >= today ? {d, chk: d > addDays(today, 330)} : d && later ? {d: later, chk: true} : null;
   }
-  if (MOVING.test(t)) return null;
+  if (MOVING.test(t) || PAST.test(t)) return null;
   if (/\btomorrow\b/.test(t)) return {d: addDays(today, night ? 0 : 1), chk: night};
   if (/\b(?:today|tonight|this (?:morning|afternoon|evening))\b/.test(t)) return {d: today, chk: false};
   if ((m = new RegExp(`\\bin ${COUNT} (day|week|month)s?\\b`).exec(t))) { const n = count(m[1]);
@@ -220,7 +222,7 @@ export function rangeOf(words) {
 // An end: a time after the start, or how long it lasts.
 export function endOf(words, start) {
   const t = plain(words).replace(/^(?:to|til|till|until|ending at|ends at|end at|for|about)\s+/, "");
-  if (!t) return null;
+  if (!t || /\b(?:later|earlier|sooner|longer|shorter)$/.test(t)) return null;
   let m;
   if (/^half an? hour\b/.test(t)) return start + 30;
   if ((m = /^(\d{1,3}|an?)( and a half)? (minute|min|hour|hr)s?( and a half)?\b/.exec(t))) { const h = m[3][0] === "h", n = /^an?$/.test(m[1]) ? 1 : +m[1]; return start + n * (h ? 60 : 1) + (h && (m[2] || m[4]) ? 30 : 0); }
@@ -228,6 +230,23 @@ export function endOf(words, start) {
   if (!x || x.min === undefined) return null;
   if (x.bare) { let e = x.min % 720; while (e <= start) e += 720; return e; }
   return x.min > start ? x.min : x.min + 1440;
+}
+
+// So much later or earlier than it was ("half an hour later", "push it back a week"), or
+// longer or shorter: {min, days or months; end: only its end moves; chk: some mean the other
+// way by it; words}, or null. "Move it forward an hour" is said for both.
+const MUCH = "(half an?|an?|a couple(?: of)?|\\d{1,3})( and a half)? (minute|min|hour|hr|day|week|month)s?( and a half)?";
+const BY = new RegExp(`\\b${MUCH} (later|earlier|sooner|longer|shorter)\\b`);
+const PUSH = new RegExp(`\\b(push|put|set|move|bring|pull|delay|postpone) (?:it|this|that)(?: (back|off|out|up|forward))?(?: by)? ${MUCH}\\b(?! (?:before|after|long))`);
+export function shiftOf(text) {
+  const t = plain(text), a = BY.exec(t), b = a ? null : PUSH.exec(t);
+  if ((!a && !b) || /\b(?:remind|alert|notif)/.test(t)) return null;
+  const [n, half, unit, half2] = a ? a.slice(1) : b.slice(3), [, verb, way] = b || [], end = !!a && /longer|shorter/.test(a[5]);
+  const less = a ? /earlier|sooner|shorter/.test(a[5]) : way === "up" || (way === "forward" && /bring|pull/.test(verb));
+  if (b && !less && (way ? way === "forward" : !/push|delay|postpone/.test(verb))) return null;
+  const by = ((/^half/.test(n) ? 0.5 : count(n)) + (half || half2 ? 0.5 : 0)) * (less ? -1 : 1) * ({h: 60, w: 7}[unit[0]] || 1);
+  if (!Number.isInteger(by) || (end && !/^[mh](?!onth)/.test(unit))) return null;
+  return {[unit === "month" ? "months" : /^[dw]/.test(unit) ? "days" : "min"]: by, ...(end ? {end} : {}), ...(way === "back" && verb !== "push" ? {chk: true} : {}), words: (a || b)[0]};
 }
 
 // ---- When something ends, and a repeat starts --------------------------------------------------------
@@ -396,7 +415,7 @@ export function findRepeat(text) {
 // The clock times said ("at 3", "2 pm", "9:40"), each once.
 export const findClocks = text => [...new Set((plain(text).match(/\bat \d{1,2}(?:[: ][0-5]\d)?\b(?! ?(?:st|nd|rd|th))(?: [ap]m\b)?|\b\d{1,2}(?::[0-5]\d)? [ap]m\b|\b\d{1,2}:[0-5]\d\b/g) || []).map(x => x.replace(/^at /, "")))];
 // A time said in words alone ("after work", "by noon"), and a holiday, or "".
-export const findVague = text => (/\b(?:after work|end of (?:the )?day|close of business|1st thing|(?:at|by|before|around|about) (?:noon|lunch(?: ?time)?)|in the (?:morning|afternoon|evening))\b/.exec(plain(text)) || [""])[0];
+export const findVague = text => (/\b(?:after work|end of (?:the )?day|close of business|1st thing|(?:at|by|before|around) (?:noon|lunch(?: ?time)?)|about (?:noon|lunch ?time)|in the (?:morning|afternoon|evening))\b/.exec(plain(text)) || [""])[0];
 export const findHoliday = text => (FIXED.find(([n]) => plain(text).includes(n)) || [""])[0];
 export const findIn = text => (/\bin (?:about )?(?:half an?|\d{1,3}|an?)(?: and a half)? ?(?:minute|min|hour|hr)s?\b(?: and a half)?|\b(?:\d{1,3}|an?) (?:minute|min|hour|hr)s? from now\b/.exec(plain(text)) || [""])[0];
 export const findBefore = text => plain(text).match(/\b(?:(?:\d{1,3}|an?|half an?|the|a couple(?: of)?) )?(?:minute|min|hour|hr|day|night|evening|morning|week|month)s? (?:before|ahead|prior|early)\b|\b(?:the )?morning of\b/g) || [];

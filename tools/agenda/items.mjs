@@ -56,7 +56,7 @@ const alLead = c => { if (!alDay(c)) return +c; const b = c.split("@")[0];
 export const alClean = (v, timed) => [...new Set(v.map(alNorm).filter(c => c && (timed || alDay(c))))]
   .sort((a, b) => alDay(b) - alDay(a) || alLead(b) - alLead(a)).slice(0, AL_MAX);
 // The day an alert a day or more before goes on, for an event on iso.
-const alDayOf = (c, iso) => { const b = c.split("@")[0], n = +b.slice(0, -1), u = b.slice(-1);
+export const alDayOf = (c, iso) => { const b = c.split("@")[0], n = +b.slice(0, -1), u = b.slice(-1);
   return u === "m" ? monthsBack(iso, n) : addDays(iso, -n * AL_DAYS[u]); };
 
 // ---- A repeat --------------------------------------------------------------------------------------
@@ -87,6 +87,17 @@ export function repClean(x, d, first = true) {
 export const str = (v, max) => typeof v === "string" ? v.trim().slice(0, max) : "";
 const cut = (t, n) => t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
 const IDEA_FOR = ["gihub", "heidi"];
+// A name is one line of 120 characters: {t, more}, more being what it leaves out
+// (a long line in full, or the lines after it), which goes with the details.
+const NAME_MAX = 120;
+export function named(t) {
+  const [line, ...rest] = t.split("\n");
+  return line.length <= NAME_MAX ? {t: line, more: rest.join(" · ")} : {t: line.slice(0, NAME_MAX - 1).replace(/\s+\S*$/, "") + "…", more: t.replace(/\n/g, " · ")};
+}
+// Details are kept in parts, " · " between them: a's with those of b's it doesn't have, or without b's.
+const parts = n => String(n || "").split(" · ").filter(Boolean);
+export const join = (a, b) => [...parts(a), ...parts(b).filter(p => !(a || "").includes(p))].join(" · ");
+export const without = (a, b) => { const out = parts(b); return parts(a).filter(p => !out.includes(p)).join(" · "); };
 
 // ---- Call schedules -------------------------------------------------------------------------------
 // A call result is the whole block as read from one share's sheets: each
@@ -171,7 +182,7 @@ export function resultClean(raw, item) {
     // Reminders said are the event's only ones; none it could read is none said.
     if (Array.isArray(raw.al)) { const al = alClean(raw.al, !!s); if (al.length || !raw.al.length) r.al = al; }
   } else if (raw.kind === "todo") {
-    const t = str(raw.t, 120), q = str(raw.q, 140);
+    const t = str(raw.t, 120), q = str(raw.q, 140), n = str(raw.n, 500);
     let d = raw.d == null ? null : day(raw.d), s = hm(raw.s);
     if (!t || (raw.d != null && !d)) return null;
     const auto = !s;   // no time said
@@ -181,6 +192,7 @@ export function resultClean(raw, item) {
     r = {kind: "todo", t, ...repClean(raw, d), s};
     if (auto) r.auto = true;
     if (q) r.q = q;
+    if (n) r.n = n;
   } else if (raw.kind === "change") {
     const m = str(raw.m, 80), to = {}, x = raw.to && typeof raw.to === "object" ? raw.to : {};
     if (day(x.d)) to.d = x.d;

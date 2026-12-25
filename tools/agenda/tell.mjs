@@ -16,7 +16,8 @@
 //            (talk.mjs). Without it nothing is answered on the spot
 //   talk     what was said in the last day, what came of it and the buttons it offers (reply.mjs)
 //   seen     {hash: {at, id}}: what was said lately, so a resend from Reminders is one item
-//   run      {at, took, tries, next, err, fails, firing}: Claude's run
+//   run      {at, took, tries, next, err, fails, firing}: Claude's run; at, when it started (none
+//            when the last start was refused), next, the soonest it starts again
 //   results  [{id, item, kind, ..., said, off, line, at, with?, keep?, out?, ack?}]: what
 //            was filed, until the phone confirms it (and ten minutes more), 200
 //            at most. with: the other items it came from (one share's sheets);
@@ -343,15 +344,17 @@ const OPS = {
     const at = Number.isFinite(b.at) ? b.at : now;
     const all = (await this.storage.get("results")) || [], results = fresh(all, at);
     if (results.length !== all.length) await this.storage.put("results", results);
-    const inbox = (await this.storage.get("inbox")) || [], run = (await this.storage.get("run")) || {}, was = JSON.stringify(run);
-    let fire = false;
+    const inbox = (await this.storage.get("inbox")) || [];
+    let run = (await this.storage.get("run")) || {}, fire = false;
+    const was = JSON.stringify(run);
     if (inbox.length) {
       if (b.ready !== true) run.err = "setup";
       else if (Math.max(...inbox.map(x => x.got)) <= at - QUIET && at >= (run.next || 0) && !((run.firing || 0) > at - FIRING)) {
         fire = true;
         run.firing = at;
       }
-    }
+    // What it was started for has all been answered or binned since: the next thing said starts its own.
+    } else if (run.at) run = {};
     if (JSON.stringify(run) !== was) await this.storage.put("run", run);
     return [200, {fire, ...alertsNow((await this.storage.get("have")) || null, results, at)}];
   }},
@@ -359,7 +362,7 @@ const OPS = {
   fired: {who: ["worker"], async run(b, now) {
     const at = Number.isFinite(b.at) ? b.at : now, st = Number.isInteger(b.status) ? b.status : 0;
     const run = (await this.storage.get("run")) || {};
-    delete run.firing;
+    delete run.firing; delete run.at;
     if (st >= 200 && st < 300) {
       // Under way. If it hasn't filed by then, start it again on the same items.
       const tries = run.tries || 0;

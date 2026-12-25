@@ -211,6 +211,54 @@ test("details said about something you have go after the ones it had", async () 
   assert.equal(rows(h)[0].line, "Changed: Dentist, Fri 13 Nov. ask about the crown");
 });
 
+test("more said about it goes after your own details, and Undo takes out only that", async () => {
+  const mine = "Bring the blue card\n\nAsk about parking", {c, h} = await tellPhone([ev("a1", "Dentist", "2026-11-13", "09:00", null, {n: mine})]);
+  const one = await says(c, "Move the dentist to 10", {kind: "move", title: "dentist", time: "10"});
+  const two = await says(c, "It's in room 3", {kind: "note", title: "It's in room 3"}, {re: one.id});
+  // Taken back before the phone has heard of it: nothing to tell.
+  await says(c, "undo", null, {re: two.id});
+  await pick(h, "2026-11-09T14:05");
+  assert.deepEqual(items(h).map(x => [x.s, x.n]), [["10:00", mine]]);
+  const three = await says(c, "It's in room 3", {kind: "note", title: "It's in room 3"}, {re: one.id, at: "2026-11-09T14:06:00-05:00"});
+  await pick(h, "2026-11-09T14:06");
+  assert.equal(items(h)[0].n, mine + " · It's in room 3");
+  const four = await says(c, "bring the forms", {kind: "note", title: "bring the forms"}, {re: three.id});
+  await pick(h, "2026-11-09T14:07");
+  assert.equal(items(h)[0].n, mine + " · It's in room 3 · Bring the forms");
+  // Now that it has them, only the words said go, one at a time.
+  await says(c, "undo", null, {re: four.id});
+  await pick(h, "2026-11-09T14:08");
+  assert.equal(items(h)[0].n, mine + " · It's in room 3");
+  await says(c, "undo", null, {re: three.id});
+  await pick(h, "2026-11-09T14:09");
+  assert.deepEqual(items(h).map(x => [x.s, x.n]), [["10:00", mine]]);
+  assert.deepEqual(rows(h).map(e => [e.line, e.undo.put.s]), [["Moved: Dentist to Fri 13 Nov, 10:00", "09:00"]]);
+});
+
+test("made a note out loud and taken back, it's what it was, details and all", async () => {
+  const {c, h} = await tellPhone([ev("a1", "Dentist", "2026-11-13", "09:00", "09:30", {n: "Side door", al: ["60"]})]), was = h.val("agState().items[0]");
+  const one = await says(c, "Move the dentist to 10", {kind: "move", title: "dentist", time: "10"});
+  await pick(h, "2026-11-09T14:05");
+  const two = await says(c, "just make it a note", {kind: "fix", becomes: "note"}, {re: one.id});
+  await pick(h, "2026-11-09T14:06");
+  assert.deepEqual([items(h).length, h.saved().agenda.notes.map(n => n.t)], [0, ["Dentist, Fri 13 Nov, 10:00\nSide door"]]);
+  await says(c, "undo", null, {re: two.id});
+  await pick(h, "2026-11-09T14:07");
+  assert.deepEqual([items(h), h.saved().agenda.notes], [[{...was, s: "10:00", e: "10:30"}], []]);
+});
+
+test("a to-do keeps what else was said, and a long note made one keeps every word", async () => {
+  const {c, h} = await tellPhone(), long = "Ask the security desk for another copy of the pager numbers on the back of the call room door before the old ones stop working at the end of January";
+  await says(c, "Pick up the parcel tomorrow the code is 4471", {kind: "todo", title: "Pick up the parcel", day: "tomorrow", details: "the code is 4471"});
+  const note = await says(c, long, {kind: "note", title: long});
+  await pick(h, "2026-11-09T14:05");
+  assert.deepEqual([items(h).map(x => [x.t, x.n]), h.saved().agenda.notes.map(n => n.t)], [[["Pick up the parcel", "the code is 4471"]], [long]]);
+  await says(c, "make it a to-do", {kind: "fix", becomes: "todo"}, {re: note.id});
+  await pick(h, "2026-11-09T14:06");
+  const x = items(h).at(-1);
+  assert.deepEqual([x.n, x.t.endsWith("…"), long.startsWith(x.t.slice(0, -1)), h.saved().agenda.notes], [long, true, true, []]);
+});
+
 test("a repeat said about a one-off you have makes that one repeat", async () => {
   const {c, h} = await tellPhone([ev("a1", "Gym", "2026-11-11", "06:00")]);
   await says(c, "Gym every Wednesday at 6 AM", {kind: "event", title: "Gym", time: "6 AM", repeat: "every Wednesday"});

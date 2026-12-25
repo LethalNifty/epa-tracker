@@ -194,7 +194,7 @@ Something to do ("remind me to", "I need to", "don't forget to"). GI Hub
 asks once, at its time, whether it's done.
 
 ```json
-{"item": "ik3m9x2p4qa", "kind": "todo", "t": "Send the slides to Casey", "d": "2026-11-10", "s": "08:00", "q": "Did you send the slides to Casey?"}
+{"item": "ik3m9x2p4qa", "kind": "todo", "t": "Send the slides to Casey", "d": "2026-11-10", "s": "08:00", "q": "Did you send the slides to Casey?", "n": "the PDF, not the PowerPoint"}
 ```
 
 - `t`: what to do, up to 120 characters.
@@ -204,6 +204,8 @@ asks once, at its time, whether it's done.
   hour.
 - `q`: the question it asks then, "Did you ...?" in the owner's words, up
   to 140 characters.
+- `n`: details worth keeping (a phone number, an address, what to bring), up
+  to 500 characters. Leave out if there are none.
 
 ### An event or to-do that repeats
 

@@ -70,6 +70,23 @@ test("a note says what it kept, and one marked to check says so", async () => {
   assert.deepEqual((await added({...DENTIST, chk: true})).slice(-2), ["Alerts Thu 19:00 and Fri 09:00", "Check the day and time"]);
 });
 
+test("what else was said about it is read back too, before anything to check", async () => {
+  const {sayAdded, sayChanged, sayBack} = await say(), rest = ["Fri 8 Jan, 09:30", "Alerts Thu 19:00 and Fri 09:00"];
+  assert.deepEqual(await added({...DENTIST, n: "in room 3", chk: true}), ["Event added", "Dentist", ...rest, "Details: in room 3", "Check the day and time"]);
+  assert.equal((await added({id: "a3", kind: "todo", t: "Pick up the parcel", d: "2027-01-06", s: "08:00", auto: true, n: "the code is 4471"})).at(-1), "Details: the code is 4471");
+  assert.equal((await added({...DENTIST, n: "bring the card and ".repeat(20)})).at(-1).length, 100);
+  assert.deepEqual(sayAdded([{...DENTIST, n: "in room 3"}, DENTIST], C).lines.slice(1), ["Event: Dentist, Fri 8 Jan, 09:30", "Event: Dentist, Fri 8 Jan, 09:30"]);
+  // Said since: only the new ones.
+  assert.deepEqual(sayChanged(DENTIST, {...DENTIST, n: "in room 3"}, C).lines, ["Event changed", "Dentist", ...rest, "Details: in room 3"]);
+  assert.equal(sayChanged({...DENTIST, n: "bring the card"}, {...DENTIST, n: "bring the card · in room 3"}, C).lines.at(-1), "Details: in room 3");
+  assert.deepEqual(sayChanged({...DENTIST, n: "in room 3"}, {...DENTIST, n: "in room 3", s: "10:00"}, C).lines.length, 4);
+  assert.deepEqual(sayBack(DENTIST, C, {...DENTIST, n: "in room 3"}).lines, ["Changed back", "Dentist", ...rest]);
+  // A note's are lines of its own.
+  const note = {id: "a4", kind: "note", t: "The gate code is 4471"};
+  assert.deepEqual(sayChanged(note, {...note, t: note.t + "\nit changes in March"}, C).lines, ["Note changed", "The gate code is 4471", "Added: it changes in March", "No day, no alert"]);
+  assert.deepEqual(sayChanged(note, {...note, t: "The gate code is 5512"}, C).lines, ["Note changed", "The gate code is 5512", "No day, no alert"]);
+});
+
 test("several at once are counted, then one line each", async () => {
   const {sayAdded} = await say();
   assert.deepEqual(sayAdded([DENTIST, {id: "a5", kind: "todo", t: "Groceries", d: "2027-01-06", s: "08:00", auto: true}, PARKING, {id: "a4", kind: "note", t: "Gate code"}], C).lines,

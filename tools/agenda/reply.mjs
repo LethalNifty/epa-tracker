@@ -14,7 +14,7 @@
 // that item when it was binned instead.
 import {DAY, MINUTE, resultClean, saidAt} from "./items.mjs";
 import {addResult, back, calls, cutItem, fixed, known, match, put, setItem, still, twin} from "./talk.mjs";
-import {agree, lastWords, readAnswer, understand} from "./quick.mjs";
+import {agree, lastWords, noNames, readAnswer, understand} from "./quick.mjs";
 import {addDays} from "./words.mjs";
 import {pushWords, sayAdded, sayAsk, sayBin, sayClaude, sayDone, sayGone, sayNone, sayOld, sayOne, sayRepeats, saySent, sayThere, sayUndone, sayWhich} from "./say.mjs";
 
@@ -73,7 +73,7 @@ function apply(st, r, x) {
 }
 // The words kept as a note while a question waits.
 function ask(st, q, out, pick) {
-  const did = addResult(st, resultClean({kind: "note", t: st.item.text}, st.item));
+  const did = addResult(st, resultClean({kind: "note", t: noNames(st.item.text)}, st.item));
   return {did: [did], q: {...q, note: did.id}, out, pick};
 }
 // The note a question's words were kept as, unless it's gone or something else
@@ -125,7 +125,7 @@ function bin(st, rec) {
 export function heard(st, a, b) {
   const {item} = st, prev = item.re ? recordOf(st, item.re) : lastRec(st), on = about(st, prev);
   const [one, two] = [a, b].map(readAnswer).map(x => x && x.length ? x : null);
-  const read = items => understand(items, item.text, item.said, {last: on && on.x});
+  const read = items => understand(items, item.text, item.said, {last: on && on.x, told: !!item.re});
   const u = read(one || two), chk = one ? !!two && !agree(u, read(two)) : !!two;
   st.inbox = st.inbox.filter(x => x.id !== item.id);
   if (item.re && u.ask !== "undo") answered(st, prev);

@@ -2,9 +2,9 @@
 // The sender's quick sorter (tools/agenda/quick.mjs): what the AI picked out of
 // something said, checked against the words and made into something to save,
 // change, take back, ask about or leave to Claude. fixtures/quick-answers.json
-// holds 215 made-up things said, what the two real models answered on
-// 2026-12-24 (gemma, asked first, and glm, the double-check), and what the
-// first one's answer comes to, each checked right by hand.
+// holds 282 made-up things said (told: back to "Say a change"), what the two real
+// models answered on 2026-12-24 (gemma, asked first, and glm, the double-check),
+// and what the first one's answer comes to, each checked right by hand.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -16,20 +16,20 @@ const quick = () => import(pathToFileURL(path.join(ROOT, "tools", "agenda", "qui
 const ROWS = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "quick-answers.json"), "utf8"));
 const TUE = "2027-01-05T13:10:22-05:00";   // Tuesday 5 January 2027, 13:10
 const DENTIST = {kind: "event", t: "Dentist", d: "2027-01-08", s: "09:30"};
-// One thing said, with the AI's items for it as given.
-const heard = async (items, text, last = null, said = TUE) => (await quick()).understand(items, text, said, {last});
+// One thing said, with the AI's items for it as given. told: it was said back to "Say a change".
+const heard = async (items, text, last = null, said = TUE, told = false) => (await quick()).understand(items, text, said, {last, told});
 
-test("215 things said come out right from the real model's recorded answers", async () => {
+test("282 things said come out right from the real model's recorded answers", async () => {
   const {readAnswer, understand, whole} = await quick();
-  assert.equal(ROWS.length, 215);
-  for (const x of ROWS) assert.deepEqual(understand(readAnswer(x.gemma), whole(x.say, x.scrap), x.at, {last: x.last || null}), x.out, (x.scrap ? x.scrap + " + " : "") + x.say);
+  assert.equal(ROWS.length, 282);
+  for (const x of ROWS) assert.deepEqual(understand(readAnswer(x.gemma), whole(x.say, x.scrap), x.at, {last: x.last || null, told: !!x.told}), x.out, (x.scrap ? x.scrap + " + " : "") + x.say);
 });
 
 test("the two models agree on all but a few, so a disagreement is worth a look", async () => {
   const {readAnswer, understand, whole, agree} = await quick();
-  const read = (x, a) => understand(readAnswer(a), whole(x.say, x.scrap), x.at, {last: x.last || null});
+  const read = (x, a) => understand(readAnswer(a), whole(x.say, x.scrap), x.at, {last: x.last || null, told: !!x.told});
   const differ = ROWS.filter(x => !agree(read(x, x.gemma), read(x, x.glm)));
-  assert.ok(differ.length > 0 && differ.length <= 14, differ.map(x => x.say).join(" | "));
+  assert.ok(differ.length > 0 && differ.length <= 17, differ.map(x => x.say).join(" | "));
 });
 
 test("a reminder that says nothing more is nothing to check: remind me on its own, or a to-do's own day or time again", async () => {
@@ -174,6 +174,120 @@ test("a patient's name never stays, and a disease named for someone does", async
   assert.equal(noNames("Dinner at Morgan's"), "Dinner at Morgan's");
 });
 
+test("a note keeps every word that was said", async () => {
+  const note = t => ({file: [{kind: "note", t}]}), long = "he new pager numbers are on the back of the call room door, the old ones stop working at the end of January, and the security desk can print another copy if that one goes missing";
+  assert.deepEqual(await heard([{kind: "note", title: "t" + long}], "Note to self t" + long), note("T" + long));
+  // What the AI put apart, or left out: the person's own words.
+  const code = "Um remember the gate code is 4471 and it changes in March", kept = note("The gate code is 4471 and it changes in March");
+  for (const x of [{title: "The gate code is 4471", details: "it changes in March"}, {title: "Gate code 4471"}, {title: "The gate code is 4471 and it changes in the spring"}, {}]) assert.deepEqual(await heard([{kind: "note", ...x}], code), kept, JSON.stringify(x));
+  // Never a name it left out, even so.
+  assert.deepEqual(await heard([{kind: "note", title: "Potassium is high"}], "Quill's potassium is high"), note("Potassium is high"));
+  // "It" may be what was just saved, by name.
+  assert.deepEqual(await heard([{kind: "note", title: "The gate code changes in March"}], "And it changes in March", {kind: "note", t: "The gate code is 4471"}), note("The gate code changes in March"));
+  // One of several: its own words, and what the AI put beside them.
+  assert.deepEqual((await heard([{kind: "note", title: "The gate code is 4471", details: "it changes in March"}, {kind: "todo", title: "Buy milk"}], "The gate code is 4471 and it changes in March and buy milk")).file[0], {kind: "note", t: "The gate code is 4471, it changes in March"});
+});
+
+test("what else was said goes with it as its details, a to-do's too, and only what the rest doesn't say", async () => {
+  const parcel = {kind: "todo", title: "Pick up the parcel", day: "tomorrow"}, saved = {kind: "todo", t: "Pick up the parcel", d: "2027-01-06", q: "Did you pick up the parcel?"};
+  assert.deepEqual(await heard([{...parcel, details: "the code is 4471"}], "Pick up the parcel tomorrow the code is 4471"), {file: [{...saved, n: "the code is 4471"}]});
+  assert.deepEqual(await heard([{kind: "todo", title: "Take the antibiotic", repeat: "every day", time: "8 am", details: "for ten days"}], "Take the antibiotic every day at 8 am for ten days"),
+    {file: [{kind: "todo", t: "Take the antibiotic", d: "2027-01-06", s: "08:00", q: "Did you take the antibiotic?", rep: "d", until: "2027-01-15"}]});
+  const vet = x => ({kind: "event", title: "Vet", day: "Friday", time: "3", ...x}), n = async (x, text, more = []) => (await heard([vet(x), ...more], text)).file.map(r => [r.n, r.chk])[0];
+  assert.deepEqual(await n({details: "on Friday at 3"}, "Vet on Friday at 3"), [undefined, undefined]);
+  assert.deepEqual(await n({details: "in room 3"}, "Vet Friday at 3 in room 3"), ["in room 3", undefined]);
+  // Words nobody said: what was said instead, or with several things nothing, and it's worth a look.
+  assert.deepEqual(await n({details: "at the Elm Street clinic"}, "Vet Friday at 3, the place on Elm"), ["Vet Friday at 3, the place on Elm", undefined]);
+  assert.deepEqual(await n({details: "at the Elm Street clinic"}, "Vet Friday at 3, the place on Elm, and buy milk", [{kind: "todo", title: "Buy milk"}]), [undefined, true]);
+  // A name longer than GI Hub keeps isn't lost past the end.
+  const call = "Call the insurance company about the claim from the fall and ask whether the second estimate has to come from their own shop or can be from anywhere", [r] = (await heard([{kind: "todo", title: call}], call)).file;
+  assert.deepEqual([r.t.length <= 120, r.t.endsWith("…"), call.startsWith(r.t.slice(0, -1)), r.n], [true, true, true, call]);
+});
+
+test("something more said about what was just saved goes in its details", async () => {
+  for (const [text, x, fix] of [
+    ["With Casey", {kind: "fix", details: "With Casey"}, {n: "With Casey"}], ["It's in room 3 at 10", {kind: "fix", time: "10", details: "in room 3"}, {s: "10:00", n: "in room 3"}],
+    ["Send it to Casey not to Sage", {kind: "fix", details: "Send it to Casey not to Sage"}, {n: "Send it to Casey not to Sage"}],
+    ["Ask about the crown too", {kind: "event", title: "Dentist", details: "Ask about the crown too"}, {n: "Ask about the crown too"}],
+    // The AI calls a fact a note; "it's" is what was just saved.
+    ["It's in room 3", {kind: "note", title: "It's in room 3"}, {n: "It's in room 3"}], ["Oh and it's at the new office", {kind: "note", title: "It's at the new office"}, {n: "It's at the new office"}],
+  ]) assert.deepEqual(await heard([x], text, DENTIST), {fix}, text);
+  // A fact with nothing to say so is its own note, unless it was said back to "Say a change".
+  for (const [text, title, n] of [["Bring the blue folder", "Bring the blue folder", "Bring the blue folder"], ["Add a note to bring the blue folder", "bring the blue folder", "Bring the blue folder"], ["The address is 12 Main Street", "The address is 12 Main Street", "The address is 12 Main Street"]]) {
+    assert.deepEqual(await heard([{kind: "note", title}], text, DENTIST), {file: [{kind: "note", t: n}]}, text);
+    assert.deepEqual(await heard([{kind: "note", title}], text, DENTIST, TUE, true), {fix: {n}}, text);
+  }
+  // Nothing in it: still a question. An end this can't use isn't a detail either.
+  assert.deepEqual(await heard([{kind: "fix", details: "that's wrong"}], "No, that's wrong", DENTIST), {ask: "fix"});
+  assert.deepEqual(await heard([{kind: "fix", details: "for six weeks"}], "for six weeks", DENTIST), {ask: "fix"});
+});
+
+test("an end said after it counts from the start it has", async () => {
+  for (const [text, end, e] of [["Until 10 30", "10 30", "10:30"], ["Until 10 30", "Until 10 30", "10:30"], ["It's an hour long", "an hour long", "10:30"], ["it goes till noon", "till noon", "12:00"], ["45 minutes", "45 minutes", "10:15"]])
+    assert.deepEqual(await heard([{kind: "fix", end}], text, DENTIST), {fix: {e}}, text);
+  assert.deepEqual(await heard([{kind: "fix", end: "5"}], "until 5", {...DENTIST, s: "16:00"}), {fix: {e: "17:00"}});
+  // The only time said is its end, never a new start.
+  const meeting = {kind: "event", t: "Team meeting", d: "2027-01-05", s: "15:00"};
+  for (const [text, end, e] of [["it ends at 4", "4", "16:00"], ["it ends at 4", "at 4", "16:00"], ["until 4:30", "4:30", "16:30"], ["it goes until 5 pm", "until 5 pm", "17:00"], ["it's over at 4:30 pm", "4:30 pm", "16:30"], ["it finishes at 4", "4", "16:00"], ["we're done by 5", "5", "17:00"]])
+    assert.deepEqual(await heard([{kind: "fix", end}], text, meeting), {fix: {e}}, text);
+  assert.deepEqual(await heard([{kind: "fix", end: "4"}], "it starts at 2 and ends at 4", meeting), {fix: {s: "14:00", e: "16:00"}});
+  assert.deepEqual(await heard([{kind: "event", title: "Clinic", day: "Friday", end: "4:30"}], "Clinic Friday until 4:30"), {file: [{kind: "event", t: "Clinic", d: "2027-01-08", chk: true}]});
+  assert.deepEqual(await heard([{kind: "event", title: "Clinic", day: "Friday", end: "4"}], "Clinic Friday at 14:00 until 4"), {file: [{kind: "event", t: "Clinic", d: "2027-01-08", s: "14:00", e: "16:00", chk: true}]});
+  // So much later is a move, not how long it is.
+  assert.deepEqual(await heard([{kind: "fix", end: "half an hour later"}], "make it half an hour later", meeting), {fix: {s: "15:30"}});
+  // For something to do, it's when to ask.
+  assert.deepEqual(await heard([{kind: "todo", title: "Send the form", day: "tomorrow", end: "4 pm"}], "Send the form by 4 pm tomorrow"), {file: [{kind: "todo", t: "Send the form", d: "2027-01-06", s: "16:00", q: "Did you send the form?"}]});
+  // With no start there's nothing to count from.
+  assert.deepEqual(await heard([{kind: "fix", end: "5"}], "until 5", {...DENTIST, s: undefined}), {ask: "fix"});
+});
+
+test("so much later or earlier is counted from what it has, whatever the AI made of it", async () => {
+  const meeting = {kind: "event", t: "Team meeting", d: "2027-01-12", s: "15:00", e: "16:00"};
+  for (const [text, x, fix] of [
+    ["push it back an hour", {kind: "move", title: "Team meeting", time: "16:00"}, {s: "16:00"}],
+    ["make it half an hour later", {kind: "fix", end: "half an hour later"}, {s: "15:30"}],
+    ["no, an hour earlier", {kind: "fix", time: "15:00", end: "an hour earlier"}, {s: "14:00"}],
+    ["an hour later", {kind: "unclear"}, {s: "16:00"}],
+    ["push it back a week", {kind: "fix", day: "a week"}, {d: "2027-01-19"}],
+    ["a month later", {kind: "fix", day: "a month later"}, {d: "2027-02-12"}],
+    ["ten hours later", {kind: "fix"}, {d: "2027-01-13", s: "01:00"}],
+    ["move it back an hour", {kind: "fix"}, {s: "16:00", chk: true}],
+    ["make it an hour longer", {kind: "fix", end: "an hour longer"}, {e: "17:00"}],
+    ["half an hour shorter", {kind: "fix", end: "half an hour"}, {e: "15:30"}],
+    ["an hour later and it's in room 3", {kind: "fix", time: "16:00", details: "in room 3"}, {n: "in room 3", s: "16:00"}],
+  ]) assert.deepEqual(await heard([x], text, meeting), {fix}, text);
+  // Nothing to count from, or a time that makes no sense: it asks.
+  const day = {kind: "event", t: "Conference", d: "2027-01-12"}, bare = {...meeting, e: undefined};
+  for (const [text, last] of [["an hour later", day], ["make it an hour longer", bare], ["two hours shorter", meeting], ["a month earlier", meeting]]) assert.deepEqual(await heard([{kind: "fix"}], text, last), {ask: "fix"}, text);
+  assert.deepEqual(await heard([{kind: "fix"}], "a day later", day), {fix: {d: "2027-01-13"}});
+  // Something else said as well is not lost.
+  assert.deepEqual(await heard([{kind: "todo", title: "Call the bank", day: "a week later"}], "call the bank a week later", meeting), {claude: "unsure"});
+});
+
+test("taking its reminders off never takes the thing itself out", async () => {
+  for (const [text, x] of [["Take out the reminders", {kind: "undo"}], ["Take out the reminders", {kind: "fix", alerts: []}], ["Cancel the reminders", {kind: "cancel", title: "reminders"}], ["No reminders", {kind: "unclear"}], ["Turn the alerts off", {kind: "fix"}],
+    ["I don't need a reminder", {kind: "fix"}], ["Don't remind me", {kind: "undo"}]]) assert.deepEqual(await heard([x], text, DENTIST), {fix: {al: []}}, text + " " + x.kind);
+  // One of them by name isn't something it can place.
+  assert.deepEqual(await heard([{kind: "undo"}], "Take out the day before reminder", DENTIST), {claude: "unsure"});
+  assert.deepEqual(await heard([{kind: "event", title: "Dentist", day: "Friday", time: "9:30"}], "Dentist Friday at 9:30, don't remind me"), {file: [{...DENTIST, al: []}]});
+  assert.deepEqual(await heard([{kind: "fix", alerts: ["the day before"]}], "Only remind me the day before", DENTIST), {fix: {al: ["1d@19:00"]}});
+});
+
+test("it can be given another name", async () => {
+  for (const [text, title] of [["Call it staff meeting", "staff meeting"], ["Rename it staff meeting", "staff meeting"], ["Change the name to staff meeting", "Staff meeting"]]) assert.deepEqual(await heard([{kind: "fix", title}], text, DENTIST), {fix: {t: "Staff meeting"}}, text);
+});
+
+test("a to-do's reminder counted from a day is its day, and one with nothing to count from is Claude's", async () => {
+  const form = {kind: "todo", title: "Send the form", alerts: ["two days before Christmas"]}, text = "Remind me to send the form two days before Christmas";
+  assert.deepEqual(await heard([form], text, null, "2026-12-10T09:00:00-05:00"), {file: [{kind: "todo", t: "Send the form", d: "2026-12-23", q: "Did you send the form?"}]});
+  // That day has gone by.
+  assert.deepEqual(await heard([form], text, null, "2026-12-24T09:00:00-05:00"), {claude: "unsure"});
+  assert.deepEqual(await heard([{...form, alerts: ["the day before"]}], "Remind me to send the form the day before"), {claude: "unsure"});
+  // An event has a day of its own: a reminder counted from another isn't one it can set.
+  const [r] = (await heard([{kind: "event", title: "Dinner", day: "February 20", time: "6 pm", alerts: ["two days before Valentine's Day"]}], "Dinner February 20 at 6 pm remind me two days before Valentine's Day")).file;
+  assert.deepEqual([r.d, r.al, r.chk], ["2027-02-20", undefined, true]);
+});
+
 test("a game said after a game is another game, never a change to the first", async () => {
   const soccer = {kind: "event", t: "Soccer", d: "2027-01-07", s: "21:00"};
   assert.deepEqual(await heard([{kind: "event", title: "Soccer", day: "January 14", time: "8 pm"}], "Soccer January 14 at 8 pm", soccer),
@@ -252,6 +366,10 @@ test("a day or time that was said and can't be read is never dropped quietly", a
   assert.deepEqual(await heard([{kind: "todo", title: "Book the cabin", day: "Easter Monday"}], "Book the cabin Easter Monday"), {claude: "unsure"});
   assert.deepEqual(await heard([{kind: "move", title: "dentist", day: "the spring"}], "Move the dentist to the spring"), {claude: "unsure"});
   assert.deepEqual(await heard([{kind: "event", title: "Dinner"}], "Dinner with Sage"), {ask: "when", title: "Dinner"});
+  // Nor is one that has gone by, its number taken for a time.
+  for (const [day, text] of [["two days before New Year's Day", "Send the form two days before New Year's Day"], ["last Friday at 5", "Send the form last Friday at 5"], ["a week before the 5th", "Send the form a week before the 5th"]])
+    assert.deepEqual(await heard([{kind: "todo", title: "Send the form", day}], text, null, "2026-12-31T09:00:00-05:00"), {claude: "unsure"}, day);
+  assert.equal((await heard([{kind: "todo", title: "Send the form", day: "the end of the day"}], "Send the form by the end of the day")).file[0].s, "17:00");
   // A time it doesn't know is worth a look.
   for (const [text, x, chk] of [["Drinks Friday around suppertime", {title: "Drinks", day: "Friday", time: "around suppertime"}, true], ["Conference Friday all day", {title: "Conference", day: "Friday", time: "all day"}, undefined], ["Drinks Friday at 8ish", {title: "Drinks", day: "Friday", time: "8ish"}, true]])
     assert.equal((await heard([{kind: "event", ...x}], text)).file[0].chk, chk, text);

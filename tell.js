@@ -175,14 +175,16 @@ const tellHM = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m
 const tellSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // What's there with the sender's fields put on it (to; null clears one), as
 // Agenda keeps it. What only the phone has stays: the details, with new ones
-// after them, a note's words when it becomes something with another name, and the
-// days left out or done that are over. A to-do at a new day or time asks again.
+// after them and only what was said taken out again (less), a note's words when
+// it becomes something with another name, and the days left out or done that are
+// over. A to-do at a new day or time asks again.
+const tellLess = (n, less) => { const out = less.split(/ · |\n/); return n.split("\n").flatMap(l => { const p = l.split(" · "), kept = p.filter(x => !out.includes(x)); return kept.length || !l ? [kept.join(" · ")] : []; }).join("\n"); };
 function tellWith(id, x, to, now) {
   const today = fmtDate(new Date(now)), had = x || {}, own = had.n || "", kind = to.kind || (!had.d ? "note" : had.todo ? "todo" : "event");
   const t = to.t || had.t || "", ts = x ? had.ts || "" : new Date(now).toISOString();
   if (kind === "note") return t ? {id: agNoteId(id), t: (own && !t.includes(own) ? t + "\n" + own : t).slice(0, AG_NOTE_T), ts} : null;
   const words = had.t || "", kept = had.d ? own : words === t ? "" : words.startsWith(t + "\n") ? words.slice(t.length + 1) : words;
-  const n = !to.n || kept.includes(to.n) ? kept : !kept || to.n.includes(kept) ? to.n : `${kept} · ${to.n}`;
+  const mine = to.less ? tellLess(kept, to.less) : kept, n = !to.n ? mine : [mine, ...to.n.split(" · ").filter(p => !mine.includes(p))].filter(Boolean).join(" · ");
   const days = (k, mine) => k in to ? [...(mine || []).filter(d => d < today), ...(to[k] || [])] : mine;
   const y = {...had, ...to, id, t, n, ts, skip: days("skip", had.skip), todo: null};
   if (kind === "todo") {

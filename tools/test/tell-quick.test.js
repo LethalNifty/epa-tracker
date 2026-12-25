@@ -238,6 +238,33 @@ test("a correction that changes nothing asks what should change", async () => {
   assert.deepEqual((await press(b, r.id, "Undo")).lines, ["Taken out", "Dentist, Fri 8 Jan, 09:30"]);
 });
 
+test("an hour later moves its end too, and Undo puts both back", async () => {
+  const b = await ready(), had = async () => (await pending(b)).map(x => [x.d, x.s, x.e]);
+  await tap(b, "Team meeting Friday 3 to 4", {kind: "event", title: "Team meeting", day: "Friday", time: "3", end: "4"});
+  const e = await tap(b, "push it back an hour", {kind: "move", time: "16:00"});
+  assert.deepEqual(e.lines.slice(0, 3), ["Event changed", "Team meeting", "Fri 8 Jan, 16:00 to 17:00 (was 15:00 to 16:00)"]);
+  assert.deepEqual(await had(), [["2027-01-08", "16:00", "17:00"]]);
+  await press(b, e.id, "Undo");
+  assert.deepEqual(await had(), [["2027-01-08", "15:00", "16:00"]]);
+});
+
+test("a fact said back to Say a change goes in its details, and Undo takes it out again", async () => {
+  const b = await ready(), r = await dentist(b), rest = ADDED.slice(1);
+  const e = await tap(b, "Bring the blue folder", {kind: "note", title: "Bring the blue folder"}, {re: r.id});
+  assert.deepEqual([e.lines, e.pick], [["Event changed", ...rest, "Details: Bring the blue folder"], ["Good", "Say a change", "Undo"]]);
+  assert.deepEqual((await pending(b)).map(x => [x.kind, x.n]), [["event", "Bring the blue folder"]]);
+  assert.deepEqual((await press(b, e.id, "Undo")).lines, ["Changed back", ...rest]);
+  assert.deepEqual((await pending(b)).map(x => [x.kind, x.n]), [["event", undefined]]);
+  // Said on its own, it's a note of its own.
+  assert.equal((await tap(b, "The gate code is on the fridge", {kind: "note", title: "The gate code is on the fridge"}, {now: NOW + MIN})).lines[0], "Note kept");
+});
+
+test("the words a question keeps have no patient's name in them", async () => {
+  const b = await ready();
+  await tap(b, "Quill's biopsy", {kind: "unclear"});
+  assert.deepEqual((await pending(b)).map(x => [x.kind, x.t]), [["note", "the biopsy"]]);
+});
+
 test("ten minutes later a correction isn't about it any more, but its own button still is, for a day", async () => {
   const b = await ready(), r = await dentist(b), late = NOW + 11 * MIN;
   assert.equal((await say(b, "no, 9:45", {now: late})).data.last, null);

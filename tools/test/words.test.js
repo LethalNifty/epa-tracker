@@ -58,6 +58,14 @@ test("a day in words is the day TELL.md says, marked to check when it could be a
   assert.equal(w.dayOf("Tuesday", TUE, 840, true).d, "2027-01-12");
 });
 
+test("a day already past is none it can use, never the next one by that name", async () => {
+  const w = await words(), eve = "2026-12-24T09:00:00-05:00";   // a Thursday
+  for (const t of ["last Friday", "this past Monday", "past Friday", "Friday past", "Monday last", "Monday last week", "last weekend", "yesterday", "a week ago", "last week",
+    "two days before Christmas", "a week before the 28th", "a week before Friday"]) assert.equal(day(w, t, eve), null, t);
+  for (const [t, want] of [["the day before Christmas", "2026-12-24"], ["3 days before New Year's Eve", "2026-12-28"], ["the last Friday of January", "2027-01-29"],
+    ["last Monday in February", "2027-02-22"], ["the last day of January", "2027-01-31"], ["Friday past 3", "2026-12-25"]]) assert.equal(day(w, t, eve), want, t);
+});
+
 test("a time in words is on the 24-hour clock, evening for a dinner and morning for rounds", async () => {
   const w = await words();
   for (const [t, want] of [
@@ -160,8 +168,21 @@ test("a reminder in words is an alert in GI Hub's own words", async () => {
     ["two hours before", "120"], ["the morning of", "0d@08:00"], ["at the time", "0"]]) assert.equal(alertOf(t, start), want, t);
 });
 
+test("so much later, earlier, longer or shorter is read from the words, and what's unclear isn't", async () => {
+  const {shiftOf} = await words(), of = t => { const x = shiftOf(t); if (x) delete x.words; return x; };
+  for (const [text, want] of [
+    ["make it an hour later", {min: 60}], ["an hour earlier", {min: -60}], ["no, half an hour later", {min: 30}], ["fifteen minutes sooner", {min: -15}], ["an hour and a half later", {min: 90}], ["two and a half hours later", {min: 150}],
+    ["a couple of hours later", {min: 120}], ["a day later", {days: 1}], ["two weeks earlier", {days: -14}], ["a month later", {months: 1}],
+    ["push it back an hour", {min: 60}], ["push that back by 15 minutes", {min: 15}], ["Push it back a week.", {days: 7}], ["delay it half an hour", {min: 30}], ["postpone it two days", {days: 2}],
+    ["move it up an hour", {min: -60}], ["bring it forward an hour", {min: -60}], ["make it an hour longer", {min: 60, end: true}], ["half an hour shorter", {min: -30, end: true}],
+    // Some mean earlier by it.
+    ["move it back an hour", {min: 60, chk: true}],
+  ]) assert.deepEqual(of(text), want, text);
+  for (const text of ["move it forward an hour", "move it an hour", "it's an hour long", "remind me an hour earlier", "an hour before", "in an hour", "put it back", "half a day later", "no later than 5", "push it back to 4"]) assert.equal(of(text), null, text);
+});
+
 test("the phrases plain enough to find without the AI are found, and nothing that only looks like one", async () => {
-  const {findRepeat, findIn, findBefore, rangeOf, saysTime, saysDay, tailDay} = await words();
+  const {findRepeat, findIn, findBefore, findVague, rangeOf, saysTime, saysDay, tailDay} = await words();
   for (const [t, want] of [["Every weekday at 6:30 am stretch", "every weekday"], ["Journal club first Thursday of every month at noon", "1st thursday of every month"], ["Team meeting every Monday from 8 to 9 until the end of March", "every monday"],
     ["Rent every month on the 1st", "every month on the 1st"], ["Swimming Tuesdays and Fridays at 5", "tuesdays and fridays"], ["trivia every other Wednesday at 7:30", "every other wednesday"], ["every Tuesday and Thursday until June", "every tuesday and thursday until june"],
     ["Pay it on the 1st of every month, remind me", "1st of every month"], ["Dentist Friday at 9", ""], ["Everyone is coming Friday", ""], ["the last Friday of the month", ""], ["change the filter every 3 months", "every 3 months"], ["recycling every Sunday night", "every sunday night"]])
@@ -171,6 +192,7 @@ test("the phrases plain enough to find without the AI are found, and nothing tha
   assert.equal(findIn("in June"), "");
   assert.deepEqual(findBefore("remind me two weeks before and the day before"), ["2 weeks before", "the day before"]);
   assert.deepEqual(findBefore("drop the car off before 8"), []);
+  for (const [t, want] of [["coffee about noon", "about noon"], ["come by around lunch", "around lunch"], ["come by about lunchtime", "about lunchtime"], ["talk to Casey about lunch", ""]]) assert.equal(findVague(t), want, t);
   assert.deepEqual(rangeOf("8 to 9"), ["8", "9"]);
   assert.equal(rangeOf("quarter to 4"), null);
   assert.equal(rangeOf("10 to 4"), null);

@@ -203,6 +203,49 @@ test("undoing a change puts back only what it changed, and never brings back wha
   assert.deepEqual(gone.results, []);
 });
 
+test("details said since go again when that's undone, and nothing else written there does", async () => {
+  const {setItem, back} = await talk(), ROOM = {...DENTIST, n: "room 3"};
+  // Where it waits, before the phone has heard of it.
+  const st = at(), {r, did} = await added(st, {kind: "event", t: "Dentist", d: "2027-01-08", s: "09:30", n: "bring the card"});
+  const more = setItem(st, did.now, {...did.now, n: "bring the card · room 3"});
+  assert.equal(r.n, "bring the card · room 3");
+  const undone = back(st, more);
+  assert.equal(r.n, "bring the card");
+  back(st, undone);
+  assert.equal(r.n, "bring the card · room 3");
+  // The phone has it, and never says its details: it's told the words to add, and nothing when they're taken back first.
+  const st2 = at([DENTIST]), tos = () => st2.results.map(x => says(x).to);
+  back(st2, setItem(st2, DENTIST, ROOM));
+  assert.deepEqual(st2.results, []);
+  const room = setItem(st2, DENTIST, ROOM);
+  assert.deepEqual(tos(), [{n: "room 3"}]);
+  give(st2);
+  // It may have added them by now, so it's told the words to take out, whether it has said so yet or not.
+  const out = back(st2, room);
+  assert.deepEqual([tos().at(-1), (await now(st2)).get(DENTIST.id).n], [{less: "room 3"}, undefined]);
+  give(st2); ack(st2, [DENTIST]);
+  back(st2, out);
+  assert.deepEqual([tos().at(-1), (await now(st2)).get(DENTIST.id).n], [{n: "room 3"}, "room 3"]);
+  give(st2); ack(st2, [DENTIST]);
+  back(st2, room);
+  assert.deepEqual(tos().at(-1), {less: "room 3"});
+  // With a new time in the same words, both go back.
+  const st3 = at([DENTIST]), both = setItem(st3, DENTIST, {...ROOM, s: "10:00"});
+  give(st3);
+  back(st3, both);
+  assert.deepEqual(says(st3.results.at(-1)).to, {s: "09:30", less: "room 3"});
+});
+
+test("details said one after another all reach the phone, and only once each", async () => {
+  const {setItem} = await talk(), st = at([DENTIST]), first = setItem(st, DENTIST, {...DENTIST, n: "room 3"});
+  setItem(st, first.now, {...first.now, n: "room 3 · bring the card"});
+  assert.deepEqual(st.results.map(r => says(r).to), [{n: "room 3 · bring the card"}]);
+  give(st);
+  setItem(st, first.now, {...first.now, n: "room 3 · bring the card · ask about the crown"});
+  assert.deepEqual(says(st.results.at(-1)).to, {n: "ask about the crown"});
+  assert.equal((await now(st)).get(DENTIST.id).n, "room 3 · bring the card · ask about the crown");
+});
+
 // ---- What a correction makes of a thing -----------------------------------------------------------------
 
 const fix = async (x, f, words) => { const {id, ...y} = (await talk()).fixed({id: "a1", ...x}, f, {said: SAID, words}); return y; };
@@ -268,6 +311,24 @@ test("as a note it keeps the words that were said, and a note becomes a to-do at
   assert.deepEqual(await fix(note, {t: "Return both library books"}), {kind: "note", t: "Return both library books"});
   assert.deepEqual(await fix(note, {becomes: "todo"}), {kind: "todo", t: "Return the library book", d: "2027-01-06", s: "08:00", auto: true, q: "Did you return the library book?"});
   assert.deepEqual(await fix(note, {becomes: "event", d: "2027-01-08", s: "19:00"}), {kind: "event", t: "Return the library book", d: "2027-01-08", s: "19:00"});
+});
+
+test("details said since go after the ones it had, once, and a note's go on a line of their own", async () => {
+  assert.deepEqual(await fix(VET, {n: "side door"}), {kind: "event", t: "Vet", d: "2027-01-08", s: "16:00", e: "17:00", n: "side door"});
+  assert.equal((await fix({...VET, n: "Bring the card"}, {n: "side door"})).n, "Bring the card · side door");
+  assert.equal((await fix({...VET, n: "Bring the card · side door"}, {n: "side door", s: "15:00"})).n, "Bring the card · side door");
+  assert.deepEqual(await fix({kind: "note", t: "The gate code is 4471"}, {n: "it changes in March"}), {kind: "note", t: "The gate code is 4471\nit changes in March"});
+  // Made a note, it keeps the ones the words it was said in don't have, and no patient's name.
+  assert.equal((await fix({...VET, n: "till 5 · side door"}, {becomes: "note"}, "vet Friday at 4 till 5")).t, "vet Friday at 4 till 5\nside door");
+  assert.equal((await fix({kind: "todo", t: "Check the biopsy", d: "2027-01-06", s: "08:00"}, {becomes: "note"}, "Check Quill's biopsy tomorrow")).t, "Check the biopsy tomorrow");
+});
+
+test("a note's words all go with it when it's made something else: the first line its name, the rest its details", async () => {
+  const todo = await fix({kind: "note", t: "Return the library book\nthe one on boats"}, {becomes: "todo"});
+  assert.deepEqual([todo.t, todo.n, todo.q], ["Return the library book", "the one on boats", "Did you return the library book?"]);
+  const long = "Ask the security desk for another copy of the pager numbers on the back of the call room door before the old ones stop working at the end of January";
+  const x = await fix({kind: "note", t: long}, {becomes: "todo"});
+  assert.deepEqual([x.t.length <= 120, x.t.endsWith("…"), long.startsWith(x.t.slice(0, -1)), x.n], [true, true, true, long]);
 });
 
 // ---- Alerts until the phone has it -----------------------------------------------------------------------

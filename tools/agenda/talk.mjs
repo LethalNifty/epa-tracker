@@ -1,5 +1,7 @@
 // What GI Hub has, as far as the sender knows, and what something said does to
-// it. The phone sends its events and to-dos with the reminder plan (have); what
+// it. The phone sends its events and to-dos with the reminder plan (have), but
+// never what's in their details, so of those it hears only what to add (n) or
+// take out again (less), a part each, and what you typed there stays. What
 // was filed and not yet confirmed (results) goes on top. Something said adds a
 // thing, changes it or takes it out, and each of those can be taken back. Until
 // the phone has been given a result (out), it simply changes where it waits;
@@ -10,9 +12,9 @@
 // q?, rep?, every?, until?, days?, nth?, skip?, did?, auto?}: GI Hub's own fields
 // (agenda.js); auto marks a to-do whose time nobody said. It keeps its id when it
 // becomes another kind. st is {have, results, now, item}: item, what was said.
-import {MINUTE, DAY, alClean, alertsOf, hm, realDay, repClean, resultLine, str, tellId, todoTime} from "./items.mjs";
+import {MINUTE, DAY, alClean, alertsOf, hm, join, named, realDay, repClean, resultLine, str, tellId, todoTime, without} from "./items.mjs";
 import {addDays, dayWords, hm as clock, minutes, startsOn, weekday} from "./words.mjs";
-import {question} from "./quick.mjs";
+import {noNames, question} from "./quick.mjs";
 
 const PARTS = ["t", "d", "d2", "s", "e", "al", "n", "c", "q", "rep", "every", "until", "days", "nth", "skip", "did"];
 const REPEAT = ["rep", "every", "until", "days", "nth"], ADDS = ["event", "todo", "note"];
@@ -55,6 +57,8 @@ const about = r => ADDS.includes(r.kind) ? r.id : r.on || null;
 // Fields set on a thing; null clears one.
 export const put = (x, to) => { const y = {...x, ...to}; for (const k of Object.keys(y)) if (y[k] === null || y[k] === undefined) delete y[k]; return y; };
 const differ = (a, b) => { const to = {}; for (const k of ["kind", ...PARTS]) if (!same(a[k], b[k])) to[k] = b[k] === undefined ? null : b[k]; return to; };
+// A change as the phone takes it in: details go after the ones there, or (less) out of them.
+const take = (x, {n, less, ...to}) => put(x, {...to, n: join(without(x.n, less), n) || null});
 // Whether something done ({was, now}) left the thing as it was.
 export const still = d => !!d.was && !!d.now && !Object.keys(differ(d.was, d.now)).length;
 // Everything GI Hub has or is about to, by id. have null: a phone that never
@@ -67,7 +71,7 @@ export function known(have, results) {
     if (id === r.id) map.set(id, itemOf(r));
     else if (r.kind === "undo") map.set(id, r.x);
     else if (r.cancel) map.delete(id);
-    else if (map.has(id)) map.set(id, put(map.get(id), r.to));
+    else if (map.has(id)) map.set(id, take(map.get(id), r.to));
   }
   return map;
 }
@@ -109,7 +113,7 @@ export function twin(map, r) {
     const more = {};
     for (const k of ["e", "d2", "al"]) if (r[k] && !same(r[k], x[k])) more[k] = r[k];
     if (r.rep && REPEAT.some(k => !same(r[k], x[k]))) for (const k of REPEAT) if (r[k] || x[k]) more[k] = r[k] || null;
-    if (r.n && !(x.n || "").includes(r.n)) more.n = [x.n, r.n].filter(Boolean).join(" · ");
+    if (join(x.n, r.n) !== (x.n || "")) more.n = join(x.n, r.n);
     return {x, more: Object.keys(more).length ? more : null};
   }
   return null;
@@ -126,7 +130,8 @@ export function addResult(st, r) {
 // The thing with this id becomes target (null: it goes). At most one result
 // about it waits that the phone hasn't been given: that one changes, or makes
 // way for one that says how what the phone has differs from what it should have.
-function make(st, id, target, chk) {
+// less: details it was told of before, to take out again.
+function make(st, id, target, chk, less = "") {
   const rs = st.results, did = {id, was: known(st.have, rs).get(id) || null, now: target};
   const i = rs.findIndex(r => !r.out && !r.ack && about(r) === id), held = i < 0 ? null : rs[i];
   if (held && held.id === id) {
@@ -140,8 +145,12 @@ function make(st, id, target, chk) {
   if (held) rs.splice(i, 1);
   const base = known(st.have, rs).get(id) || null, tell = {on: id, m: str((base || target || {}).t, 80)};
   let r = null;
-  if (target && base) { const to = differ(base, target); if (Object.keys(to).length) r = {kind: "change", ...tell, to, ...(chk ? {chk: true} : {})}; }
-  else if (target) r = {kind: "undo", ...tell, x: target};
+  if (target && base) {
+    const {n, ...to} = differ(base, target), more = without(target.n, base.n), gone = target.kind === "note" ? "" : join(without(base.n, target.n), without(less, held && held.to && held.to.n));
+    if (more) to.n = more;
+    if (gone) to.less = gone;
+    if (Object.keys(to).length) r = {kind: "change", ...tell, to, ...(chk ? {chk: true} : {})};
+  } else if (target) r = {kind: "undo", ...tell, x: target};
   else if (base) r = {kind: "change", ...tell, cancel: true};
   if (r) {
     r = {id: tellId("a"), item: st.item.id, ...r, said: st.item.said, off: st.item.off, at: st.now};
@@ -153,17 +162,20 @@ function make(st, id, target, chk) {
 export const setItem = (st, x, target, chk = false) => make(st, x.id, target, chk);
 export const cutItem = (st, x) => make(st, x.id, null);
 // What was done, taken back; that can be taken back too. A change puts back
-// only what it changed, so what was done on the phone since stays (and any
-// words added to its details). Null when the thing isn't there any more.
+// only what it changed, and takes out only the details it added, so what was
+// done on the phone since stays. Null when the thing isn't there any more.
 export function back(st, did) {
   const cur = known(st.have, st.results).get(did.id) || null;
   if (did.r && !cur) { st.results.push({...did.r, at: st.now}); return {id: did.id, was: null, now: itemOf(did.r)}; }
   if (!did.was) return cur && make(st, did.id, null);
   if (!did.now) return cur ? null : make(st, did.id, did.was);
   if (!cur) return null;
-  const {n, ...to} = differ(did.now, did.was), target = put(cur, to);
+  // A note's words go with it when it's an event again.
+  const {n, ...to} = differ(did.now, did.was), more = did.now.kind === "note" && did.was.kind !== "note" ? did.now.t : without(did.now.n, did.was.n);
+  const target = put(cur, {...to, n: join(without(cur.n, more), without(did.was.n, did.now.n)) || null});
   if (did.was.auto) target.auto = true; else delete target.auto;
-  return make(st, did.id, target);
+  const done = make(st, did.id, target, false, more);
+  return did.now.kind === "note" ? done : {...done, was: put(done.was, {n: join(done.was.n, more) || null})};
 }
 
 // ---- What a correction makes of it ------------------------------------------------------------------------------
@@ -184,11 +196,16 @@ function moved(x, {d = x.d, s, e}) {
   return {d, s: from, ...(to ? {e: to} : {}), ...(over && to <= from ? {d2: addDays(d, 1)} : last)};
 }
 // The thing a correction leaves: f is what understand() (quick.mjs) heard, {t,
-// d, s, e, rep, al, becomes}. words: what was said when it was saved, for a note.
+// d, s, e, rep, al, n, becomes}. words: what was said when it was saved, for a note,
+// which has what its details say on lines of their own.
 export function fixed(x, f, {said, words = ""}) {
   const kind = f.becomes || x.kind, t = f.t || x.t || "";
-  if (kind === "note") return {id: x.id, kind, t: f.t || x.kind === "note" ? t : words || [t, x.d && dayWords(x.d), x.s].filter(Boolean).join(", ")};
-  const y = {id: x.id, kind, t: t.slice(0, 120), ...(x.n ? {n: x.n} : {})};
+  if (kind === "note") {
+    const own = f.t || x.kind === "note" ? t : noNames(words) || [t, x.d && dayWords(x.d), x.s].filter(Boolean).join(", ");
+    return {id: x.id, kind, t: [own, ...join(x.n, f.n).split(" · ").filter(p => p && !own.toLowerCase().includes(p.toLowerCase()))].join("\n")};
+  }
+  const {t: name, more} = named(t), n = join(join(more, x.n), f.n);
+  const y = {id: x.id, kind, t: name, ...(n ? {n} : {})};
   let when;
   if (kind === "todo") {
     y.auto = !f.s && (x.kind === "todo" ? !!x.auto : !x.s);

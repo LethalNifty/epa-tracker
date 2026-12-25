@@ -402,6 +402,28 @@ test("filed results end the run", async () => {
   assert.equal(await fires(b, T + 4 * MIN), true);
 });
 
+test("a run left with nothing to file doesn't hold up the next thing said", async () => {
+  const b = await ready(), have = list => op(b, "ack", {who: "worker", body: {ids: [], at: NOW, have: list}, now: NOW});
+  await have([]);
+  const {id} = (await say(b, "Quill has my Friday")).data;
+  await op(b, "quick", {who: "worker", body: {id, a: null, b: null}, now: NOW});
+  const T = NOW + 61 * SEC;
+  assert.equal(await fires(b, T), true);
+  await fired(b, T, 200);
+  // Binned while Claude was at it: what's said next starts its own.
+  assert.equal((await op(b, "pick", {who: "phone", body: {re: id, pick: "Bin it"}, now: T + 10 * SEC})).data.lines[0], "Taken out");
+  assert.equal(await fires(b, T + MIN), false);
+  await say(b, "Call the bank", at(10), T + 2 * MIN);
+  assert.equal(await fires(b, T + 3 * MIN), true);
+  // A wait Claude's side asked for still stands, with nothing left to file.
+  await fired(b, T + 3 * MIN, 429, 1800);
+  await op(b, "quick", {who: "worker", body: {id: (await items(b))[0].id, a: JSON.stringify({items: [{kind: "todo", title: "Call the bank"}]}), b: null}, now: T + 4 * MIN});
+  assert.deepEqual([(await items(b)).length, await fires(b, T + 5 * MIN)], [0, false]);
+  await say(b, "Quill has my Saturday", at(20), T + 6 * MIN);
+  assert.equal(await fires(b, T + 8 * MIN), false);
+  assert.equal(await fires(b, T + 33 * MIN), true);
+});
+
 test("an event and a to-do alert before the phone picks them up", async () => {
   const b = await ready();
   for (const [k, text] of ["Flight on the 11th at 9:35", "Dinner on the 11th at 6", "Reply to the email tomorrow at 8",
@@ -705,6 +727,7 @@ test("the cloud task's rules name every kind and field the sender keeps", async 
     kinds.add(ex.kind);
   }
   assert.deepEqual([...kinds].sort(), ["call", "callswap", "change", "event", "idea", "note", "pearl", "scope", "todo"]);
+  assert.ok(blocks.some(x => x.kind === "todo" && x.n), "a to-do with details");
   const post = blocks.find(x => Array.isArray(x.results));
   assert.ok(post && post.results.every(x => typeof x.item === "string" && resultClean(x, item)), "the POST body example");
   // Every field the sender reads, by name.
