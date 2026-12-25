@@ -397,7 +397,7 @@ function tellWas(was, x, now) {
 // scope case to check, a question to answer, a call sheet) never folds, and
 // stays past the day until you deal with it; the 40 kept never push it out.
 // Under the card, when Claude is slow or its last start failed: Waiting for Claude.
-const TELL_SHOW = 24 * 3600000, TELL_FULL = 3;
+const TELL_SHOW = 24 * 3600000, TELL_FULL = 3, TELL_CHECK = "Check the day and time";
 const TELL_KIND = {event: "Event", todo: "To-do", note: "Note", pearl: "Pearl", idea: "Idea", scope: "Scope case", ask: "Question", call: "Call"};
 let tellAll = false;                  // the folded rows are open
 const tellWaits = e => !!(e.scope || e.ask || (e.call && typeof RosterStore === "object" && RosterStore.state.pend[e.call]));
@@ -427,7 +427,7 @@ function tellRowHTML(e, now) {
   if (!x || (x.todo && x.todo.done)) return "";
   const was = u.put, kind = tellKind(x);
   const top = !was ? (e.line.startsWith("Back: ") ? "Back in" : "Just added") : tellKind(was) !== kind ? "Now " + AG_KINDS.find(([k]) => k === kind)[2] : was.d !== x.d || was.s !== x.s ? "Just moved" : "Just changed";
-  return tellPartHTML(top, kind, x.t, [[x.d && tellTime(x, now), "tellday"], [tellAlerts(x, now)], [x.d && x.n], [was && tellWas(was, x, now)], [e.chk && (x.d ? "Check the day and time" : "Check this"), "tellchk"]],
+  return tellPartHTML(top, kind, x.t, [[x.d && tellTime(x, now), "tellday"], [tellAlerts(x, now)], [x.d && x.n], [was && tellWas(was, x, now)], [e.chk && (x.d ? TELL_CHECK : "Check this"), "tellchk"]],
     (was ? undo : "") + tellBtn("agopen", x.id, "Fix") + right);
 }
 function tellCardHTML() {
@@ -501,7 +501,8 @@ function tellScope(id) {
 }
 
 // ---- Settings -------------------------------------------------------------------------------------
-const TELL_WHAT = `<p class="rnote">Say it to the Back Tap shortcut. Claude files it in a few minutes: events, to-dos, pearls, scope cases and notes.</p>`;
+const TELL_WHAT = `<p class="rnote">Say it to the Back Tap shortcut, or type it on the + under Tell. Events, to-dos and notes go in at once, and it says what it made. Claude files the rest in a few minutes: pearls, ideas, scope cases, call swaps and anything unclear.</p>` +
+  `<p class="rnote">While it's on, the sender keeps the names, days and times of what's ahead in Agenda, so it knows what you mean. Turn it off and they're deleted.</p>`;
 function tellKeyHTML(which, label) {
   const key = tellKept.keys[which];
   return `<div class="rrow tellkey"><span class="mono">${label}</span><span>ending <b>${esc(key.slice(-4))}</b></span>` +
@@ -562,16 +563,19 @@ function tellTestScore() {
 // ---- The + box -------------------------------------------------------------------------------------
 // With Tell GI Hub on, the + has a fourth switch, Tell: a box for what you'd
 // say to the shortcut, for when talking out loud won't do. It goes to the same
-// inbox with the phone's token, said at the phone's clock and offset.
-// tellSheet: {text, busy, err, focus} while the + flow has it (app.js plusOn "t").
+// inbox with the phone's token, said at the phone's clock and offset, and what
+// GI Hub says back takes the box's place, with the double tap's own buttons.
+// tellSheet: {text, busy, err, focus, ans, re} while the + flow has it (app.js
+// plusOn "t"). ans {id, lines, pick} is the answer shown; re is the one the words
+// being typed are about, with the button that was tapped (say).
 let tellSheet = null;
 function tellOpen() {
-  if (!tellSheet) { tellSheet = {text: "", busy: false, err: null, focus: true}; draftsInto("tell", tellSheet); }
+  if (!tellSheet) { tellSheet = {text: "", busy: false, err: null, focus: true, ans: null, re: null}; draftsInto("tell", tellSheet); }
 }
 // ---- Waiting for signal -----------------------------------------------------------------------------
-// Said with no signal, it waits here in order, with the time it was said, and
-// goes by itself the next time GI Hub has signal: opening, coming back, or the
-// phone coming online.
+// Said with no signal, it waits here in order, with the time it was said and
+// what it answers, and goes by itself the next time GI Hub has signal: opening,
+// coming back, or the phone coming online. Its answer comes as a notification.
 const TELL_OUT_MAX = 20;
 let tellFlushing = false;
 function tellFlush() {
@@ -582,36 +586,53 @@ function tellFlush() {
     let sent = 0;
     try {
       while (k.out.length) {
-        const x = k.out[0], r = await alertsAsk("POST", "/inbox", {text: x.text, at: x.at});
+        const r = await alertsAsk("POST", "/inbox", k.out[0]);
         if (r.status === 401) { alertsGone = true; break; }
         if (r.status !== 200) break;
         k.out.shift(); tellSave(); sent++;
       }
     } finally { tellFlushing = false; }
-    if (sent) { showToast(sent === 1 ? "Sent to Claude what you said earlier" : `Sent to Claude the ${sent} things you said earlier`); quietRedraw(); }
+    if (sent) { showToast(sent === 1 ? "Sent what you said earlier" : `Sent the ${sent} things you said earlier`); quietRedraw(); }
   });
 }
-if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("online", () => { if (!FELLOWS) tellFlush(); });
+if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("online", () => { if (!FELLOWS && tellLoad().out.length) tellPick(true); });
 // The phone's clock with its offset: 2026-11-09T14:05:00-05:00.
 function tellAt(ms) {
   const d = new Date(ms), off = -d.getTimezoneOffset(), p = n => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}` +
     (off < 0 ? "-" : "+") + p(Math.floor(Math.abs(off) / 60)) + ":" + p(Math.abs(off) % 60);
 }
+// The buttons that lead somewhere: Good closes, one that starts with Say goes
+// back to the box, and the rest go to the sender.
+const TELL_GOOD = "Good", TELL_EG = {"Say a change": "No, 9:45", "Say the rest": "Dentist on Friday", "Say when": "Friday at 3", "Say it again": "Move the dentist to Friday at 3"};
+const tellMany = head => /^\d+ things |^Put back as/.test(head);
+// What the words being typed are about, in a line: the question asked, or what was just saved (of several, the last).
+function tellRe({lines: [head, ...rest], say}) {
+  return say !== "Say a change" || head.endsWith("?") ? head : tellMany(head) ? rest.at(-1) : rest.slice(0, 2).join(", ");
+}
+// The answer: its headline and lines, then a button each. The one to tap when
+// all is well, or to answer a question by saying it, stands out.
+function tellAnsHTML({lines: [head, ...rest], pick}, off) {
+  const first = pick[0] === TELL_GOOD || String(pick[0]).startsWith("Say ");
+  return `<div class="tellans${tellMany(head) ? " many" : ""}" role="status"><b>${esc(head)}</b>` +
+    rest.map(l => `<p${l === TELL_CHECK ? ` class="tellchk"` : ""}>${esc(l)}</p>`).join("") + `</div>` + (tellSheet.err ? `<div class="err" role="alert">${esc(tellSheet.err)}</div>` : "") +
+    `<div class="tellpicks">` + pick.map((p, i) => `<button class="btn${!i && first ? " primary" : ""}" data-action="telans" data-pick="${esc(p)}"${off}>${esc(p)}</button>`).join("") + `</div>`;
+}
 function tellSheetHTML() {
-  const s = tellSheet, waiting = tellLoad().out.length;
-  return `<div class="scrim" data-action="telclose"></div>` +
-    `<div class="sheet tellsheet" role="dialog" aria-modal="true" aria-label="Tell GI Hub">` + plusHeadHTML("telclose") +
-    (s.restored ? draftStripHTML("tell", s.restored) : "") +
-    `<p class="ssub">What you'd say to the shortcut. Claude files it in a few minutes. No patient names or numbers.</p>` +
-    (waiting ? `<p class="ssub tellwait">${waiting === 1 ? "One thing" : waiting + " things"} waiting for signal to go to Claude.</p>` : "") +
+  const s = tellSheet, waiting = tellLoad().out.length, off = s.busy ? " disabled" : "";
+  const top = `<div class="scrim" data-action="telclose"></div>` +
+    `<div class="sheet tellsheet" role="dialog" aria-modal="true" aria-label="Tell GI Hub">` + plusHeadHTML("telclose");
+  if (s.ans) return top + tellAnsHTML(s.ans, off) + `</div>`;
+  return top + (s.restored ? draftStripHTML("tell", s.restored) : "") +
+    (s.re ? `<p class="ssub tellre">${esc(tellRe(s.re))}</p>` : `<p class="ssub">What you'd say to the shortcut. No patient names or numbers.</p>`) +
+    (waiting ? `<p class="ssub tellwait">${waiting === 1 ? "One thing" : waiting + " things"} waiting for signal.</p>` : "") +
     `<section class="monitor capmon" aria-label="Tell GI Hub"><div class="monitor-in">` +
     `<div class="ov mono"><span>${tellDay(fmtDate(getToday()))}</span><span>Tell</span></div>` +
-    `<textarea id="tellbox" class="capbox" rows="4" maxlength="4000" data-tel="text" placeholder="Dentist Friday at 3" ` +
+    `<textarea id="tellbox" class="capbox" rows="4" maxlength="4000" data-tel="text" placeholder="${(s.re && TELL_EG[s.re.say]) || "Dentist Friday at 3"}" ` +
     `autocapitalize="sentences" aria-label="Say or type what to tell GI Hub">${esc(s.text)}</textarea>` +
     `<div class="cap-f"><span class="cap-hint">${ic("mic", "sm")}<span>Tap the mic on your keyboard and say it.</span></span></div></div></section>` +
     (s.err ? `<div class="err" role="alert">${esc(s.err)}</div>` : "") +
-    `<div class="sactions"><button class="btn primary" data-action="telsay"${s.busy ? " disabled" : ""}>${s.busy ? "Sending…" : "Send to Claude"}</button></div></div>`;
+    `<div class="sactions">${s.re ? `<button class="btn" data-action="telback"${off}>Back</button>` : ""}<button class="btn primary" data-action="telsay"${off}>${s.busy ? "Sending…" : "Send"}</button></div></div>`;
 }
 // Typing keeps the words; nothing redraws.
 function tellField(t) {
@@ -626,30 +647,57 @@ function tellAfterRender() {
   const box = document.getElementById("tellbox");
   if (box && box.focus) try { box.focus({preventScroll: true}); } catch (e) {}
 }
-// Sent: the + closes and says so. No signal: it waits to go by itself, and the
-// + closes too. Not taken: the box keeps the words and says why (a toast does,
-// if the box was closed meanwhile).
 function tellSay() {
   const s = tellSheet;
   if (!s || s.busy) return;
   const text = s.text.trim();
-  if (!text) { s.err = "Type or say something first."; return; }
+  if (text) tellPost(s, {text, at: tellAt(callNow()), ...(s.re ? {re: s.re.id, pick: s.re.say} : {})});
+  else s.err = "Type or say something first.";
+}
+// Good has nothing to send: what it made is saved already.
+function tellTap(label) {
+  const s = tellSheet, a = s && s.ans;
+  if (!a || s.busy || !a.pick.includes(label)) return;
+  if (label === TELL_GOOD) tellSheet = null;
+  else if (label.startsWith("Say ")) Object.assign(s, {re: {...a, say: label}, ans: null, err: null, focus: true});
+  else tellPost(s, {re: a.id, pick: label});
+}
+// Back: a Say button tapped by mistake, so the answer again.
+function tellBack() {
+  const s = tellSheet;
+  if (!s || s.busy || !s.re) return;
+  const {say, ...ans} = s.re;
+  draftsLetGo("tell", s);
+  Object.assign(s, {ans, re: null, text: "", err: null, restored: null});
+}
+// Words, or a button (what has no text), to the sender; its answer takes the
+// box's place, and what it made is picked up at once. An answer with nothing to
+// show (an older sender, or nobody to ask) leaves it to Claude: the + closes and
+// says so. No signal: words wait to go by themselves, and a button can be tapped
+// again. Not taken: the box keeps the words and says why. Closed meanwhile, a
+// toast says it in a line.
+function tellPost(s, what) {
+  const said = "text" in what;
   s.busy = true; s.err = null;
   alertsRun(async () => {
-    const at = tellAt(callNow()), r = await alertsAsk("POST", "/inbox", {text, at});
+    const r = await alertsAsk("POST", "/inbox", {...what, show: 1}), ok = r.status === 200, waits = said && r.status === 0, d = (ok && r.data) || {};
+    const ans = Array.isArray(d.lines) && d.lines.length && Array.isArray(d.pick) ? {id: d.id, lines: d.lines, pick: d.pick} : null;
     if (r.status === 401) alertsGone = true;
-    const waits = r.status === 0;
-    if (waits) { const k = tellLoad(); k.out = [...k.out, {text, at}].slice(-TELL_OUT_MAX); tellSave(); }
-    const err = r.status === 200 || waits ? null : "Not sent. " + alertsNoGo(r.status);
+    if (waits) { const k = tellLoad(); k.out = [...k.out, what].slice(-TELL_OUT_MAX); tellSave(); }
+    const err = ok || waits ? null : (said ? "Not sent. " : "") + alertsNoGo(r.status), here = tellSheet === s;
     s.busy = false;
-    if (!err) draftsLetGo("tell", s);
-    if (tellSheet === s) { if (err) s.err = err; else tellSheet = null; }
-    if (waits) showToast("No signal. It goes to Claude by itself once you have signal.");
-    else if (!err) showToast("Sent to Claude. It files it in a few minutes.");
-    else if (tellSheet !== s) showToast(err);
+    if (said && !err) draftsLetGo("tell", s);
+    if (here && err) s.err = err;
+    else if (here && ans) Object.assign(s, {ans, re: null, text: "", restored: null});
+    else if (here) tellSheet = null;
+    if (waits) showToast("No signal. It goes by itself once you have signal.");
+    else if (err) { if (!here) showToast(err); }
+    else if (ans) { if (!here) showToast(ans.lines.slice(0, 2).join(ans.lines[0].endsWith("?") ? " " : ": ")); }
+    else if (said) showToast("Sent to Claude. It files it in a few minutes.");
     // Not over someone typing on another part of the +.
     const a = document.activeElement;
     if (plusOn === "t" || !(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA"))) { route.keepScroll = true; render(); }
+    if (ok) tellPick(true);
   });
 }
 
@@ -668,6 +716,8 @@ function tellDispatch(act, d) {
   else if (act === "telpick") tellChoose(d.id, d.item);
   else if (act === "telscope") tellScope(d.id);
   else if (act === "telsay") tellSay();
+  else if (act === "telans") tellTap(d.pick);
+  else if (act === "telback") tellBack();
   else if (act === "telclose") { draftsLetGo("tell", tellSheet); tellSheet = null; }
   return true;
 }

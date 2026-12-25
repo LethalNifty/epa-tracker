@@ -1079,7 +1079,7 @@ const DRAFT_OF = {
   pearl: s => (s && s.mode === "new" && (s.t.trim() || s.who.trim()) ? {t: s.t, who: s.who, topic: s.topic, d: s.d} : null),
   ag: s => (s && s.mode === "new" && (s.kind === "note" ? s.words : s.t + String(s.n || "")).trim() ? {kind: s.kind, t: s.t, words: s.words || "", d: s.d, d2: s.d2 || null, s: s.s, e: s.e || "",
     allDay: !!s.allDay, multi: !!s.multi, rep: s.rep || null, every: s.every || 1, until: s.until || "", n: s.n || "", al: s.al || null, c: s.c || "pers"} : null),
-  tell: s => (s && String(s.text || "").trim() ? {text: s.text} : null),
+  tell: s => (s && String(s.text || "").trim() ? {text: s.text, re: s.re || null} : null),
 };
 const draftHolder = k => (k === "scope" ? scopeCap : k === "epa" ? sheet : k === "pearl" ? pearlSheet : k === "ag" ? agSheet : FELLOWS ? null : tellSheet);
 function draftsWrite() { try { localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts)); } catch (e) {} }
@@ -1136,8 +1136,8 @@ function draftsClear(k) {
   if (k === "scope") { scopeCap = {text: "", cards: [], removed: 0}; scopeErr = null; }
   else if (k === "epa" && sheet) Object.assign(sheet, {d: fmtDate(getToday()), a: "", n: "", status: "pending", tick: [], restored: null});
   else if (k === "pearl" && pearlSheet) Object.assign(pearlSheet, {t: "", who: "", topic: "", d: fmtDate(getToday()), restored: null});
-  else if (k === "ag" && agSheet) Object.assign(agSheet, {t: "", n: "", restored: null});
-  else if (k === "tell" && !FELLOWS && tellSheet) Object.assign(tellSheet, {text: "", restored: null});
+  else if (k === "ag" && agSheet) Object.assign(agSheet, {t: "", n: "", words: "", restored: null});
+  else if (k === "tell" && !FELLOWS && tellSheet) Object.assign(tellSheet, {text: "", re: null, restored: null});
 }
 // "Restored from 14:12, not saved yet", with the day when it's another one.
 function draftStripHTML(k, at) {

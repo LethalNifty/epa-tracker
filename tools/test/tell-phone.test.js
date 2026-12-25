@@ -575,7 +575,7 @@ test("what you type goes to the inbox with the phone's clock and offset", async 
   typeTell(h, "  Dentist Friday at 3  ");
   h.click("telsay"); await settle(h);
   assert.deepEqual(c.sent.filter(x => x.what === "POST /inbox").map(x => x.body),
-    [{text: "Dentist Friday at 3", at: "2026-11-09T14:05:00-05:00"}]);
+    [{text: "Dentist Friday at 3", at: "2026-11-09T14:05:00-05:00", show: 1}]);
   const inbox = await c.env.TELL.storage.get("inbox");
   assert.equal(inbox.length, 1);
   assert.equal(inbox[0].text, "Dentist Friday at 3");
@@ -598,13 +598,13 @@ test("with no signal it waits, and goes by itself once there's signal, at the ti
   typeTell(h, "Flight on the 11th at 9:35");
   c.block = /^POST \/inbox$/;
   h.click("telsay"); await settle(h);
-  assert.match(h.html(), /No signal\. It goes to Claude by itself once you have signal\./);
+  assert.match(h.html(), /No signal\. It goes by itself once you have signal\./);
   assert.equal(h.val("plusOn"), null);
   assert.equal(await c.env.TELL.storage.get("inbox"), undefined);
   assert.deepEqual(JSON.parse(h.store.get("gi-tell-v1")).out, [{text: "Flight on the 11th at 9:35", at: "2026-11-09T14:05:00-05:00"}]);
   // The Tell box says one is waiting.
   h.click("scopeopen"); h.click("plusto", {to: "t"});
-  assert.match(h.html(), /One thing waiting for signal to go to Claude\./);
+  assert.match(h.html(), /One thing waiting for signal\./);
   h.click("telclose");
   // Still no signal: it keeps waiting.
   await h.run("tellPick(true)"); await settle(h);
@@ -616,7 +616,7 @@ test("with no signal it waits, and goes by itself once there's signal, at the ti
   assert.deepEqual(c.sent.filter(x => x.what === "POST /inbox").map(x => x.body).slice(-1), [{text: "Flight on the 11th at 9:35", at: "2026-11-09T14:05:00-05:00"}]);
   assert.deepEqual((await c.env.TELL.storage.get("inbox")).map(x => x.text), ["Flight on the 11th at 9:35"]);
   assert.equal(JSON.parse(h.store.get("gi-tell-v1")).out.length, 0);
-  assert.match(h.html(), /Sent to Claude what you said earlier/);
+  assert.match(h.html(), /Sent what you said earlier/);
 });
 
 test("words typed for Tell come back after iOS closes the app, until sent or closed", async () => {

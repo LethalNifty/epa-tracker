@@ -163,4 +163,10 @@ test("a new one can be a note too, and its words come back if iOS closes the app
   h2.click("agsave");
   assert.deepEqual([notes(h2).map(n => n.t), items(h2), said(h2)], [["Ask about the parking pass"], [], "Note added"]);
   assert.equal(load({today: "2026-11-09", store: h2.store}).val("agSheet"), null, "added: the words go");
+  // Clear on the ones that came back empties the note.
+  h.click("agclose"); h.click("agnew"); h.click("agkind", {kind: "note"}); type(h, "words", "Ask about the badge");
+  const h3 = load({today: "2026-11-09", store: h.store});
+  h3.click("draftclear", {k: "ag"});
+  assert.match(sheet(h3), /aria-label="New note"[^]*autocapitalize="sentences"><\/textarea>/);
+  assert.doesNotMatch(sheet(h3), /Restored from/);
 });
