@@ -224,6 +224,18 @@ test("what isn't the quick sorter's kind of thing goes to Claude, whatever the A
   assert.deepEqual(await heard([], "Dentist Friday at 9"), {claude: "down"});
 });
 
+test("an hour corrected in the same breath is in the half of the day the first one was said in", async () => {
+  for (const [text, x, s, e] of [
+    ["Soccer Thursday at 9 pm, no wait, 9:40", {time: "9:40"}, "21:40"], ["Flight Thursday at 6 am, sorry, 6:45", {time: "6:45"}, "06:45"], ["Soccer Thursday at 9 pm, actually make that 10", {time: "10"}, "22:00"],
+    ["Soccer Thursday at 9 pm, no wait, 9:40 am", {time: "9:40 am"}, "09:40"], ["Soccer Thursday at 9, no wait, 9:40", {time: "9:40"}, "09:40"],
+    ["Soccer Thursday at 9:40, not at 8 pm till 11", {time: "9:40", end: "11"}, "21:40", "23:00"],
+  ]) { const [r] = (await heard([{kind: "event", title: text.split(" ")[0], day: "Thursday", ...x}], text)).file; assert.deepEqual([r.s, r.e], [s, e], text); }
+  // Nothing corrected: each hour is its own.
+  assert.equal((await heard([{kind: "event", title: "Shift", day: "Thursday", time: "8", end: "4 pm"}], "Shift Thursday from 8 to 4 pm")).file[0].s, "08:00");
+  // The same in a correction, whatever half the thing was in.
+  assert.deepEqual(await heard([{kind: "fix", time: "9:40"}], "9 pm, no, 9:40", {...DENTIST, s: "09:00"}), {fix: {s: "21:40"}});
+});
+
 test("a corrected hour with no am or pm stays in the half of the day it was in, unless a new day is said", async () => {
   const {pathToFileURL} = require("node:url"), {understand} = await import(pathToFileURL(require("node:path").join(__dirname, "..", "agenda", "quick.mjs")).href);
   const said = "2026-11-09T14:00:00-06:00", fix = (last, text, x) => understand([{kind: "fix", ...x}], text, said, {last: {kind: "event", t: "Soccer", d: "2026-11-12", ...last}}).fix;

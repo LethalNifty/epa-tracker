@@ -98,7 +98,7 @@ const UNDO = /^(?:(?:oh|no|wait|actually|sorry|okay|ok|please|just|can you|could
 export const takesBack = text => UNDO.test(plain(text));
 // "Just once", "don't repeat it": the repeat goes.
 const ONCE = /\b(?:just|only) (?:the )?once\b|\b(?:doesn't|does not|don't|do not|shouldn't|should not|not) repeat(?:ing)?\b|\bno repeats?\b|\bstop repeating\b/;
-const ALLDAY = /\ball[- ]day\b/;
+const ALLDAY = /\ball[- ]day\b/, HALF = /\b\d{1,2}(?::\d\d)? ([ap]m)\b/;
 const tokens = s => plain(s).match(/[a-z']+|\d+/g) || [];
 const CLINICAL = "(?:biops(?:y|ies)|results?|scope|colonoscopy|gastroscopy|egd|ercp|ct|mri|ultrasound|labs?|blood ?work|pathology|path|chart|consult|referral|admission|discharge|follow ?up|imaging|scan|calprotectin|hemoglobin)";
 const EPONYM = "(?:Crohn|Barrett|Wilson|Whipple|Gilbert|Hirschsprung|Zenker|Meckel|Lynch|Mallory|Schatzki|Cowden|Addison|Cushing|Behcet|Sjogren|Graves|Parkinson|Alzheimer|Child|Mayo|Forrest|Rome|Vienna|Montreal|Baveno)";
@@ -170,7 +170,12 @@ function meaning(x, text, said, {alone, from = null, timed = false}) {
   const t = timeOf(f.time, {title, said, today: isToday}) || (f.day && timeOf(noDates(f.day), {title, said, today: isToday})) || (f.repeat && timeOf(noDates(f.repeat), {title, said})) || null;
   let s = null, d = null, dchk = false;
   if (t && t.rel !== undefined) { const at = now + t.rel; s = at % 1440; d = addDays(today, Math.floor(at / 1440)); }
-  else if (t) { s = t.min; chk = chk || !!t.chk; }
+  else if (t) {
+    // "9 pm, no wait, 9:40": the same half of the day, said once.
+    const half = t.bare && alone && FIXED.test(plain(text)) ? HALF.exec(plain(text)) : null;
+    s = half ? t.min % 720 + (half[1] === "pm" ? 720 : 0) : t.min;
+    chk = chk || (!!t.chk && !half);
+  }
   const day = d ? null : dayOf(f.day, said, s, !!from || x.kind === "move") || dayOf(f.time, said, s);
   let rep = f.repeat ? repOf(f.repeat, said, {at: s, from: (day && day.d) || d || from}) : null;
   if (rep && !rep.d && x.kind === "todo") rep = repOf(f.repeat, said, {at: s, from: soon(s, said)});
@@ -293,7 +298,7 @@ function fixOf(x, text, said, last, same) {
   const m = meaning({...x, kind: "fix", ...(once ? {repeat: ""} : {})}, text, said, {alone: true, from: last.d, timed: !!last.s});
   // An hour with no am or pm, on the same day, stays in the half of the day it was in: "8 PM", then
   // "no, 8:30". Never to the early morning unless it was there (08:00 may only be a to-do's own).
-  if (m.s !== null && last.s && !(m.d && m.d !== last.d) && (timeOf(str(x.time)) || {}).bare) {
+  if (m.s !== null && last.s && !(m.d && m.d !== last.d) && (timeOf(str(x.time)) || {}).bare && !HALF.test(plain(text))) {
     const was = minutes(last.s), twin = (m.s + 720) % 1440, by = Math.abs(m.s - was) > 180 && Math.abs(twin - was) <= 180 && (twin > m.s || was < 420) ? twin - m.s : 0;
     m.s += by;
     if (by && m.e != null) m.e = (m.e + by + 1440) % 1440;
