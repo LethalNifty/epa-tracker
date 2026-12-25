@@ -224,6 +224,47 @@ test("what isn't the quick sorter's kind of thing goes to Claude, whatever the A
   assert.deepEqual(await heard([], "Dentist Friday at 9"), {claude: "down"});
 });
 
+test("a part of the day said beside the day settles an hour with no am or pm, and there's nothing to check", async () => {
+  for (const [text, x, want] of [
+    ["Call mom tomorrow night at 8", {title: "Call mom", day: "tomorrow night", time: "8"}, {t: "Call mom", d: "2027-01-06", s: "20:00"}], ["Call mom tomorrow night at 8", {title: "Call mom", day: "tomorrow", time: "8"}, {t: "Call mom", d: "2027-01-06", s: "20:00"}],
+    ["Run tomorrow morning at 6", {title: "Run", day: "tomorrow morning", time: "6"}, {t: "Run", d: "2027-01-06", s: "06:00"}], ["Run tomorrow morning at 6", {title: "Run", day: "tomorrow", time: "6"}, {t: "Run", d: "2027-01-06", s: "06:00"}],
+    ["Run at 6 tomorrow morning", {title: "Run", day: "tomorrow morning", time: "6"}, {t: "Run", d: "2027-01-06", s: "06:00"}], ["Run at 6 in the morning on Friday", {title: "Run", day: "Friday", time: "6"}, {t: "Run", d: "2027-01-08", s: "06:00"}],
+    ["Soccer Friday night 8 to 10", {title: "Soccer", day: "Friday night", time: "8 to 10"}, {t: "Soccer", d: "2027-01-08", s: "20:00", e: "22:00"}], ["Soccer every Thursday night at 9", {title: "Soccer", repeat: "every Thursday night", time: "9"}, {t: "Soccer", d: "2027-01-07", s: "21:00", rep: "w"}],
+    ["Soccer every Thursday night at 9", {title: "Soccer", repeat: "every Thursday", time: "9"}, {t: "Soccer", d: "2027-01-07", s: "21:00", rep: "w"}], ["Dinner with Sage tonight at 7", {title: "Dinner with Sage", day: "tonight", time: "7"}, {t: "Dinner with Sage", d: "2027-01-05", s: "19:00"}],
+    ["Dinner with Sage tonight at 7", {title: "Dinner with Sage", time: "7"}, {t: "Dinner with Sage", d: "2027-01-05", s: "19:00"}], ["Friday evening clinic at 5:30", {title: "Clinic", day: "Friday evening", time: "5:30"}, {t: "Clinic", d: "2027-01-08", s: "17:30"}],
+    ["Rounds Friday at 8, remind me the night before", {title: "Rounds", day: "Friday", time: "8", alerts: ["the night before"]}, {t: "Rounds", d: "2027-01-08", s: "08:00", al: ["1d@19:00"]}],
+  ]) assert.deepEqual(await heard([{kind: "event", ...x}], text), {file: [{kind: "event", ...want}]}, text + " " + JSON.stringify(x));
+  // A night shift at 8 starts in the evening, as a dinner does; midnight's day is worth a look.
+  for (const [text, x, s] of [["Night shift Friday at 8", {title: "Night shift", day: "Friday", time: "8"}, "20:00"], ["Pick up Casey tonight at 12", {title: "Pick up Casey", day: "tonight", time: "12"}, "00:00"]]) {
+    const [r] = (await heard([{kind: "event", ...x}], text)).file; assert.deepEqual([r.s, r.chk], [s, true], text);
+    if (s === "00:00") assert.equal(r.d, "2027-01-06", "tonight's midnight begins tomorrow");
+  }
+  // Two things on one day: which of them is the night's can't be told, so both are worth a look.
+  const two = (await heard([{kind: "event", title: "Coffee", day: "Friday", time: "9"}, {kind: "event", title: "Movie", day: "Friday night", time: "8"}], "Coffee Friday at 9 and movie Friday night at 8")).file;
+  assert.deepEqual(two.map(r => [r.s, !!r.chk]), [["09:00", true], ["20:00", false]]);
+  // A day the AI left out isn't guessed at quietly.
+  assert.equal((await heard([{kind: "todo", title: "Call mom", time: "8 pm"}], "Call mom on Friday at 8 pm")).file[0].chk, true);
+});
+
+test("a day or time that was said and can't be read is never dropped quietly", async () => {
+  // A day it doesn't know is Claude's to work out, not a question: it was said.
+  for (const d of ["in the spring", "Good Friday", "the second week of February", "in a few weeks"]) assert.deepEqual(await heard([{kind: "event", title: "Dinner", day: d}], "Dinner " + d), {claude: "unsure"}, d);
+  assert.deepEqual(await heard([{kind: "todo", title: "Book the cabin", day: "Easter Monday"}], "Book the cabin Easter Monday"), {claude: "unsure"});
+  assert.deepEqual(await heard([{kind: "move", title: "dentist", day: "the spring"}], "Move the dentist to the spring"), {claude: "unsure"});
+  assert.deepEqual(await heard([{kind: "event", title: "Dinner"}], "Dinner with Sage"), {ask: "when", title: "Dinner"});
+  // A time it doesn't know is worth a look.
+  for (const [text, x, chk] of [["Drinks Friday around suppertime", {title: "Drinks", day: "Friday", time: "around suppertime"}, true], ["Conference Friday all day", {title: "Conference", day: "Friday", time: "all day"}, undefined], ["Drinks Friday at 8ish", {title: "Drinks", day: "Friday", time: "8ish"}, true]])
+    assert.equal((await heard([{kind: "event", ...x}], text)).file[0].chk, chk, text);
+  assert.deepEqual(await heard([{kind: "event", title: "Plumber", day: "Friday", time: "between 2 and 4"}], "The plumber comes Friday between 2 and 4"), {file: [{kind: "event", t: "Plumber", d: "2027-01-08", s: "14:00", e: "16:00"}]});
+});
+
+test("a reminder in minutes or hours can be asked for afterwards", async () => {
+  for (const [alerts, al] of [[["an hour before", "the day before"], ["60", "1d@19:00"]], [["30 minutes before"], ["30"]], [["two hours before"], ["120"]]])
+    assert.deepEqual(await heard([{kind: "fix", alerts}], "remind me " + alerts.join(" and "), DENTIST), {fix: {al}}, alerts.join());
+  // All day: there's no hour before it.
+  assert.deepEqual(await heard([{kind: "fix", alerts: ["an hour before", "the day before"]}], "remind me an hour before and the day before", {...DENTIST, s: undefined}), {fix: {al: ["1d@19:00"], chk: true}});
+});
+
 test("an hour corrected in the same breath is in the half of the day the first one was said in", async () => {
   for (const [text, x, s, e] of [
     ["Soccer Thursday at 9 pm, no wait, 9:40", {time: "9:40"}, "21:40"], ["Flight Thursday at 6 am, sorry, 6:45", {time: "6:45"}, "06:45"], ["Soccer Thursday at 9 pm, actually make that 10", {time: "10"}, "22:00"],

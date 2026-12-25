@@ -123,7 +123,9 @@ exactly like the rest.
 - Vague times: morning 08:00, noon 12:00, afternoon 13:00, evening and
   tonight 19:00 (said after 19:00, the next whole hour).
 - An hour with no am or pm: 7 to 11 is morning, 12 is noon, 1 to 6 is
-  afternoon (2 is 14:00, 6 is 18:00). When the thing itself says otherwise
+  afternoon (2 is 14:00, 6 is 18:00). A part of the day said with it
+  settles it: "tomorrow night at 8" is 20:00, "Friday morning at 6" is
+  06:00. When the thing itself says otherwise
   (dinner, a game or a show at 7 or 8 is evening), go with the thing and
   set `chk: true`.
 - "In two hours" and the like: count from `said`, to the minute.

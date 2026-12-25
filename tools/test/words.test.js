@@ -34,6 +34,19 @@ test("a day in words is the day TELL.md says, marked to check when it could be a
     ["this weekend", "2027-01-09 ?"], ["next weekend", "2027-01-16 ?"], ["next week", "2027-01-11 ?"], ["end of the month", "2027-01-31 ?"], ["the end of March", "2027-03-31"],
     ["New Year's Eve", "2027-12-31"], ["Valentine's Day", "2027-02-14"], ["", null], ["sometime", null], ["7 am", null], ["February 30", null],
   ]) assert.equal(day(w, t), want, t);
+  // A day said by another one, and a weekday of a month.
+  for (const [t, want] of [
+    ["a week tomorrow", "2027-01-13"], ["a week Friday", "2027-01-15"], ["Friday week", "2027-01-15"], ["a week on Monday", "2027-01-18"], ["two Fridays from now", "2027-01-15"], ["the Friday after next", "2027-01-22 ?"], ["the weekend after next", "2027-01-23 ?"], ["the week after next", "2027-01-18 ?"],
+    ["the Monday after Christmas", "2027-12-27"], ["the day after Christmas", "2027-12-26"], ["the day before Christmas", "2027-12-24"], ["the Friday before the 20th", "2027-01-15"], ["two days before Christmas", "2027-12-23"], ["the Friday after February 8", "2027-02-12"],
+    ["the first Monday in February", "2027-02-01"], ["the second Tuesday in February", "2027-02-09"], ["the last Friday of January", "2027-01-29"], ["the last Friday of the month", "2027-01-29"], ["the first Monday of next month", "2027-02-01"], ["the first Monday of the month", "2027-02-01 ?"], ["the 2nd Thursday in December", "2027-12-09 ?"],
+    ["the 5th of next month", "2027-02-05"], ["next month on the 5th", "2027-02-05"], ["the end of next week", "2027-01-15 ?"], ["Monday or Tuesday", "2027-01-11 ?"], ["tomorrow or Friday", "2027-01-06 ?"], ["the week of February 8", "2027-02-08 ?"],
+    ["two weeks today", "2027-01-19"], ["two weeks tomorrow", "2027-01-20"], ["two weeks Friday", "2027-01-22"], ["Friday in two weeks", "2027-01-22 ?"], ["in two weeks on Friday", "2027-01-22 ?"], ["the first Monday after the 15th", "2027-01-18"],
+    ["the last day of the month", "2027-01-31 ?"], ["the last day of January", "2027-01-31"], ["the last day of February", "2027-02-28"],
+    // Not worked out here: Claude's, never the nearest day that looks like it.
+    ["Good Friday", null], ["Easter Monday", null], ["Thanksgiving", null], ["the August long weekend", null], ["the second week of January", null], ["the 3rd week of February", null], ["the week after Christmas", null], ["the fifth Monday in February", null],
+    // The words before a time or a meeting aren't another day.
+    ["Monday after work", "2027-01-11"], ["Friday before 5", "2027-01-08"],
+  ]) assert.equal(day(w, t), want, t);
   // Said after midnight, before the owner has slept: tomorrow is the day that just began.
   assert.equal(day(w, "tomorrow", "2026-11-11T00:30:00-05:00"), "2026-11-11 ?");
   assert.equal(day(w, "next Monday", "2026-11-09T11:00:00-05:00"), "2026-11-16 ?");
@@ -53,7 +66,10 @@ test("a time in words is on the 24-hour clock, evening for a dinner and morning 
     ["quarter to 4", "15:45"], ["half past 9", "09:30"], ["quarter past 2", "14:15"], ["ten to nine", "08:50 ?"], ["10 to 4", "15:50 ?"], ["20 past 3", "15:20"], ["9 o'clock", "09:00"], ["nine thirty", "09:30"],
     ["morning", "08:00"], ["evening", "19:00"], ["afternoon", "13:00"],
     ["in two hours", "+120"], ["in 20 minutes", "+20"], ["in half an hour", "+30"], ["in an hour", "+60"], ["in an hour and a half", "+90"], ["two hours from now", "+120"], ["18:45", "18:45"], ["", null], ["friday", null], ["99", null],
+    ["8ish", "08:00"], ["around 2-ish", "14:00"], ["noonish", "12:00"], ["7:30p", "19:30"], ["7p", "19:00"], ["9a", "09:00"], ["first thing", "08:00"], ["close of business", "17:00"], ["8 or 9", "08:00 ?"], ["late afternoon", "13:00 ?"], ["mid morning", "08:00 ?"], ["before noon", "12:00"], ["after lunch", "12:00 ?"], ["early evening", "19:00 ?"],
   ]) assert.equal(time(w, t), want, t);
+  assert.equal(time(w, "6:30", {title: "Breakfast with Casey"}), "06:30 ?");
+  assert.equal(time(w, "9", {title: "Breakfast with Casey"}), "09:00");
   assert.equal(time(w, "7", {title: "Dinner with Casey"}), "19:00 ?");
   assert.equal(time(w, "7:30", {title: "Trivia night"}), "19:30 ?");
   assert.equal(time(w, "7", {title: "Rounds"}), "07:00");
@@ -80,7 +96,9 @@ test("a repeat in words is agenda.js's own, with the first day it comes", async 
     // The next month with a fifth Monday is March: monthly still, never weekly.
     ["fifth Monday of every month", {rep: "m", nth: {n: 5, wd: 1}, d: "2027-03-29"}], ["fifth Thursday of every month", {rep: "m", nth: {n: 5, wd: 4}, d: "2027-04-29"}],
   ]) assert.deepEqual(repOf(t, TUE, o), want, t);
-  assert.equal(repOf("sometimes", TUE), null);
+  // More often than GI Hub can repeat: never just the week or the month that was said.
+  for (const t of ["sometimes", "twice a week", "three times a week", "twice a month", "twice a day", "a couple of times a week"]) assert.equal(repOf(t, TUE, {from: "2027-01-08"}), null, t);
+  assert.deepEqual(repOf("once a week", TUE, {from: "2027-01-08"}), {rep: "w", d: "2027-01-08"});
 });
 
 test("a repeat ends, and starts, when it was said to; an end nobody can place is said to be lost", async () => {
@@ -103,7 +121,8 @@ test("a repeat ends, and starts, when it was said to; an end nobody can place is
     ["every day starting tomorrow for 10 days", {rep: "d", d: "2027-01-06", until: "2027-01-15"}], ["every Tuesday starting at 4", week("2027-01-05"), {at: 960}], ["every Monday starting now", week("2027-01-11")],
     // Not an end or a start: a time, or words that only look like one.
     ["every Monday until 9", week("2027-01-11")], ["every Monday until noon", week("2027-01-11")], ["every Monday until about 5", week("2027-01-11")], ["every Monday ends at 10", week("2027-01-11")], ["every Monday until 5 for three weeks", week("2027-01-11", "2027-01-25")], ["every Monday from 8 to 9", week("2027-01-11")], ["every Friday from school", week("2027-01-08")], ["through the slides every Friday", week("2027-01-08")],
-    ["3 times a day every day", {rep: "d", d: "2027-01-05"}],
+    // More often than GI Hub repeats: what it can, said to be lost.
+    ["3 times a day every day", {rep: "d", d: "2027-01-05", lost: true}],
     // Said, and not a day it knows.
     ["every Monday until the summer", {...week("2027-01-11"), lost: true}], ["every Monday until I say stop", {...week("2027-01-11"), lost: true}], ["every Monday starting whenever", {...week("2027-01-11"), lost: true}],
     ["every three months for 2 years", {rep: "m", every: 3, d: null, lost: true}],
@@ -157,6 +176,7 @@ test("the phrases plain enough to find without the AI are found, and nothing tha
   assert.equal(rangeOf("10 to 4"), null);
   assert.deepEqual(rangeOf("from 10 to 4"), ["10", "4"]);
   assert.deepEqual(rangeOf("8 pm to midnight"), ["8 pm", "midnight"]);
+  assert.deepEqual(rangeOf("between 2 and 4"), ["2", "4"]);
   for (const [t, want] of [["at 9", true], ["2 pm", true], ["in 2 weeks", false], ["the 24th", false], ["noon", true], ["flight 412", false]]) assert.equal(saysTime(t), want, t);
   for (const [t, want] of [["Friday", true], ["the 24th", true], ["March 3", true], ["at 9", false], ["may I", false]]) assert.equal(saysDay(t), want, t);
   assert.deepEqual(tailDay("Exam registration closes January 29"), {name: "Exam registration closes", day: "January 29"});
