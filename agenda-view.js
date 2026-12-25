@@ -294,7 +294,7 @@ const agBack = away => away > 600000 && agOpened();
 function viewAgenda() {
   agFollow();
   if (!agMonth) agMonth = agSel.slice(0, 7);
-  const blk = blockFor(getToday()), ctx = agCtx(), said = FELLOWS ? "" : tellCardHTML(), seg = (v, label) =>
+  const blk = blockFor(getToday()), ctx = agCtx(), said = FELLOWS ? "" : tellCardHTML(1), seg = (v, label) =>
     `<button class="${agView === v ? "on" : ""}" data-action="agview" data-view="${v}"${agView === v ? ` aria-current="page"` : ""}>${label}</button>`;
   return `<header class="ph has-gear"><button class="iconbtn phgear phadd" data-action="agnew">${ic("plus")}Add</button>` +
     `<p class="eyebrow mono">${blk ? `Block ${blk.num} · ${esc(blk.name)}` : "GI Hub"}</p><h1 class="title">Agenda</h1></header>` +

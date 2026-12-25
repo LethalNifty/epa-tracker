@@ -1238,13 +1238,14 @@ a.src:active { background: var(--wall-3); }
 
 /* Tell GI Hub (tell.js, the full app only): the two keys to copy, a key shown whole, the test set's misses. */
 .tellkey { grid-template-columns: 82px minmax(0, 1fr) auto; align-items: center; }
+.rnote + .tellkey { margin-top: 12px; }
 .tellkey .textbtn { padding: 0 2px; }
 .tellshow { width: 100%; margin: 2px 0 8px; height: 40px; padding: 0 10px; border-radius: 10px; font-size: 13px; color: var(--light);
   background: var(--field); border: 1px solid var(--fold-2); user-select: all; -webkit-user-select: all; }
 .tellmiss { margin: 8px 0 0; padding: 0; list-style: none; }
 .tellmiss li { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--fold); font-size: 14px; }
 .tellmiss .mono { font-size: 11px; color: var(--faint); }
-.tellcard { margin: 14px 0 4px; padding: 2px 16px; background: linear-gradient(180deg, rgba(213, 140, 255, .17), rgba(213, 140, 255, .07)); border-color: rgba(213, 140, 255, .34); }
+.tellcard { margin: 14px 0 16px; padding: 2px 16px; background: linear-gradient(180deg, rgba(213, 140, 255, .17), rgba(213, 140, 255, .07)); border-color: rgba(213, 140, 255, .34); }
 .tellrow { padding: 13px 0 14px; }
 .tellrow + .tellrow, .tellall { border-top: 1px solid rgba(213, 140, 255, .22); }
 .telltop { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px; font-size: 13px; color: var(--dim); }
@@ -1259,8 +1260,9 @@ a.src:active { background: var(--wall-3); }
 .tella { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; }
 .tella.stack { grid-auto-flow: row; }
 .tella .btn, .tellall .btn { min-height: 44px; margin-top: 0; padding: 0 8px; font-size: 15px; }
-.tellall { display: grid; gap: 4px; padding: 8px 0 14px; }
-.tellmore { min-height: 44px; font-size: 15px; color: var(--nbi-ink); }
+.tellall { display: flex; align-items: center; gap: 14px; padding: 12px 0; }
+.tellall .btn { flex: 1; }
+.tellmore { min-height: 44px; padding-right: 10px; font-size: 15px; color: var(--nbi-ink); }
 .tellans { margin: 18px 2px 0; }
 .tellans b { display: block; font-size: 21px; font-weight: 540; line-height: 1.25; }
 .tellans p { margin: 3px 0 0; font-size: 15px; line-height: 1.4; color: var(--light); overflow-wrap: anywhere; }
@@ -1595,14 +1597,17 @@ a.src:active { background: var(--wall-3); }
 :is(.kal-ev, .kal-bar, .kal-span, .kal-chip, .ag-row, .kal-cat, .kal-sw, .m-ev).c-trav { --k: var(--kc-trav); }
 /* Agenda: notes in your words, each with Event, To-do and Delete. */
 .ag-notes { padding: 4px 14px; }
-.agnote { padding: 12px 0; }
+.agnote { padding: 4px 0 12px; }
 .agnote + .agnote { border-top: 1px solid var(--fold); }
-.agnote-t { display: block; width: 100%; min-height: 24px; text-align: left; font-size: 15px; line-height: 1.4; color: var(--light); white-space: pre-wrap; overflow-wrap: anywhere; }
+.agnote-t { display: block; width: 100%; min-height: 44px; padding: 10px 0; text-align: left; font-size: 15px; line-height: 1.4; color: var(--light); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* A note's own sheet: its words in a box like the other fields. */
 .agsheet textarea { display: block; width: 100%; margin-top: 7px; padding: 12px 14px; border-radius: var(--r-md); border: 1px solid var(--fold-2);
   background: var(--field); color: var(--light); font: 400 16px/1.45 var(--sans); letter-spacing: 0; text-transform: none; resize: none; }
 .agsheet textarea:focus { border-color: var(--nbi); box-shadow: 0 0 0 4px var(--nbi-wash); outline: 0; }
 .agsheet textarea::placeholder { color: var(--faint); }
+/* Save stays in reach while the fields go under it. */
+.agsheet .sactions { position: sticky; bottom: 0; z-index: 5; margin: 14px -8px 0; padding: 8px; border-radius: calc(var(--r-md) + 8px); background: rgba(23, 20, 46, .92);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 0 0 1px var(--fold-2), 0 16px 40px rgba(0, 0, 0, .45); }
 /* The new-sheet switch between an event and a to-do. */
 .ag-kind { margin: 0 0 14px; }
 /* The sheet's alerts: under the chips, a line for each one that's on, saying

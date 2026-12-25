@@ -252,7 +252,8 @@ function tellAgain(x, r, e) {
 // result's id; a pearl and a note take it with their own first letter. An idea is
 // the desktop's; a scope case waits on the card for you to check it in Endo.
 function tellApply(r, now) {
-  const e = {id: r.id, kind: r.kind, line: typeof r.line === "string" ? r.line : "", at: now}, a = agState(), ts = new Date(now).toISOString();
+  const e = {id: r.id, kind: r.kind, line: typeof r.line === "string" ? r.line : "", at: now}, a = agState(), ts = new Date(now).toISOString(), said = Date.parse(r.said);
+  if (said) e.said = said;
   if (r.chk) e.chk = true;
   if (r.kind === "event" || r.kind === "todo") {
     if (a.items.some(x => x.id === r.id)) return null;
@@ -389,11 +390,12 @@ function tellWas(was, x, now) {
 }
 
 // ---- The Just added card ------------------------------------------------------------------------------
-// On Week and at the top of Agenda: what was said in the last day, newest first
-// (in the order it was filed within one pickup), each as it is in GI Hub now.
+// On Week and at the top of Agenda: what was said in the last day, the last
+// thing said first (what was said together in its order), each as it is in GI Hub now.
 // Fix opens it, and Right puts its row away; one that changed something says
 // what it was, with Undo; one deleted or done since has no row. Past three they
-// fold, with one button that says they're all right. A row that waits on you (a
+// fold (past the first on Agenda, where your day comes next: full), and from
+// three on, one button says they're all right. A row that waits on you (a
 // scope case to check, a question to answer, a call sheet) never folds, and
 // stays past the day until you deal with it; the 40 kept never push it out.
 // Under the card, when Claude is slow or its last start failed: Waiting for Claude.
@@ -430,13 +432,13 @@ function tellRowHTML(e, now) {
   return tellPartHTML(top, kind, x.t, [[x.d && tellTime(x, now), "tellday"], [tellAlerts(x, now)], [x.d && x.n], [was && tellWas(was, x, now)], [e.chk && (x.d ? TELL_CHECK : "Check this"), "tellchk"]],
     (was ? undo : "") + tellBtn("agopen", x.id, "Fix") + right);
 }
-function tellCardHTML() {
+function tellCardHTML(full = TELL_FULL) {
   const k = tellLoad(), now = callNow();
-  const rows = k.added.map((e, i) => [e, i]).filter(([e]) => !e.ok && (e.at > now - TELL_SHOW || tellWaits(e))).sort((x, y) => y[0].at - x[0].at || x[1] - y[1])
+  const rows = k.added.map((e, i) => [e, i]).filter(([e]) => !e.ok && (e.at > now - TELL_SHOW || tellWaits(e))).sort((x, y) => (y[0].said || y[0].at) - (x[0].said || x[0].at) || y[0].at - x[0].at || x[1] - y[1])
     .map(([e]) => ({html: tellRowHTML(e, now), waits: tellWaits(e)})).filter(r => r.html);
   const w = tellOn() && k.wait;
   if (!rows.length && !w) return "";
-  const plain = rows.filter(r => !r.waits), fold = new Set(tellAll ? [] : plain.slice(TELL_FULL));
+  const plain = rows.filter(r => !r.waits), fold = new Set(tellAll ? [] : plain.slice(full));
   const more = (fold.size ? `<button class="tellmore" data-action="telmore">${fold.size} more</button>` : "") + (plain.length >= TELL_FULL ? tellBtn("telok", "all", `All ${plain.length} are right`) : "");
   const why = w && w.err === "setup" ? ": the task isn't set up yet" : w && w.err ? `: it couldn't start (error ${esc(String(w.err))})` : "";
   return `<section class="sec tellsec">` + (rows.length ? `<div class="card tellcard">${rows.filter(r => !fold.has(r)).map(r => r.html).join("")}${more ? `<div class="tellall">${more}</div>` : ""}</div>` : "") +

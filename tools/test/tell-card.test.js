@@ -38,15 +38,19 @@ test("what was just said shows its kind, name, day and the alerts that will real
   // Fix opens each one, and nothing but a change has Undo.
   for (const [i, id] of [r[0].id, r[1].id, "n" + r[2].id.slice(1)].entries()) assert.ok(btn(html, "agopen", id) && btn(html, "telok", r[i].id), id);
   assert.doesNotMatch(cardOf(html), /telundo/);
-  // On Agenda in every view: under the days in Day, over the week and the month.
+  // On Agenda in every view, under the days in Day and over the week and the month: the first one, with the rest folded, so the day stays in sight.
   const day = agenda(h);
-  assert.deepEqual(rows(day), want);
+  assert.deepEqual(rows(day), want.slice(0, 1));
+  assert.match(cardOf(day), /data-action="telmore">2 more<\/button>/);
+  assert.match(cardOf(day), /data-action="telok" data-id="all">All 3 are right<\/button>/);
   assert.ok(day.indexOf('class="wstrip"') < day.indexOf('<div class="card tellcard">') && day.indexOf('<div class="card tellcard">') < day.indexOf("kal-grid"), "between the days and the hours");
   for (const view of ["w", "m"]) {
     h.click("agview", {view});
-    assert.deepEqual(rows(h.html()), want);
+    assert.deepEqual(rows(h.html()), want.slice(0, 1));
     assert.ok(h.html().indexOf('<div class="card tellcard">') < h.html().indexOf('class="kal-nav"'), view);
   }
+  h.click("telmore");
+  assert.deepEqual(rows(h.html()), want);
   // A day later it has folded away.
   h.setNow("2026-11-10T14:06");
   assert.equal(cardOf(week(h)), "");
@@ -148,6 +152,17 @@ test("more than three fold, and one button says they're all right; what waits fo
   assert.deepEqual(rows(html).map(r => r[0]), ["Which one?"]);
   assert.doesNotMatch(cardOf(html), /data-id="all"/);
   assert.equal(items(h).length, 7);
+});
+
+test("the last thing said is at the top, also when several are picked up at once, and what was said together keeps its order", async () => {
+  const {c, h} = await tellPhone();
+  for (const [i, t] of ["Flight", "Haircut", "Physio"].entries()) await files(c, [{kind: "event", t, d: "2026-11-13", s: "09:00"}], t + " Friday at 9", `2026-11-09T13:5${i}:00-05:00`);
+  await files(c, [{kind: "todo", t: "Call the bank", d: "2026-11-10", s: "08:00"}, {kind: "note", t: "The parking moved to level 3"}], "Call the bank tomorrow, and the parking moved to level 3", "2026-11-09T13:55:00-05:00");
+  await pick(h, "2026-11-09T14:05");
+  assert.deepEqual(rowsOn(h).map(r => r[2]), ["Call the bank", "The parking moved to level 3", "Physio"]);
+  assert.match(cardOf(h.html()), /data-action="telmore">2 more</);
+  h.click("telmore");
+  assert.deepEqual(rows(h.html()).map(r => r[2]), ["Call the bank", "The parking moved to level 3", "Physio", "Haircut", "Flight"]);
 });
 
 test("a pearl, an idea, a scope case and a question each have their own row", async () => {
