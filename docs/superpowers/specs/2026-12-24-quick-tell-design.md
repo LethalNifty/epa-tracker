@@ -11,8 +11,9 @@ seen it and said yes.
 1. **Say it.** Double tap, talk. Within a couple of seconds the phone says what it made:
    "Event added. Dentist. Fri 8 Jan, 09:30. Alerts Thu 19:00 and Fri 09:00."
 2. **It's saved already.** Tap Good, or just put the phone away.
-3. **Fix it by talking.** Say a change ("no, 9:45"), or Undo. Or double tap again later: "the
-   dentist is at 9:45", "undo that".
+3. **Fix it by talking.** Say a change ("no, 9:45", "an hour later", "it's in room 3"), or Undo. Or
+   double tap again later: "the dentist is at 9:45", "undo that". What else is said goes in its
+   details, is read back, and comes out again with Undo.
 4. **It asks when it has to.** "What is 7 AM for?": Say the rest, Keep it as a note, Bin it. Until
    you answer it's kept as a note, so nothing said is lost.
 5. **Claude still does the hard ones** (call swaps, scope cases, pearls, ideas, anything unclear),
@@ -57,6 +58,11 @@ first run. Three of the misses came out marked to check (no day read for "Hallow
 "after work" lost, a correction that lost "an hour before") and were fixed afterwards; the fourth,
 the vague "the thing with Morgan", is kept as a note instead of asked about.
 
+Then 67 more, about details, ends and small corrections. They found what the first sets hadn't: a
+to-do's details dropped, long notes cut, an end taken for the start ("it goes till 5 pm"), "an hour
+later" not understood, "take out the reminders" taking the event out. All fixed, each with a test.
+The tests replay 282 of the real answers.
+
 ## The parts
 
 **`tools/agenda/words.mjs`**: words to days, times, repeats and alerts, by `TELL.md`'s rules. The AI
@@ -68,7 +74,8 @@ words and says what to do: save it, change what was just saved, take it back, as
 **`tools/agenda/say.mjs`**: the words back: the pop-up's lines and the notification's.
 
 **`tools/agenda/talk.mjs`**: what GI Hub has as far as the sender knows (`known`), and the three
-things that can be done to it (add, change, take out), each with its way back. Pure functions.
+things that can be done to it (add, change, take out), each with its way back. It never sees what was
+typed in the details, so it only adds a line there or takes its own out again. Pure functions.
 
 **`tell.mjs`** (the inbox): two more things kept, two more things it can do.
 
