@@ -55,6 +55,16 @@ test("the + sheet's save bar stays at the sheet's foot: only the Endo page's sav
   assert.doesNotMatch(css, /\.savebar \{ bottom: var\(--kbbar\)/);
 });
 
+test("a box brought into view over the keys stops above the sheet's save bar, not behind it", () => {
+  const css = read("app.css");
+  const [, bar, edge] = css.match(/html\.kb \.sheet \{ --kbbar: (\d+)px; padding-bottom: calc\((\d+)px \+ var\(--kbbar\)\); \}/);
+  const [, clear] = css.match(/\n\.agsheet input, \.agsheet textarea, \.scopesheet \.snote input \{ scroll-margin-bottom: (\d+)px; \}/) || [];
+  // Over the sheet's own edge the bar is a 48px button with 8px round it.
+  assert.ok(+clear >= +bar + +edge + 64, `${clear}px clear of ${+bar + +edge + 64}`);
+  // After the rule for every sheet's boxes, which it outdoes.
+  assert.ok(css.indexOf(".agsheet input, .agsheet textarea, .scopesheet") > css.indexOf(".sheet input, .sheet textarea { scroll-margin: 20px 0 64px; }"));
+});
+
 test("a page shorter than the phone still fills the screen in the installed app, so the tab bar sits on the bottom edge", () => {
   const css = read("app.css");
   assert.match(css, /@media \(display-mode: standalone\) \{ html \{ min-height: min\(100lvh, calc\(100% \+ env\(safe-area-inset-top\)\)\); \} \}/);
