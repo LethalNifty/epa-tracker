@@ -255,7 +255,10 @@ function meaning(x, text, said, {alone, from = null, clock = null}) {
   out.ends = ends;
   out.open = !!saysEnd(ends, said) && !(out.rep && out.rep.until) && !out.d2;
   const start = s === null ? clock : s;
-  if (f.end) { out.e = start === null ? null : endOf(f.end, start); if (out.e === null) out.chk = true; }
+  if (f.end) {
+    out.e = start === null ? null : endOf(f.end, start);
+    if (out.e === null || (out.e - start > 600 && !/[ap]m\b|noon|midnight|hour|min/.test(plain(f.end)))) out.chk = true;
+  }
   if (!words.length && alone && /\b(?:remind|reminders?|alerts?|notif\w*)\b/.test(plain(text))) words = findBefore(f.day ? plain(text).replace(plain(f.day), " ") : text);
   if (alone && noAlerts(text)) words = ["no reminders"];
   if (words.length) {

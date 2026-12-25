@@ -233,6 +233,11 @@ test("an end said after it counts from the start it has", async () => {
   assert.deepEqual(await heard([{kind: "fix", end: "4"}], "it starts at 2 and ends at 4", meeting), {fix: {s: "14:00", e: "16:00"}});
   assert.deepEqual(await heard([{kind: "event", title: "Clinic", day: "Friday", end: "4:30"}], "Clinic Friday until 4:30"), {file: [{kind: "event", t: "Clinic", d: "2027-01-08", chk: true}]});
   assert.deepEqual(await heard([{kind: "event", title: "Clinic", day: "Friday", end: "4"}], "Clinic Friday at 14:00 until 4"), {file: [{kind: "event", t: "Clinic", d: "2027-01-08", s: "14:00", e: "16:00", chk: true}]});
+  // More than ten hours on, from an hour with no am or pm: worth a look. A working day isn't.
+  assert.deepEqual(await heard([{kind: "fix", end: "10 30"}], "until 10 30", {...DENTIST, s: "10:30"}), {fix: {e: "22:30", chk: true}});
+  assert.deepEqual(await heard([{kind: "fix", end: "2"}], "it ends at 2", meeting), {fix: {e: "02:00", chk: true}});
+  assert.deepEqual(await heard([{kind: "event", title: "Clinic", day: "Friday", time: "8", end: "5"}], "Clinic Friday 8 to 5"), {file: [{kind: "event", t: "Clinic", d: "2027-01-08", s: "08:00", e: "17:00"}]});
+  assert.deepEqual(await heard([{kind: "event", title: "Shift", day: "Friday", time: "7 pm", end: "7 am"}], "Shift Friday 7 pm to 7 am"), {file: [{kind: "event", t: "Shift", d: "2027-01-08", s: "19:00", e: "07:00"}]});
   // So much later is a move, not how long it is.
   assert.deepEqual(await heard([{kind: "fix", end: "half an hour later"}], "make it half an hour later", meeting), {fix: {s: "15:30"}});
   // For something to do, it's when to ask.
