@@ -52,6 +52,11 @@ Tried first on 130 made-up sentences: the two models agreed on 123 and every one
 in the 7 where they differed the first was right each time. About 16 of the 10,000 free units a
 sentence. So the first answers, the second double-checks, and a disagreement is marked to check.
 
+Tried again on the finished code, with 85 sentences written first and never seen: 81 right on the
+first run. Three of the misses came out marked to check (no day read for "Halloween party 8 pm",
+"after work" lost, a correction that lost "an hour before") and were fixed afterwards; the fourth,
+the vague "the thing with Morgan", is kept as a note instead of asked about.
+
 ## The parts
 
 **`tools/agenda/words.mjs`**: words to days, times, repeats and alerts, by `TELL.md`'s rules. The AI

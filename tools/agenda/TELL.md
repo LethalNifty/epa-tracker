@@ -125,9 +125,8 @@ exactly like the rest.
 - An hour with no am or pm: 7 to 11 is morning, 12 is noon, 1 to 6 is
   afternoon (2 is 14:00, 6 is 18:00). A part of the day said with it
   settles it: "tomorrow night at 8" is 20:00, "Friday morning at 6" is
-  06:00. When the thing itself says otherwise
-  (dinner, a game or a show at 7 or 8 is evening), go with the thing and
-  set `chk: true`.
+  06:00. When the thing itself says otherwise (dinner, a game or a show at
+  7 or 8 is evening), go with the thing and set `chk: true`.
 - "In two hours" and the like: count from `said`, to the minute.
 - Flights: each time is that airport's local time, as said. Never convert
   it. The flight number goes in `n`.

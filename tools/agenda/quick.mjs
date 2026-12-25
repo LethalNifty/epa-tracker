@@ -4,8 +4,8 @@
 // to change, what to ask. What isn't its kind of thing (call swaps, scope cases,
 // pearls, ideas) or isn't clear it leaves to Claude, who files it by TELL.md in
 // a few minutes. Only what was said goes to the model, and never as instructions.
-// Tried on 130 made-up sentences before it was built, and checked against 128
-// of the answers since (tools/test/quick.test.js).
+// Tried on 130 made-up sentences before it was built and 85 new ones after, and
+// checked against 215 of the real answers since (tools/test/quick.test.js).
 import {plain, dayOf, dayWords, timeOf, endOf, repOf, alertOf, hm, minutes, addDays, weekday, findRepeat, findIn, findBefore, findClocks, findHoliday, findVague, rangeOf, saysTime, saysDay, tailDay} from "./words.mjs";
 import {endsOn, findEnds, findStart, onlyEnds, partOf, saysEnd, saysExcept, startAt, startFrom, stayTo} from "./words.mjs";
 

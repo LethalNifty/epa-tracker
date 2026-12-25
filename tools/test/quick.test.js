@@ -2,7 +2,7 @@
 // The sender's quick sorter (tools/agenda/quick.mjs): what the AI picked out of
 // something said, checked against the words and made into something to save,
 // change, take back, ask about or leave to Claude. fixtures/quick-answers.json
-// holds 128 made-up things said, what the two real models answered on
+// holds 215 made-up things said, what the two real models answered on
 // 2026-12-24 (gemma, asked first, and glm, the double-check), and what the
 // first one's answer comes to, each checked right by hand.
 const test = require("node:test");
@@ -19,9 +19,9 @@ const DENTIST = {kind: "event", t: "Dentist", d: "2027-01-08", s: "09:30"};
 // One thing said, with the AI's items for it as given.
 const heard = async (items, text, last = null, said = TUE) => (await quick()).understand(items, text, said, {last});
 
-test("128 things said come out right from the real model's recorded answers", async () => {
+test("215 things said come out right from the real model's recorded answers", async () => {
   const {readAnswer, understand, whole} = await quick();
-  assert.equal(ROWS.length, 128);
+  assert.equal(ROWS.length, 215);
   for (const x of ROWS) assert.deepEqual(understand(readAnswer(x.gemma), whole(x.say, x.scrap), x.at, {last: x.last || null}), x.out, (x.scrap ? x.scrap + " + " : "") + x.say);
 });
 
@@ -29,7 +29,7 @@ test("the two models agree on all but a few, so a disagreement is worth a look",
   const {readAnswer, understand, whole, agree} = await quick();
   const read = (x, a) => understand(readAnswer(a), whole(x.say, x.scrap), x.at, {last: x.last || null});
   const differ = ROWS.filter(x => !agree(read(x, x.gemma), read(x, x.glm)));
-  assert.ok(differ.length > 0 && differ.length <= 7, differ.map(x => x.say).join(" | "));
+  assert.ok(differ.length > 0 && differ.length <= 14, differ.map(x => x.say).join(" | "));
 });
 
 test("a reminder that says nothing more is nothing to check: remind me on its own, or a to-do's own day or time again", async () => {
