@@ -264,7 +264,7 @@ function cutEnds(t, said) {
 }
 export const saysEnd = (text, said) => cutEnds(plain(text), said).end;
 // Whether the words only say when a repeat ends or starts, not how often: "six weeks", "until June".
-export const onlyEnds = (words, said) => /^(?:for)?$/.test(cutEnds("for " + plain(words).replace(START, ""), said).rest);
+export const onlyEnds = (words, said) => /^(?:(?:for|just|only|it|it's) ?)*$/.test(cutEnds("for " + plain(words).replace(START, ""), said).rest);
 // Days a repeat is said to leave out ("every weekday but Friday"), which it can't be told.
 export const saysExcept = text => new RegExp(`\\b(?:except|excluding|skipping|other than|but (?:not|never|for|on|${WDS}))\\b`).test(plain(text));
 // The day after so long from a day: "for 6 weeks".
@@ -395,6 +395,9 @@ export function findRepeat(text) {
 }
 // The clock times said ("at 3", "2 pm", "9:40"), each once.
 export const findClocks = text => [...new Set((plain(text).match(/\bat \d{1,2}(?:[: ][0-5]\d)?\b(?! ?(?:st|nd|rd|th))(?: [ap]m\b)?|\b\d{1,2}(?::[0-5]\d)? [ap]m\b|\b\d{1,2}:[0-5]\d\b/g) || []).map(x => x.replace(/^at /, "")))];
+// A time said in words alone ("after work", "by noon"), and a holiday, or "".
+export const findVague = text => (/\b(?:after work|end of (?:the )?day|close of business|1st thing|(?:at|by|before|around|about) (?:noon|lunch(?: ?time)?)|in the (?:morning|afternoon|evening))\b/.exec(plain(text)) || [""])[0];
+export const findHoliday = text => (FIXED.find(([n]) => plain(text).includes(n)) || [""])[0];
 export const findIn = text => (/\bin (?:about )?(?:half an?|\d{1,3}|an?)(?: and a half)? ?(?:minute|min|hour|hr)s?\b(?: and a half)?|\b(?:\d{1,3}|an?) (?:minute|min|hour|hr)s? from now\b/.exec(plain(text)) || [""])[0];
 export const findBefore = text => plain(text).match(/\b(?:(?:\d{1,3}|an?|half an?|the|a couple(?: of)?) )?(?:minute|min|hour|hr|day|night|evening|morning|week|month)s? (?:before|ahead|prior|early)\b|\b(?:the )?morning of\b/g) || [];
 // Whether a time of day, a day or a month was said at all.

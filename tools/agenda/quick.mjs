@@ -6,7 +6,7 @@
 // a few minutes. Only what was said goes to the model, and never as instructions.
 // Tried on 130 made-up sentences before it was built, and checked against 128
 // of the answers since (tools/test/quick.test.js).
-import {plain, dayOf, dayWords, timeOf, endOf, repOf, alertOf, hm, minutes, addDays, weekday, findRepeat, findIn, findBefore, findClocks, rangeOf, saysTime, saysDay, tailDay} from "./words.mjs";
+import {plain, dayOf, dayWords, timeOf, endOf, repOf, alertOf, hm, minutes, addDays, weekday, findRepeat, findIn, findBefore, findClocks, findHoliday, findVague, rangeOf, saysTime, saysDay, tailDay} from "./words.mjs";
 import {endsOn, findEnds, findStart, onlyEnds, partOf, saysEnd, saysExcept, startAt, startFrom, stayTo} from "./words.mjs";
 
 export const RULES = `You sort one thing a person said aloud to their phone's calendar. It was dictated, so punctuation may be missing or wrong. Answer with JSON only: {"items":[...]}, one item for each separate thing said, in order. Leave out any field that would be empty.
@@ -161,8 +161,12 @@ function meaning(x, text, said, {alone, from = null, clock = null}) {
   });
   // "That morning" is when to be reminded, not when it starts.
   if (words.includes(f.time) || /^that /.test(plain(f.time))) f.time = "";
-  // The one clock time said, when the AI left it out.
-  if (!f.time && alone && !(f.day && timeOf(f.day))) { const rest = words.reduce((t, w) => t.replace(plain(w), " "), plain(text)), c = findClocks(rest).filter(k => !plain(title).includes(k)); if (c.length === 1) f.time = c[0]; }
+  // The one clock time said, when the AI left it out; or "after work", "tomorrow afternoon". And a holiday in an event's name, its day.
+  if (!f.time && alone && !(f.day && timeOf(f.day))) {
+    const rest = words.reduce((t, w) => t.replace(plain(w), " "), plain(text)), c = findClocks(rest).filter(k => !plain(title).includes(k));
+    f.time = c.length === 1 ? c[0] : c.length ? "" : partOf([f.day, f.repeat], text) || findVague(words.reduce((t, w) => t.replace(plain(w), " "), own));
+  }
+  if (x.kind === "event" && alone && !from && !f.day && !f.repeat && findHoliday(title)) { f.day = findHoliday(title); chk = true; }
   const two = rangeOf(f.time);
   if (two) { f.time = two[0]; f.end = f.end || two[1]; }
   if (!f.day && !f.repeat && x.kind !== "note") { const tail = tailDay(title); if (tail && dayOf(tail.day, said)) { f.day = tail.day; title = tail.name; } }
@@ -300,7 +304,7 @@ function missed(items, out, text) {
   if (FIXED.test(p)) return false;
   // One thing's end and start were read from the words (meaning), wherever the AI put them.
   const read = items.length > 1 ? [] : [...(out.some(r => r.until || r.d2) ? findEnds(text) : []), ...(out.some(r => r.rep) ? [findStart(text)] : [])];
-  const used = new Set(tokens([...items.flatMap(x => Object.values(x)).flat().filter(v => typeof v === "string"), findRepeat(text), findIn(text), ...findBefore(text), ...read].join(" ")));
+  const used = new Set(tokens([...items.flatMap(x => Object.values(x)).flat().filter(v => typeof v === "string"), findRepeat(text), findIn(text), findVague(text), ...findBefore(text), ...read].join(" ")));
   return tokens(text).some(w => /^\d+$/.test(w) && !used.has(w));
 }
 // A change to what was just saved: only what the new words say, and only what differs.

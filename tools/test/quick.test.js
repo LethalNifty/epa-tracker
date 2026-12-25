@@ -112,7 +112,7 @@ test("days away have a last day, from how long it is", async () => {
 test("a correction can say when it ends or starts, and leaves the rest of the repeat alone", async () => {
   const physio = {kind: "event", t: "Physio", d: "2027-01-05", s: "16:00", rep: "w"}, book = {kind: "event", t: "Book club", d: "2027-01-06", s: "19:00", rep: "w", every: 2}, trip = {kind: "event", t: "Vacation", d: "2027-02-01"};
   for (const [text, x, last, fix] of [
-    ["for six weeks", {repeat: "for six weeks"}, physio, {rep: {rep: "w", until: "2027-02-09"}}], ["just for six weeks", {last_day: "six weeks"}, physio, {rep: {rep: "w", until: "2027-02-09"}}],
+    ["for six weeks", {repeat: "for six weeks"}, physio, {rep: {rep: "w", until: "2027-02-09"}}], ["just for six weeks", {last_day: "six weeks"}, physio, {rep: {rep: "w", until: "2027-02-09"}}], ["it's only for six weeks", {repeat: "only for six weeks"}, physio, {rep: {rep: "w", until: "2027-02-09"}}],
     ["only until the end of March", {last_day: "the end of March"}, physio, {rep: {rep: "w", until: "2027-03-31"}}], ["it ends June 20", {last_day: "June 20"}, physio, {rep: {rep: "w", until: "2027-06-20"}}],
     ["for 8 weeks", {repeat: "8 weeks"}, book, {rep: {rep: "w", every: 2, until: "2027-02-17"}}], ["6 times", {}, physio, {rep: {rep: "w", until: "2027-02-09"}}],
     ["it ends June 20", {day: "June 20"}, physio, {rep: {rep: "w", until: "2027-06-20"}}], ["until the end of June", {repeat: "until the end of June"}, physio, {rep: {rep: "w", until: "2027-06-30"}}],
@@ -256,6 +256,19 @@ test("a day or time that was said and can't be read is never dropped quietly", a
   for (const [text, x, chk] of [["Drinks Friday around suppertime", {title: "Drinks", day: "Friday", time: "around suppertime"}, true], ["Conference Friday all day", {title: "Conference", day: "Friday", time: "all day"}, undefined], ["Drinks Friday at 8ish", {title: "Drinks", day: "Friday", time: "8ish"}, true]])
     assert.equal((await heard([{kind: "event", ...x}], text)).file[0].chk, chk, text);
   assert.deepEqual(await heard([{kind: "event", title: "Plumber", day: "Friday", time: "between 2 and 4"}], "The plumber comes Friday between 2 and 4"), {file: [{kind: "event", t: "Plumber", d: "2027-01-08", s: "14:00", e: "16:00"}]});
+});
+
+test("a time in words the AI left out is found, and a holiday in an event's name is its day", async () => {
+  const todo = (t, d, s) => ({kind: "todo", t, d, s, q: "Did you " + t.toLowerCase() + "?"});
+  for (const [text, x, want] of [
+    ["Pick up the parcel after work tomorrow", {title: "Pick up the parcel", day: "tomorrow"}, todo("Pick up the parcel", "2027-01-06", "17:00")], ["Call the lab tomorrow afternoon", {title: "Call the lab", day: "tomorrow"}, todo("Call the lab", "2027-01-06", "13:00")],
+    ["Call the lab first thing Friday", {title: "Call the lab", day: "Friday"}, todo("Call the lab", "2027-01-08", "08:00")], ["Call the lab Friday in the evening", {title: "Call the lab", day: "Friday"}, todo("Call the lab", "2027-01-08", "19:00")], ["Call the lab by noon tomorrow", {title: "Call the lab", day: "tomorrow"}, todo("Call the lab", "2027-01-06", "12:00")],
+  ]) assert.deepEqual(await heard([{kind: "todo", ...x}], text), {file: [want]}, text);
+  // Said of the reminder, or part of a name, it isn't when the thing is.
+  assert.equal((await heard([{kind: "event", title: "Dentist", day: "Friday", alerts: ["the night before"]}], "Dentist Friday remind me the night before")).file[0].s, undefined);
+  assert.equal((await heard([{kind: "event", title: "Afternoon tea", day: "Friday"}], "Afternoon tea Friday")).file[0].s, undefined);
+  assert.deepEqual((await heard([{kind: "event", title: "Halloween party at Rowan's", time: "8 pm"}], "Halloween party at Rowan's 8 pm")).file.map(r => [r.d, r.s, r.chk]), [["2027-10-31", "20:00", true]]);
+  assert.deepEqual(await heard([{kind: "todo", title: "Buy Christmas presents"}], "Buy Christmas presents"), {file: [{kind: "todo", t: "Buy Christmas presents", q: "Did you buy Christmas presents?"}]});
 });
 
 test("a reminder in minutes or hours can be asked for afterwards", async () => {
