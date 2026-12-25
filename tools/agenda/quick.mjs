@@ -119,6 +119,8 @@ export function question(t) {
 
 // ---- One item's words as days and times -------------------------------------------------------------------
 const FIELDS = ["day", "time", "end", "last_day", "repeat"];
+// "Remind me" and no more: what GI Hub does anyway.
+const REMIND = /^(?:(?:and|also|please|just|with|set|add|send|give) )*(?:me )?(?:(?:an? |the |my )?(?:reminders?|alerts?|notifications?)|remind(?: me)?(?: (?:about|of) (?:it|this|that))?)$/;
 const str = v => typeof v === "string" ? v.trim() : "";
 // {title, d, s (minutes), e, d2, rep, al, chk}: whatever the item says of each, null when it says nothing of it.
 function meaning(x, text, said, {alone, from = null}) {
@@ -130,9 +132,17 @@ function meaning(x, text, said, {alone, from = null}) {
   const often = [f.repeat, findRepeat(f.day), alone ? findRepeat(text) : ""].sort((a, b) => plain(b).length - plain(a).length)[0];
   if (findRepeat(f.day)) f.day = "";
   f.repeat = often && !findUntil(often) ? (often + " " + (findUntil(f.repeat) || (alone ? findUntil(text) : ""))).trim() : often;
-  let words = (Array.isArray(x.alerts) ? x.alerts : []).map(str).filter(a => a && saidIt(a));
+  let words = (Array.isArray(x.alerts) ? x.alerts : []).map(str).filter(a => a && saidIt(a) && !REMIND.test(plain(a)));
   if (!f.time) f.time = words.map(findIn).find(Boolean) || (alone ? findIn(text) : "");
   words = words.filter(a => !findIn(a));
+  // A to-do asks at its own day and time, so a reminder at those is that one: said only there, they're taken from there.
+  if (x.kind === "todo") words = words.filter(a => {
+    const day = saysDay(a), other = !!alertOf(a, 0);
+    if (!other && !f.time && timeOf(a) && !(day && f.day)) f.time = a;
+    if (!other && !f.day && day) f.day = a;
+    const own = new Set(tokens(`${f.day} ${f.time} at on in the`));
+    return !tokens(a).every(w => own.has(w));
+  });
   // "That morning" is when to be reminded, not when it starts.
   if (words.includes(f.time) || /^that /.test(plain(f.time))) f.time = "";
   // The one clock time said, when the AI left it out.
@@ -241,7 +251,9 @@ function alien(x, text, last) {
 function missed(items, out, text) {
   const got = r => r.kind === "change" ? r.to || {} : r, p = plain(text);
   if (out.every(r => r.kind === "note" || r.cancel)) return false;
-  if (saysTime(text) && !out.some(r => got(r).s)) return true;
+  // The 11 in "April 8 to 11" is a last day, not a time.
+  const lasts = new Set(out.map(r => +(got(r).d2 || "").slice(8))), clocks = p.replace(/\b(?:to|till|until|through) (\d{1,2})\b(?!:)/g, (m, n) => lasts.has(+n) ? "" : m);
+  if (saysTime(clocks) && !out.some(r => got(r).s)) return true;
   if (saysDay(text) && !out.some(r => got(r).d)) return true;
   if (findRepeat(text) && !out.some(r => r.rep)) return true;
   if (FIXED.test(p)) return false;

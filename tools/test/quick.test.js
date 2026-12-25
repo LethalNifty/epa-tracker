@@ -32,6 +32,31 @@ test("the two models agree on all but a few, so a disagreement is worth a look",
   assert.ok(differ.length > 0 && differ.length <= 7, differ.map(x => x.say).join(" | "));
 });
 
+test("a reminder that says nothing more is nothing to check: remind me on its own, or a to-do's own day or time again", async () => {
+  const dentist = {kind: "event", title: "Dentist", day: "Friday", time: "9:30"}, form = {kind: "todo", title: "Submit the form"};
+  const saved = {kind: "event", t: "Dentist", d: "2027-01-08", s: "09:30"}, sent = (d, s) => ({kind: "todo", t: "Submit the form", d, s, q: "Did you submit the form?"});
+  for (const [text, x, want] of [
+    ["Dentist Friday at 9:30 remind me", {...dentist, alerts: ["remind me"]}, saved],
+    ["Dentist Friday at 9:30, set a reminder", {...dentist, alerts: ["set a reminder"]}, saved],
+    ["Remind me at noon to submit the form", {...form, time: "noon", alerts: ["noon"]}, sent("2027-01-06", "12:00")],
+    ["Remind me at 3 to submit the form", {...form, time: "3", alerts: ["3"]}, sent("2027-01-05", "15:00")],
+    ["Remind me tomorrow at 8 pm to submit the form", {...form, day: "tomorrow", time: "8 pm", alerts: ["tomorrow at 8 pm"]}, sent("2027-01-06", "20:00")],
+    ["Remind me tomorrow at 8 pm to submit the form", {...form, alerts: ["tomorrow at 8 pm"]}, sent("2027-01-06", "20:00")],
+    ["Remind me tomorrow morning to submit the form", {...form, day: "tomorrow", time: "morning", alerts: ["tomorrow morning"]}, sent("2027-01-06", "08:00")],
+    ["Submit the form Thursday, remind me at noon", {...form, day: "Thursday", alerts: ["at noon"]}, sent("2027-01-07", "12:00")],
+  ]) assert.deepEqual(await heard([x], text), {file: [want]}, text);
+  // Another day than the to-do's, or a day before an event: not something it can set, so worth a look.
+  assert.deepEqual(await heard([{...form, day: "Friday", alerts: ["Thursday at noon"]}], "Submit the form Friday, remind me Thursday at noon"),
+    {file: [{kind: "todo", t: "Submit the form", d: "2027-01-08", q: "Did you submit the form?", chk: true}]});
+  assert.equal((await heard([{...dentist, alerts: ["Thursday"]}], "Dentist Friday at 9:30, remind me Thursday")).file[0].chk, true);
+});
+
+test("the 11 in April 8 to 11 is the last day, not a time that went missing", async () => {
+  const trip = {kind: "event", title: "Conference", day: "April 8", last_day: "11"}, saved = {kind: "event", t: "Conference", d: "2027-04-08", d2: "2027-04-11"};
+  assert.deepEqual(await heard([trip], "Conference April 8 to 11"), {file: [saved]});
+  assert.equal((await heard([trip], "Conference April 8 to 11 at 9")).file[0].chk, true, "the 9 went nowhere");
+});
+
 test("two readings agree when they'd save the same thing, whatever they call it or colour it", async () => {
   const {agree} = await quick(), ev = {kind: "event", t: "Dentist", d: "2027-01-08", s: "09:30"};
   assert.equal(agree({file: [ev]}, {file: [{...ev, t: "Dentist appointment", c: "work", n: "bring the card", chk: true}]}), true);
