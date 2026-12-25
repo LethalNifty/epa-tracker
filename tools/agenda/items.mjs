@@ -149,6 +149,7 @@ export function todoTime(d, said) {
   if (!d) return {d: now < "08:00" ? today : addDays(today, 1), s: "08:00"};
   return d !== today || now < "08:00" ? {d, s: "08:00"} : h <= 23 ? {d, s: pad(h) + ":00"} : {d: addDays(d, 1), s: "08:00"};
 }
+const STAY_MAX = 366;   // days from the first to the last: a rotation, a leave
 // One result from Claude made whole, for the item it came from, or null:
 // only the fields GI Hub reads, cut to size, real days near when it was said.
 export function resultClean(raw, item) {
@@ -161,7 +162,7 @@ export function resultClean(raw, item) {
     const t = str(raw.t, 120), d = day(raw.d), s = hm(raw.s), e = s ? hm(raw.e) : null, d2 = day(raw.d2), n = str(raw.n, 500);
     if (!t || !d) return null;
     r = {kind: "event", t, ...repClean(raw, d)};
-    if (d2 && d2 > r.d && d2 <= addDays(r.d, 60)) r.d2 = d2;
+    if (d2 && d2 > r.d && d2 <= addDays(r.d, STAY_MAX)) r.d2 = d2;
     if (s) r.s = s;
     if (e) r.e = e;
     if (n) r.n = n;

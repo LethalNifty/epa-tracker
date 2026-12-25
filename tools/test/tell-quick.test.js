@@ -208,6 +208,27 @@ test("a correction to something just taken out puts it back, corrected", async (
   assert.deepEqual((await pending(b)).map(x => [x.t, x.s]), [["Dentist", "10:00"]]);
 });
 
+test("when a repeat ends or starts can be said after it, and how long someone is away", async () => {
+  const b = await ready(), physio = {kind: "event", title: "Physio", repeat: "every Tuesday", time: "4 pm"};
+  const r = await tap(b, "Physio every Tuesday at 4 pm for six weeks", physio);
+  assert.deepEqual(r.lines.slice(0, 3), ["Event added, repeats weekly", "Physio", "Next on Tue 5 Jan, 16:00, then every Tuesday until Tue 9 Feb (today)"]);
+  const later = await tap(b, "actually until the end of March", {kind: "fix", last_day: "the end of March"}, {re: r.id});
+  assert.match(later.lines[2], /every Tuesday until Wed 31 Mar/);
+  const from = await tap(b, "starting February 10", {kind: "fix", day: "February 10"}, {re: later.id});
+  assert.match(from.lines[2], /^Next on Tue 16 Feb, 16:00, then every Tuesday until Wed 31 Mar/);
+  const [x] = await phone(b);
+  assert.deepEqual([x.t, x.d, x.rep, x.until], ["Physio", "2027-02-16", "w", "2027-03-31"]);
+  // Once the phone has it, it hears only the end.
+  await have(b, [VET, BOOK, {id: x.id, kind: "event", t: "Physio", d: x.d, s: "16:00", rep: "w", until: x.until}], NOW, [x.id]);
+  await tap(b, "for 3 weeks", {kind: "fix", repeat: "for 3 weeks"}, {re: from.id});
+  assert.deepEqual((await phone(b)).map(y => [y.on, y.to]), [[x.id, {until: "2027-03-02"}]]);
+
+  const away = await tap(b, "ICU block January 11 to March 28", {kind: "event", title: "ICU block", day: "January 11", last_day: "March 28", colour: "work"});
+  assert.equal(away.lines[2], "Mon 11 Jan to Sun 28 Mar");
+  const less = await tap(b, "until March 14", {kind: "fix", last_day: "March 14"}, {re: away.id});
+  assert.equal(less.lines[2], "Mon 11 Jan to Sun 14 Mar (was Mon 11 Jan to Sun 28 Mar)");
+});
+
 test("a correction that changes nothing asks what should change", async () => {
   const b = await ready();
   await dentist(b);

@@ -83,6 +83,57 @@ test("a repeat in words is agenda.js's own, with the first day it comes", async 
   assert.equal(repOf("sometimes", TUE), null);
 });
 
+test("a repeat ends, and starts, when it was said to; an end nobody can place is said to be lost", async () => {
+  const {repOf} = await words(), week = (d, until, x = {}) => ({rep: "w", ...x, d, ...(until ? {until} : {})});
+  for (const [t, want, o] of [
+    // So long, or so many times: until is the last time it comes.
+    ["every Tuesday for six weeks", week("2027-01-05", "2027-02-09"), {at: 960}], ["every Tuesday for the next 6 weeks", week("2027-01-12", "2027-02-16"), {at: 600}],
+    ["every Tuesday 6 times", week("2027-01-05", "2027-02-09"), {at: 960}], ["every Tuesday for 6 sessions", week("2027-01-05", "2027-02-09"), {at: 960}],
+    ["every other Wednesday for 8 weeks", week("2027-01-06", "2027-02-17", {every: 2})], ["every Tuesday and Thursday for a month", week("2027-01-05", "2027-02-04", {days: [2, 4]}), {at: 960}],
+    ["every day for 10 days", {rep: "d", d: "2027-01-05", until: "2027-01-14"}, {at: 1200}], ["every day for a week", {rep: "d", d: "2027-01-05", until: "2027-01-11"}, {at: 1200}], ["every night for 5 nights", {rep: "d", d: "2027-01-05", until: "2027-01-09"}, {at: 1200}],
+    ["the 1st of every month for six months", {rep: "m", d: "2027-02-01", until: "2027-07-01"}], ["every day for the next week", {rep: "d", d: "2027-01-05", until: "2027-01-11"}],
+    ["every Monday for a couple of weeks", week("2027-01-11", "2027-01-18")], ["first Thursday of every month 3 times", {rep: "m", nth: {n: 1, wd: 4}, d: "2027-01-07", until: "2027-03-04"}],
+    // Until a day with more than one word to it.
+    ["every Monday until Christmas Eve", week("2027-01-11", "2027-12-24")], ["every Monday until the new year", week("2027-01-11", "2028-01-01")], ["every Monday until New Year's", week("2027-01-11", "2028-01-01")],
+    ["every Monday until the end of the year", week("2027-01-11", "2027-12-31")], ["every Monday until the end of the month", week("2027-01-11", "2027-01-31")], ["every Monday until the end of next month", week("2027-01-11", "2027-02-28")],
+    ["every Monday until the 30th of June", week("2027-01-11", "2027-06-30")], ["every Monday until June 20", week("2027-01-11", "2027-06-20")], ["every Monday until next month", week("2027-01-11", "2027-02-01")],
+    // From when.
+    ["every Saturday starting February 9", week("2027-02-13")], ["every Saturday starting in February", week("2027-02-06")], ["every Saturday starting on the 20th", week("2027-01-23")],
+    ["every Monday from March to June", week("2027-03-01", "2027-06-30")], ["every Saturday from February 6 until the 27th", week("2027-02-06", "2027-02-27")], ["every Saturday starting February 9 for three weeks", week("2027-02-13", "2027-02-27")],
+    ["every day starting tomorrow for 10 days", {rep: "d", d: "2027-01-06", until: "2027-01-15"}], ["every Tuesday starting at 4", week("2027-01-05"), {at: 960}], ["every Monday starting now", week("2027-01-11")],
+    // Not an end or a start: a time, or words that only look like one.
+    ["every Monday until 9", week("2027-01-11")], ["every Monday until noon", week("2027-01-11")], ["every Monday until about 5", week("2027-01-11")], ["every Monday ends at 10", week("2027-01-11")], ["every Monday until 5 for three weeks", week("2027-01-11", "2027-01-25")], ["every Monday from 8 to 9", week("2027-01-11")], ["every Friday from school", week("2027-01-08")], ["through the slides every Friday", week("2027-01-08")],
+    ["3 times a day every day", {rep: "d", d: "2027-01-05"}],
+    // Said, and not a day it knows.
+    ["every Monday until the summer", {...week("2027-01-11"), lost: true}], ["every Monday until I say stop", {...week("2027-01-11"), lost: true}], ["every Monday starting whenever", {...week("2027-01-11"), lost: true}],
+    ["every three months for 2 years", {rep: "m", every: 3, d: null, lost: true}],
+  ]) assert.deepEqual(repOf(t, TUE, o), want, t);
+  for (const t of ["for six weeks", "until June", "6 times", "starting Monday"]) assert.equal(repOf(t, TUE), null, t + ": nothing here repeats");
+});
+
+test("the words that say an end or a start are found, and a time or a story isn't one", async () => {
+  const {findEnds, findStart, saysEnd} = await words();
+  for (const [t, end, start, says] of [
+    ["Physio every Tuesday at 4 for six weeks", "for 6 weeks", "", true], ["Physio every Tuesday from 4 until 5 for six weeks", "until 5 for 6 weeks", "", true], ["Physio every Tuesday, six times", "6 times", "", true],
+    ["Swimming every Monday from March to June", "", "from march to june", false], ["Choir every Monday starting February 9 until June 20", "until june 20", "starting february 9", true], ["Vacation until the 14th", "until the 14th", "", true],
+    ["Movie tomorrow at 7 until 9", "until 9", "", false], ["Clinic until about noon", "until about noon", "", false], ["Clinic from 8 to 9", "", "", false], ["Look through the slides", "through the slides", "", false], ["Clinic for two hours", "", "", false],
+    ["Movie starts at 7", "", "", false], ["Physio for next week Tuesday", "", "", false], ["Take the pills three times a day", "", "", false], ["Dinner with Casey", "", "", false],
+  ]) assert.deepEqual([findEnds(t).join(" "), findStart(t), !!saysEnd(t, TUE)], [end, start, says], t);
+});
+
+test("a repeat that starts later keeps the days it comes", async () => {
+  const {startFrom} = await words();
+  for (const [r, from, want] of [[{rep: "w", d: "2027-01-05"}, "2027-02-10", "2027-02-16"], [{rep: "w", d: "2027-01-05"}, "2027-02-09", "2027-02-09"], [{rep: "w", days: [1, 3], d: "2027-01-06"}, "2027-02-02", "2027-02-03"], [{rep: "m", d: "2027-02-01"}, "2027-03-15", "2027-04-01"],
+    [{rep: "m", nth: {n: 1, wd: 4}, d: "2027-01-07"}, "2027-02-10", "2027-03-04"], [{rep: "d", d: "2027-01-05"}, "2027-02-10", "2027-02-10"], [{rep: "y", d: "2027-06-04"}, "2028-01-01", "2028-06-04"]]) assert.equal(startFrom(r, from), want, JSON.stringify(r) + " from " + from);
+});
+
+test("how long something lasts in days is its last day", async () => {
+  const {stayTo} = await words();
+  for (const [t, d, want] of [["Vacation from December 23 for five days", "2027-12-23", "2027-12-27"], ["Away for two weeks", "2027-02-01", "2027-02-14"], ["Locum for a month", "2027-01-31", "2027-02-27"],
+    ["Meal prep for the week", "2027-02-01", null], ["Clinic for two hours", "2027-02-01", null], ["Away until the 14th", "2027-02-01", "2027-02-14"], ["Away until the new year", "2027-02-01", "2028-01-01"], ["Away until 9", "2027-02-01", null],
+    ["Hotel for 5 nights", "2027-02-01", "2027-02-06"], ["Cabin for a night", "2027-02-01", "2027-02-02"], ["Cabin for the night", "2027-02-01", null], ["Retreat for a day", "2027-02-01", null], ["Dentist", "2027-02-01", null]]) assert.equal(stayTo(t, d), want, t);
+});
+
 test("a reminder in words is an alert in GI Hub's own words", async () => {
   const {alertOf} = await words();
   for (const [t, want, start = 1020] of [["two weeks before", "2w@19:00"], ["the day before", "1d@19:00"], ["that morning", "0d@08:00"], ["that morning", "60", 480], ["an hour before", "60"], ["30 minutes before", "30"], ["half an hour before", "30"],

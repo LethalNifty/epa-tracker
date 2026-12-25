@@ -57,6 +57,74 @@ test("the 11 in April 8 to 11 is the last day, not a time that went missing", as
   assert.equal((await heard([trip], "Conference April 8 to 11 at 9")).file[0].chk, true, "the 9 went nowhere");
 });
 
+test("when a repeat ends or starts is kept wherever the AI put it, and an end it can't place is worth a look", async () => {
+  const physio = x => [{kind: "event", title: "Physio", repeat: "every Tuesday", time: "4", ...x}], saved = x => ({kind: "event", t: "Physio", d: "2027-01-05", s: "16:00", rep: "w", ...x});
+  const six = saved({until: "2027-02-09"});
+  for (const [text, x, want] of [
+    ["Physio every Tuesday at 4 for six weeks", {}, six], ["Physio every Tuesday at 4 for six weeks", {repeat: "every Tuesday for six weeks"}, six],
+    ["Physio every Tuesday at 4 for six weeks", {last_day: "six weeks"}, six], ["Physio every Tuesday at 4 for the next six weeks", {end: "six weeks"}, six],
+    ["Physio every Tuesday at 4, six times", {}, six], ["Physio every Tuesday at 4 until June 20", {}, saved({until: "2027-06-20"})], ["Physio every Tuesday at 4 until the new year", {}, saved({until: "2028-01-01"})],
+    ["Physio every Tuesday at 4 starting in February", {}, saved({d: "2027-02-02"})], ["Physio every Tuesday at 4 starting February 9", {}, saved({d: "2027-02-09"})], ["Physio every Tuesday at 4 starting February 9", {day: "February 9"}, saved({d: "2027-02-09"})],
+    ["Physio every Tuesday from 4 until 5", {end: "5"}, saved({e: "17:00"})], ["Physio every Tuesday from 4 until 5 for six weeks", {end: "5"}, saved({e: "17:00", until: "2027-02-09"})],
+    ["Physio every Tuesday at 4 until the summer", {}, saved({chk: true})], ["Physio every Tuesday at 4 until I say stop", {}, saved({chk: true})],
+    ["Physio every Tuesday at 4 except Valentine's Day", {}, saved({chk: true})], ["Physio every Tuesday at 4 but not next week", {}, saved({chk: true})],
+  ]) assert.deepEqual(await heard(physio(x), text), {file: [want]}, text + " " + JSON.stringify(x));
+  assert.deepEqual(await heard([{kind: "todo", title: "Take the antibiotic", repeat: "every day", time: "8 pm"}], "Remind me every day at 8 pm to take the antibiotic for 10 days"),
+    {file: [{kind: "todo", t: "Take the antibiotic", d: "2027-01-05", s: "20:00", q: "Did you take the antibiotic?", rep: "d", until: "2027-01-14"}]});
+  // With no repeat, a to-do has nowhere to put it.
+  for (const long of ["10 days", "a week"]) assert.equal((await heard([{kind: "todo", title: "Take the antibiotic", day: "tomorrow"}], `Take the antibiotic tomorrow for ${long}`)).file[0].chk, true, long);
+  // Two hours a week for six weeks, said without "every": every week is what it must mean, and it's worth a look.
+  for (const x of [{day: "Tuesday"}, {day: "Tuesday", repeat: "for six weeks"}, {day: "Tuesday", last_day: "six weeks"}]) assert.deepEqual(await heard([{kind: "event", title: "Physio", time: "4", ...x}], "Physio Tuesday at 4 for six weeks"),
+    {file: [saved({until: "2027-02-09", chk: true})]}, JSON.stringify(x));
+  // A to-do with no day comes tomorrow, and counts from there.
+  assert.deepEqual(await heard([{kind: "todo", title: "Water the plants", repeat: "every week"}], "Water the plants every week for two months"), {file: [{kind: "todo", t: "Water the plants", d: "2027-01-06", q: "Did you water the plants?", rep: "w", until: "2027-03-03"}]});
+  for (const but of ["but Friday", "except Friday", "other than Friday"]) assert.equal((await heard([{kind: "event", title: "Standup", repeat: "every weekday", time: "9"}], `Standup every weekday ${but} at 9`)).file[0].chk, true, but);
+  // Two in one breath: each has its own.
+  assert.deepEqual((await heard([{kind: "event", title: "Physio", repeat: "every Tuesday for six weeks", time: "4"}, {kind: "event", title: "Choir", repeat: "every Monday", time: "7 pm"}], "Physio every Tuesday at 4 for six weeks and choir every Monday at 7 pm")).file.map(r => [r.until, r.chk]),
+    [["2027-02-09", undefined], [undefined, undefined]]);
+});
+
+test("a name that says when something ends isn't an end that went missing", async () => {
+  for (const [text, x, want] of [
+    ["My lease ends March 31", {title: "Lease ends", day: "March 31"}, {t: "Lease ends", d: "2027-03-31"}], ["The season starts February 9", {title: "Season starts", day: "February 9"}, {t: "Season starts", d: "2027-02-09"}],
+    ["Movie Friday at 7 pm until 9", {title: "Movie", day: "Friday", time: "7 pm", end: "9"}, {t: "Movie", d: "2027-01-08", s: "19:00", e: "21:00"}], ["Party Friday at 7 pm ends at 10", {title: "Party", day: "Friday", time: "7 pm", end: "10"}, {t: "Party", d: "2027-01-08", s: "19:00", e: "22:00"}],
+    ["Party Friday at 7 pm until about 10", {title: "Party", day: "Friday", time: "7 pm", end: "about 10"}, {t: "Party", d: "2027-01-08", s: "19:00", e: "22:00"}],
+  ]) assert.deepEqual(await heard([{kind: "event", ...x}], text), {file: [{kind: "event", ...want}]}, text);
+  assert.deepEqual(await heard([{kind: "todo", title: "Buy groceries for two weeks", day: "Friday"}], "Buy groceries for two weeks on Friday"), {file: [{kind: "todo", t: "Buy groceries for two weeks", d: "2027-01-08", q: "Did you buy groceries for two weeks?"}]});
+});
+
+test("a new end for something said by name is Claude's: a change by name says a day and times", async () => {
+  for (const [text, x] of [["Extend my vacation until February 20", {title: "vacation", last_day: "February 20"}], ["Physio is only until the end of March now", {title: "physio", last_day: "the end of March"}], ["Move physio to Friday for two weeks", {title: "physio", day: "Friday"}], ["Push the vet back for a week", {title: "vet", day: "a week"}]])
+    assert.deepEqual(await heard([{kind: "move", ...x}], text), {claude: "unsure"}, text);
+  assert.deepEqual(await heard([{kind: "move", title: "vet", day: "Friday", time: "3", end: "4"}], "Move the vet to Friday from 3 until 4"), {file: [{kind: "change", m: "vet", to: {d: "2027-01-08", s: "15:00", e: "16:00"}}]});
+});
+
+test("days away have a last day, from how long it is", async () => {
+  const away = x => [{kind: "event", title: "Vacation", day: "February 1", colour: "travel", ...x}], saved = {kind: "event", t: "Vacation", d: "2027-02-01", d2: "2027-02-14", c: "trav"};
+  assert.deepEqual(await heard(away(), "Vacation February 1 for two weeks"), {file: [saved]});
+  assert.deepEqual(await heard(away({last_day: "two weeks"}), "Vacation from February 1 for two weeks"), {file: [saved]});
+  assert.deepEqual(await heard([{kind: "event", title: "Cabin", day: "Friday", end: "two nights"}], "Cabin Friday for two nights"), {file: [{kind: "event", t: "Cabin", d: "2027-01-08", d2: "2027-01-10"}]});
+  assert.deepEqual(await heard([{kind: "event", title: "ICU block", day: "January 11"}], "ICU block January 11 until March 28"), {file: [{kind: "event", t: "ICU block", d: "2027-01-11", d2: "2027-03-28"}]});
+  // Two things in one breath: only the one that says it.
+  assert.deepEqual((await heard([...away({last_day: "for two weeks"}), {kind: "event", title: "Dentist", day: "Friday", time: "9:30"}], "Vacation February 1 for two weeks and dentist Friday at 9:30")).file.map(r => r.d2), ["2027-02-14", undefined]);
+});
+
+test("a correction can say when it ends or starts, and leaves the rest of the repeat alone", async () => {
+  const physio = {kind: "event", t: "Physio", d: "2027-01-05", s: "16:00", rep: "w"}, book = {kind: "event", t: "Book club", d: "2027-01-06", s: "19:00", rep: "w", every: 2}, trip = {kind: "event", t: "Vacation", d: "2027-02-01"};
+  for (const [text, x, last, fix] of [
+    ["for six weeks", {repeat: "for six weeks"}, physio, {rep: {rep: "w", until: "2027-02-09"}}], ["just for six weeks", {last_day: "six weeks"}, physio, {rep: {rep: "w", until: "2027-02-09"}}],
+    ["only until the end of March", {last_day: "the end of March"}, physio, {rep: {rep: "w", until: "2027-03-31"}}], ["it ends June 20", {last_day: "June 20"}, physio, {rep: {rep: "w", until: "2027-06-20"}}],
+    ["for 8 weeks", {repeat: "8 weeks"}, book, {rep: {rep: "w", every: 2, until: "2027-02-17"}}], ["6 times", {}, physio, {rep: {rep: "w", until: "2027-02-09"}}],
+    ["it ends June 20", {day: "June 20"}, physio, {rep: {rep: "w", until: "2027-06-20"}}], ["until the end of June", {repeat: "until the end of June"}, physio, {rep: {rep: "w", until: "2027-06-30"}}],
+    ["starting February 9", {day: "February 9"}, physio, {d: "2027-02-09"}], ["it starts February 9", {day: "February 9"}, physio, {d: "2027-02-09"}], ["starting February 10", {day: "February 10"}, physio, {d: "2027-02-16"}], ["starting in February", {}, physio, {d: "2027-02-02"}],
+    ["starting February 9 for six weeks", {day: "February 9"}, physio, {rep: {rep: "w", until: "2027-03-16"}, d: "2027-02-09"}], ["every other week", {repeat: "every other week"}, physio, {rep: {rep: "w", every: 2}}],
+    ["until the 14th", {last_day: "the 14th"}, trip, {d2: "2027-02-14"}], ["it goes until February 14", {last_day: "February 14"}, trip, {d2: "2027-02-14"}], ["for two weeks", {last_day: "two weeks"}, trip, {d2: "2027-02-14"}],
+  ]) assert.deepEqual(await heard([{kind: "fix", ...x}], text, last), {fix}, text);
+  // An end it can't place changes nothing, and nor does one for something that comes once at a time of day.
+  assert.deepEqual(await heard([{kind: "fix", last_day: "the summer"}], "until the summer", physio), {ask: "fix"});
+  assert.deepEqual(await heard([{kind: "fix", last_day: "six weeks"}], "for six weeks", DENTIST), {ask: "fix"});
+});
+
 test("two readings agree when they'd save the same thing, whatever they call it or colour it", async () => {
   const {agree} = await quick(), ev = {kind: "event", t: "Dentist", d: "2027-01-08", s: "09:30"};
   assert.equal(agree({file: [ev]}, {file: [{...ev, t: "Dentist appointment", c: "work", n: "bring the card", chk: true}]}), true);

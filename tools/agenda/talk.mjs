@@ -197,7 +197,7 @@ export function fixed(x, f, {said, words = ""}) {
   } else {
     // A to-do nobody gave a time is all day as an event, and its morning alert stays.
     const morning = x.kind === "todo" && x.auto && !f.s;
-    when = moved({...x, ...(morning ? {s: undefined} : {})}, f);
+    when = {...moved({...x, ...(morning ? {s: undefined} : {})}, f), ...(f.d2 ? {d2: f.d2} : {})};
     if (!when.d) return null;
     const al = f.al ? alClean(f.al, !!when.s) : null;
     if (f.al ? al.length || !f.al.length : x.al || morning) y.al = al || (morning ? ["0d@" + x.s] : alClean(x.al, !!when.s));

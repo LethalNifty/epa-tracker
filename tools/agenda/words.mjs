@@ -119,7 +119,8 @@ export function dayOf(words, said, at = null, ahead = false) {
   if (/\bnext weekend\b/.test(t)) return {d: nextWd(addDays(comingSunday(today), 1), 6), chk: true};
   if (/\bweekend\b/.test(t)) return {d: weekday(today) === 0 ? today : nextWd(today, 6), chk: true};
   if (nextWeek) return {d: addDays(comingSunday(today), 1), chk: true};
-  if (/\bend of (?:the |this )?month\b/.test(t)) return {d: mk(+today.slice(0, 4), +today.slice(5, 7), lastDate(+today.slice(0, 4), +today.slice(5, 7))), chk: true};
+  if ((m = /\bend of (the |this |next )?month\b/.exec(t))) { const x = m[1] === "next " ? addMonths(mk(+today.slice(0, 4), +today.slice(5, 7), 1), 1) : today, [y, mo] = [+x.slice(0, 4), +x.slice(5, 7)]; return {d: mk(y, mo, lastDate(y, mo)), chk: true}; }
+  if (/\bend of (?:the |this )?year\b/.test(t)) return {d: today.slice(0, 4) + "-12-31", chk: true};
   if (/\bend of (?:the |this )?week\b/.test(t)) return {d: nextWd(today, 5), chk: true};
   // The end of March, March: the month's last day, or its first.
   if ((m = new RegExp(`\\bend of (${MOS})\\b`).exec(t))) { const y = +today.slice(0, 4) + (MO[m[1]] < +today.slice(5, 7) ? 1 : 0); return {d: mk(y, MO[m[1]], lastDate(y, MO[m[1]])), chk: false}; }
@@ -189,20 +190,89 @@ export function endOf(words, start) {
   return x.min > start ? x.min : x.min + 1440;
 }
 
+// ---- When something ends, and a repeat starts --------------------------------------------------------
+// A day as it's said after "until" or "starting"; WORD, anything else there: a time, or nothing it knows.
+const NEWYEAR = "(?:the )?new year(?:'?s)?";
+const NTH = "\\d{1,2}(?:st|nd|rd|th)";
+const DAYSAID = `(?:(?:the )?end of (?:(?:the|this|next) )?[a-z]+|(?:the )?(?:${FIXED.map(([n]) => n).join("|")})(?:'?s\\b)?|${NEWYEAR}\\b|(?:(?:next|this) )?(?:${WDS}|week|weekend|month|year)\\b(?: (?:the )?${NTH})?` +
+  `|(?:the )?${NTH}(?: (?:of )?${MOS}\\b)?|${MOS}\\b(?: (?:the )?\\d{1,2}(?:st|nd|rd|th)?\\b(?!:))?|tomorrow|today|tonight)`;
+const WORD = "(?:the )?[a-z0-9']+";
+const ENDS = new RegExp(`\\b(until|till|til|through|ending|ends)(?: (?:on|in|at|about|around|maybe))* (${DAYSAID}|${WORD})`);
+const LONG = /\bfor (?:(?:about|another|only|just|the) )?(?:next )?(?:(\d{1,2}|an?|a couple(?: of)?) (day|night|week|month|year)s?|the next (day|week|month|year))\b/;
+const TIMES = /\b(?:(\d{1,2}) times\b(?! (?:an?|per|every|each|the|daily|weekly)\b)|for (\d{1,2}) (?:sessions|classes|lessons|visits|appointments)\b)/;
+const START = new RegExp(`\\b(?:(starting|starts|beginning|as of)(?! (?:at|now|right|immediately)\\b)(?: on| in| from)? (${DAYSAID}|${WORD})|from (${DAYSAID}))(?: to (${DAYSAID}))?`);
+const dayIn = (words, at) => dayOf(words.replace(new RegExp(`^${NEWYEAR}$`), "new year's day"), at);
+const until = (words, at) => !new RegExp(`^${MOS}$`).test(words) && dayIn(words, at) || dayOf("end of " + words, at);
+// The words that say when it ends, and when it starts, as said.
+export const findEnds = text => { const t = plain(text); return [ENDS, LONG, TIMES].flatMap(re => t.match(new RegExp(re, "g")) || []); };
+export const findStart = text => (START.exec(plain(text)) || [""])[0];
+// The day a repeat was said to start, or null.
+export function startAt(text, said) { const m = START.exec(plain(text)), x = m && dayIn(m[2] || m[3], said); return x ? x.d : null; }
+// The first words that end something, where they are, and whether they're a day or
+// a length: "until 9" is a time, and "through the slides" says nothing of when.
+function endIn(t, said) {
+  const m = ENDS.exec(t);
+  if (m) return {i: m.index, text: m[0], end: !!until(m[2], said) || (m[1] !== "through" && !timeOf(m[2]))};
+  const l = LONG.exec(t) || TIMES.exec(t);
+  return l && {i: l.index, text: l[0], end: true};
+}
+// The words without them, and the ones that are an end: the fullest, since the AI may have cut it short.
+function cutEnds(t, said) {
+  let end = "";
+  for (let x; (x = endIn(t, said)); t = t.slice(0, x.i) + t.slice(x.i + x.text.length)) if (x.end && x.text.length > end.length) end = x.text;
+  return {rest: t.replace(/\s+/g, " ").trim(), end};
+}
+export const saysEnd = (text, said) => cutEnds(plain(text), said).end;
+// Whether the words only say when a repeat ends or starts, not how often: "six weeks", "until June".
+export const onlyEnds = (words, said) => /^(?:for)?$/.test(cutEnds("for " + plain(words).replace(START, ""), said).rest);
+// Days a repeat is said to leave out ("every weekday but Friday"), which it can't be told.
+export const saysExcept = text => new RegExp(`\\b(?:except|excluding|skipping|other than|but (?:not|never|for|on|${WDS}))\\b`).test(plain(text));
+// The day after so long from a day: "for 6 weeks".
+const after = (m, d) => { const n = m[1] ? count(m[1]) : 1, u = m[2] || m[3]; return u === "month" || u === "year" ? addMonths(d, u === "year" ? 12 * n : n) : addDays(d, u === "week" ? 7 * n : n); };
+// The last day of a stay, from its first and how long it is or when it ends; null when that isn't said, or is a day.
+export function stayTo(words, d, said = d + "T00:00") {
+  const t = plain(words), m = LONG.exec(t), u = m ? null : ENDS.exec(t), at = u && [said, d + "T00:00"].map(x => until(u[2], x)).find(x => x && x.d > d);
+  const last = m ? addDays(after(m, d), m[2] === "night" ? 0 : -1) : at ? at.d : null;   // away five nights is home on the sixth day
+  return last && last > d ? last : null;
+}
+// The last time a repeat comes, counting from one of its days: within so long of it, or so many times.
+function lastTime(r, first, to, n) {
+  let last = first, k = 1;
+  for (let i = 1; i < 3700 && (to ? addDays(first, i) < to : k < n); i++) if (startsOn(r, addDays(first, i))) { last = addDays(first, i); k++; }
+  return to || k === n ? last : null;
+}
+// The last day a repeat can come, from the words that end it, or null: not a day it
+// knows. One that's been going a while counts from the next time it comes.
+export function endsOn(words, r, said) {
+  const end = saysEnd(words, said), one = {...r, until: undefined, skip: undefined}, today = said.slice(0, 10);
+  let first = r.d, m;
+  for (let k = 0; first < today && k < 800; k++) if (startsOn(one, addDays(today, k))) first = addDays(today, k);
+  if ((m = ENDS.exec(end))) return [said, first + "T00:00"].map(at => (until(m[2], at) || {}).d).find(d => d >= first) || null;
+  if ((m = LONG.exec(end))) return lastTime(one, first, after(m, first), 0);
+  return (m = TIMES.exec(end)) ? lastTime(one, first, null, +(m[1] || m[2])) : null;
+}
+// The first day from one on that a repeat can start again, on the days it comes.
+export function startFrom(r, from) {
+  if (r.rep === "w") return firstOn(from, {days: r.days || [weekday(r.d)]});
+  if (r.rep === "m") return r.nth ? firstOn(from, {nth: r.nth}) : nextDom(from, +r.d.slice(8));
+  return r.rep === "y" ? (from.slice(5) > r.d.slice(5) ? +from.slice(0, 4) + 1 : from.slice(0, 4)) + r.d.slice(4) : from;
+}
+
 // ---- Repeats -------------------------------------------------------------------------------------
-// {rep, every, days, nth, dom, until, d} or null: agenda.js's own words for a
-// repeat, and d, the first time it comes (from a day when one was said).
+// {rep, every, days, nth, dom, until, d, lost} or null: agenda.js's own words for a
+// repeat, and d, the first time it comes (from a day when one was said). lost: when
+// it ends or starts was said, and it isn't a day this knows.
 export function repOf(words, said, {at = null, from = null} = {}) {
-  let t = plain(words), m, until = null;
-  if (!t) return null;
-  if ((m = /\b(?:until|till|til|through|ending)\s+(.+)$/.exec(t))) {
-    const u = dayOf(m[1], said) || dayOf("end of " + m[1], said);
-    const mo = new RegExp(`^(${MOS})$`).exec(m[1]);
-    until = mo ? (dayOf("end of " + m[1], said) || {}).d : u && u.d;
-    t = t.slice(0, m.index).trim();
+  let t = plain(words), m, lost = false;
+  while ((m = START.exec(t))) {
+    from = startAt(m[0], said) || from;
+    if (m[2] && !startAt(m[0], said) && !timeOf(m[2])) lost = true;
+    t = t.slice(0, m.index) + (m[4] ? " until " + m[4] : "") + t.slice(m.index + m[0].length);
   }
+  const {rest, end} = cutEnds(t, said);
+  if (!(t = rest)) return null;
   const today = said.slice(0, 10), now = minutes(said.slice(11, 16)), start = at === null || at > now ? today : addDays(today, 1);
-  const out = r => ({...r, ...(until && until >= r.d ? {until} : {})});
+  const out = r => { const last = end && r.d ? endsOn(end, r, said) : null; return {...r, ...(last ? {until: last} : {}), ...(lost || (end && !last) ? {lost: true} : {})}; };
   const first = from || start;
   const alt = /\bevery (?:other|2nd)\b|\bbiweekly\b|\bfortnight/.test(t) && !/\bof (?:the|each|every) month\b/.test(t);
   const n = (m = /\bevery (\d{1,2}) (day|week|month|year)s?\b/.exec(t)) ? {k: +m[1], u: m[2]} : null;
@@ -222,12 +292,12 @@ export function repOf(words, said, {at = null, from = null} = {}) {
   const dom = /\b(\d{1,2})(?:st|nd|rd|th)\b/.exec(t), md = new RegExp(`\\b(${MOS}) (\\d{1,2})|\\b(\\d{1,2})(?:st|nd|rd|th)? (?:of )?(${MOS})\\b`).exec(t);
   if (/\b(?:year|yearly|annual|annually|anniversary|birthday)\b/.test(t) || (md && !/month/.test(t))) {
     const d = md ? (dayOf(md[0], said) || {}).d : from;
-    return d ? out({rep: "y", ...(n && n.u === "year" && n.k > 1 ? {every: n.k} : {}), d}) : {rep: "y", d: null};
+    return d ? out({rep: "y", ...(n && n.u === "year" && n.k > 1 ? {every: n.k} : {}), d}) : out({rep: "y", d: null});
   }
   const mk = /\bquarterly\b/.test(t) ? 3 : n && n.u === "month" ? n.k : /\bevery (?:other|2nd) month\b/.test(t) ? 2 : 1;
   if (/\b(?:month|months|monthly|quarterly)\b/.test(t) || (dom && /\bevery\b/.test(t) && !/\bevery (?:2nd|3rd) (?:day|week)/.test(t))) {
     const d = dom ? nextDom(first, +dom[1]) : from;
-    return d ? out({rep: "m", ...(mk > 1 ? {every: mk} : {}), d}) : {rep: "m", ...(mk > 1 ? {every: mk} : {}), d: null};
+    return out({rep: "m", ...(mk > 1 ? {every: mk} : {}), d: d || null});
   }
   if (/\b(?:weeks?|weekly|biweekly|fortnight\w*)\b/.test(t)) { const every = alt ? 2 : n && n.u === "week" ? n.k : 1; return out({rep: "w", ...(every > 1 ? {every} : {}), d: from}); }
   if (/\b(?:every ?day|daily|each day|every (?:single )?(?:night|morning|evening|afternoon))\b/.test(t) || (n && n.u === "day") || /\bevery (?:other|2nd) day\b/.test(t)) {
@@ -269,9 +339,9 @@ export function repWords(x) {
 // ---- Phrases that are plain enough to find without the AI ------------------------------------------
 // The repeat in what was said ("every other wednesday until march"), "in 20
 // minutes", and the reminders asked for ("a week before"), as said, or "" and [].
-const NTH = "\\d{1,2}(?:st|nd|rd|th)", UNIT = "(?:weekday|weekend|day|night|morning|afternoon|evening|week|month|year)s?";
+const UNIT = "(?:weekday|weekend|day|night|morning|afternoon|evening|week|month|year)s?";
 const FULLWD = "(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)";
-const UNTIL = `(?:,? (?:until|till|til|through) (?:the )?(?:end of (?:the )?)?[a-z0-9]+(?: (?:${NTH}|\\d{1,2})\\b(?!:))?)?`;
+const UNTIL = `(?: (?:until|till|til|through) (?:${DAYSAID}|${WORD}))?`;
 const REPEATS = [`(?:${NTH}|last)(?: ${WDS})? (?:of|in) (?:every|each) (?:(?:other|2nd) )?month`,
   `(?:every|each) (?:(?:other|single|${NTH}|\\d{1,2}) )?(?:${WDS}s?|${UNIT})\\b(?:(?: and| or)? ${WDS}s?\\b)*(?: (?:night|morning|afternoon|evening)s?\\b)?(?: on (?:the )?(?:${NTH}|${WDS})\\b)?`,
   `every ${NTH}`, `(?:everyday|daily|weekly|biweekly|monthly|quarterly|yearly|annually)\\b(?: on (?:the )?(?:${NTH}|${WDS}s?)\\b)?`,
@@ -281,7 +351,6 @@ export function findRepeat(text) {
   for (const re of REPEATS) { const m = re.exec(t); if (m) return m[0].trim(); }
   return "";
 }
-export const findUntil = text => (/\b(?:until|till|til|through) (?:the )?(?:end of (?:the )?)?[a-z0-9]+(?: \d{1,2}(?:st|nd|rd|th)?\b(?!:))?/.exec(plain(text)) || [""])[0];
 // The clock times said ("at 3", "2 pm", "9:40"), each once.
 export const findClocks = text => [...new Set((plain(text).match(/\bat \d{1,2}(?:[: ][0-5]\d)?\b(?! ?(?:st|nd|rd|th))(?: [ap]m\b)?|\b\d{1,2}(?::[0-5]\d)? [ap]m\b|\b\d{1,2}:[0-5]\d\b/g) || []).map(x => x.replace(/^at /, "")))];
 export const findIn = text => (/\bin (?:about )?(?:half an?|\d{1,3}|an?)(?: and a half)? ?(?:minute|min|hour|hr)s?\b(?: and a half)?|\b(?:\d{1,3}|an?) (?:minute|min|hour|hr)s? from now\b/.exec(plain(text)) || [""])[0];

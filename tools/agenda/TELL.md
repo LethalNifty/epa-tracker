@@ -234,8 +234,8 @@ asks once, at its time, whether it's done.
   the last), and `wd`, its number. The first Thursday of every month is
   `{"n": 1, "wd": 4}`. The 1st of every month needs none: `d` says it.
 - `until`: the last day it can come, only when an end was said. "Until the
-  end of March" is 2027-03-31. "For six weeks" counts from `d`: from
-  10 November to 2026-12-21, the 42nd day.
+  end of March" is 2027-03-31. "For six weeks" and "six times" are the last
+  time it comes: every Tuesday from 10 November, that's 2026-12-15.
 - `d`: the first time it comes after it was said, later that same day
   included, with no `chk` for its weekday. With no day to go by ("every
   three months"): the next day, with `chk: true`.
