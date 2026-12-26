@@ -13,132 +13,186 @@ const agHeading = iso => { const t = agToday();
 // One row of a day: the time, a dot in its colour, what it is and a line under it.
 function agRowHTML(r) {
   const time = r.from || (r.allDay ? "All day" : "");
-  const sub = r.k === "work" ? `until ${r.to}` : r.k === "ev" || r.k === "all"
-    ? [r.to && r.k === "ev" ? `until ${r.to}` : r.more ? "continues tomorrow" : "", r.sub].filter(Boolean).join(" · ")
-    : r.k === "todo" ? [r.done ? "Done" : "To-do", r.sub].filter(Boolean).join(" · ") : r.sub;
-  const inner = `<span class="ct mono">${time}</span><i class="cdot"></i><span class="cm"><b>${esc(r.t)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</span>`;
+  const sub = r.k === "work" ? `until ${r.to}` : r.k === "ev" ? [r.to ? `until ${r.to}` : r.more ? "continues tomorrow" : "", r.sub].filter(Boolean).join(" · ")
+    : r.k === "all" ? agAllWords(r) : r.k === "todo" ? [r.done ? "Done" : "To-do", r.sub].filter(Boolean).join(" · ") : r.sub;
+  const inner = `<span class="ct">${time}</span><i class="cdot"></i><span class="cm"><b>${esc(r.t)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</span>`;
   const cls = `ag-row k-${r.k}${r.c ? " c-" + r.c : ""}${r.off ? " off" : ""}${r.done ? " done" : ""}`;
-  if (r.k === "ev" || r.k === "all" || r.k === "todo") return `<button class="${cls}" data-action="agopen" data-id="${esc(r.id)}"${r.on ? ` data-on="${r.on}"` : ""}>${inner}</button>`;
+  if (r.k === "ev" || r.k === "all" || r.k === "todo") return `<button class="${cls}" ${agOpens(r)}>${inner}</button>`;
   if (r.k === "call") return `<button class="${cls}" data-action="agcall">${inner}</button>`;
   if (r.k === "read") return `<button class="${cls}" data-action="agstudy">${inner}</button>`;
   return `<div class="${cls}">${inner}</div>`;
 }
+// Its thing, and the day of it for one that repeats: for a tap that opens it, or ticks it.
+const agThis = r => `data-id="${esc(r.id)}"${r.on ? ` data-on="${r.on}"` : ""}`;
+const agOpens = r => `data-action="agopen" ${agThis(r)}`;
+// What an all-day event says for itself: away or not, until when, and its note.
+const agAllWords = r => [r.last ? (r.away ? "Away until " : "Until ") + agDayWords(r.last) : r.away ? "Away" : "All day", r.sub].filter(Boolean).join(" · ");
 // A day's rows in a card; today's carry a line at the time it is now.
 function agListHTML(iso, ctx) {
   const rows = agDay(iso, ctx), hol = rows.filter(r => r.k === "hol"), rest = rows.filter(r => r.k !== "hol");
-  let h = hol.map(r => `<div class="ag-hol mono">${esc(r.t)}</div>`).join(""), now = iso === agToday() ? agHM(callNow()) : null;
+  let h = hol.map(r => `<div class="ag-hol">${esc(r.t)}</div>`).join(""), now = iso === agToday() ? agHM(callNow()) : null;
   for (const r of rest) {
-    if (now && !r.allDay && !r.cont && r.from && r.from > now) { h += `<div class="ag-now"><span class="mono">Now</span></div>`; now = null; }
+    if (now && !r.allDay && !r.cont && r.from && r.from > now) { h += `<div class="ag-now"><span>Now</span></div>`; now = null; }
     h += agRowHTML(r);
   }
   if (!rest.length) h += `<p class="ag-empty">Nothing on.</p>`;
   return `<div class="card ag-list">${h}</div>`;
 }
-const agMarksHTML = m => `<i class="mk">${m.hol ? `<i class="m-hol"></i>` : ""}${m.call ? `<i class="m-call"></i>` : ""}` +
-  `${m.read ? `<i class="m-read"></i>` : ""}${m.ev.slice(0, 2).map(c => `<i class="m-ev c-${c}"></i>`).join("")}</i>`;
 
 // ---- Day, Week and Month -----------------------------------------------------------------------
-// Day: the week strip, then the day's hours drawn to scale. Week: the hours of
-// 7 days from Monday, or of 3 from the chosen day. Month: each day with what's
-// on it by name, and the chosen day's rows under it. Each kind has its colour:
+// The title says what's shown. Day: the week's dates, what has the whole day,
+// then its hours to scale. Week: 7 days as a list, each with a strip of its
+// hours and everything on it by name, or 3 days' hours side by side. Month: its
+// dates, the chosen day's rows, then what's on later in the month. A date
+// carries the same marks in the strip and in Month. Each kind has its colour:
 // call in blue stripes, reading an amber outline, holidays red, to-dos an
-// outline, work hours grey, your own events the colour picked in their sheet.
+// outline, work hours grey, your own events the colour picked in their sheet;
+// pink is now and today, purple what you've chosen.
 const agMins = hm => typeof hm === "string" && AG_HM.test(hm) ? agMin(hm) : null;
 const agMinsHM = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
-const agRange = (a, b) => { const A = agDate(a), B = agDate(b);
-  return A.getMonth() === B.getMonth() ? `${A.getDate()} – ${B.getDate()} ${LONG_MONTHS[B.getMonth()]}`
-    : `${A.getDate()} ${MONTHS[A.getMonth()]} – ${B.getDate()} ${MONTHS[B.getMonth()]}`; };
 // The days Week shows: from Monday, or 3 from the chosen day.
 const agWeekStart = () => agWd === 7 ? agMonday(agSel) : agSel;
-// What's drawn as a block: your events, to-dos and the night's reading, at a time.
-const agTimed = r => (r.k === "ev" || r.k === "todo" || (r.k === "read" && !r.off)) && !r.allDay;
-// Where a block ends, in minutes from midnight: midnight when it runs on; a
-// to-do takes half an hour, a time with no end 45 minutes.
-const agEndMins = (r, a) => { const e = agMins(r.to); return r.more ? 1440 : e !== null && e > a ? e : a + (r.k === "todo" ? 30 : 45); };
-// The same for any row with hours; call to midnight ends there.
-const agEnds = r => r.k === "call" ? (r.more ? 1440 : agMins(r.to) || 1440) : agEndMins(r, r.cont ? 0 : agMins(r.from) || 0);
+// What's drawn as a block: your events and the night's reading, at a time.
+const agTimed = r => (r.k === "ev" || (r.k === "read" && !r.off)) && !r.allDay;
+// Where a row with hours starts and ends, in minutes from midnight: midnight
+// when it runs on (or is call until then), 45 minutes when it has no end. And the time it is.
+const agFrom = r => r.cont ? 0 : agMins(r.from);
+const agEnds = r => { const a = agFrom(r) || 0, e = agMins(r.to); return r.more ? 1440 : r.k === "call" ? e || 1440 : e !== null && e > a ? e : a + 45; };
+const agNowMins = () => agMins(agHM(callNow()));
 const agAlertCount = id => { const it = agState().items.find(x => x.id === id); return it ? agAlerts(it).length : 0; };
 
-// Back, the day, week or month shown, on, and Today.
-function agNavHTML() {
+// What the title says: the day, the days of the week or the month shown; here:
+// whether today is in it; unit: how far an arrow goes.
+function agShown() {
   const t = agToday();
-  let title, here;
-  if (agView === "d") { title = agHeading(agSel); here = agSel === t; }
-  else if (agView === "w") { const a = agWeekStart(), b = agAddDays(a, agWd - 1); title = agRange(a, b); here = t >= a && t <= b; }
-  else { const [y, m] = agMonth.split("-").map(Number); title = `${LONG_MONTHS[m - 1]} ${y}`; here = t.slice(0, 7) === agMonth; }
-  const unit = agView === "d" ? "day" : agView === "w" ? (agWd === 7 ? "week" : "3 days") : "month";
-  return `<div class="kal-nav"><button class="iconbtn ag-step" data-action="agstep" data-step="-1" aria-label="Previous ${unit}">${ic("back", "sm")}</button>` +
-    `<b class="kal-title">${esc(title)}</b>` +
-    `<button class="iconbtn ag-step fwd" data-action="agstep" data-step="1" aria-label="Next ${unit}">${ic("back", "sm")}</button>` +
-    `<button class="pick ghost kal-today${here ? " here" : ""}" data-action="agtoday">Today</button></div>`;
-}
-
-// said: the Just added card, between the days and the hours.
-function agDayViewHTML(ctx, said = "") {
-  const mon = agMonday(agSel), today = agToday();
-  let strip = "";
-  for (let k = 0; k < 7; k++) {
-    const iso = agAddDays(mon, k), d = agDate(iso), cls = [iso === today ? "today" : "", iso === agSel ? "sel" : ""].filter(Boolean).join(" ");
-    strip += `<button class="ws${cls ? " " + cls : ""}" data-action="agday" data-day="${iso}"><span class="mono">${DAYS[d.getDay()]}</span>` +
-      `<b>${d.getDate()}</b>${agMarksHTML(agMarks(iso, ctx))}</button>`;
+  if (agView === "d") return {t: agDayWords(agSel), here: agSel === t, unit: "week"};
+  if (agView === "w") {
+    const a = agWeekStart(), b = agAddDays(a, agWd - 1), A = agDate(a), B = agDate(b), one = A.getMonth() === B.getMonth();
+    return {t: `${A.getDate()}${one ? "" : " " + MONTHS[A.getMonth()]} – ${B.getDate()} ${MONTHS[B.getMonth()]}`, here: t >= a && t <= b, unit: agWd === 7 ? "week" : "3 days"};
   }
-  return `<div class="ag-strip"><div class="wstrip">${strip}</div></div>` + said + agGridHTML([agSel], ctx, 54);
+  const [y, m] = agMonth.split("-").map(Number);
+  return {t: `${LONG_MONTHS[m - 1]} ${y}`, here: t.slice(0, 7) === agMonth, unit: "month"};
+}
+// Beside the title, and in the bar over the page once it has scrolled (liveAfterRender).
+const agTodayBtn = here => here ? "" : `<button class="ag-tod" data-action="agtoday">Today</button>`;
+const agAddBtn = () => `<button class="ag-add" data-action="agnew">${ic("plus")}Add</button>`;
+// The row under Day, Week and Month: an arrow at each end, always in the same
+// place and a thumb wide, and between them what they move.
+const agRowed = (unit, inner, cls = "") => `<div class="ag-nav${cls}"><button class="ag-arr" data-action="agstep" data-step="-1" aria-label="Previous ${unit}">${ic("back")}</button>${inner}` +
+  `<button class="ag-arr fwd" data-action="agstep" data-step="1" aria-label="Next ${unit}">${ic("back")}</button></div>`;
+
+// One date, in the strip and in Month alike: its number, and under it what's on.
+function agDateHTML(iso, ctx, named, cls = "") {
+  const c = ["ag-dt", iso === agToday() ? "today" : "", iso === agSel ? "sel" : "", agStat(iso) ? "hol" : "", cls].filter(Boolean).join(" ");
+  return `<button class="${c}" data-action="agday" data-day="${iso}" aria-label="${agDayWords(iso)}"${iso === agSel ? ` aria-pressed="true"` : ""}>` +
+    (named ? `<span>${DAYS[agDate(iso).getDay()]}</span>` : "") + `<b>${agDate(iso).getDate()}</b>${agUnderHTML(agDay(iso, ctx))}</button>`;
+}
+// Under a date: call as a blue bar over the part of the day it takes, so a
+// night runs on into the next morning; an all-day event as a bar in its colour;
+// then a dot for each thing at a time, three at most.
+function agUnderHTML(rows) {
+  const bar = (cls, a, b, r) => `<i class="${cls}${r.cont ? " on" : ""}${r.more ? " off" : ""}" style="margin-left:${(a / 14.4).toFixed(1)}%;width:${((b - a) / 14.4).toFixed(1)}%"></i>`;
+  const bars = rows.map(r => r.k === "call" ? bar("call", agFrom(r), agEnds(r), r) : r.k === "all" ? bar("c-" + (r.c || "pers"), 0, 1440, r) : "").join("");
+  const dots = rows.filter(r => (r.k === "ev" && !r.cont) || (r.k === "todo" && !r.done)).slice(0, 3)
+    .map(r => `<i class="c-${r.k === "todo" ? "todo" : r.c || "pers"}"></i>`).join("");
+  return `<span class="ag-un">${bars}</span><span class="ag-dots">${dots}</span>`;
 }
 
-function agWeekHTML(ctx) {
+// said, in all three: the Just added card, between the row of days and what's on.
+function agDayViewHTML(ctx, said = "") {
+  const mon = agMonday(agSel);
+  let strip = "";
+  for (let k = 0; k < 7; k++) strip += agDateHTML(agAddDays(mon, k), ctx, true);
+  return agRowed("week", strip, " days") + said + agTopRowsHTML(agDay(agSel, ctx)) + agGridHTML([agSel], ctx, 56);
+}
+// What has the whole day, over its hours: a holiday, all-day events, a day on
+// call from midnight to midnight, and the day's to-dos, each with its tick.
+function agTopRowsHTML(rows) {
+  return rows.map(r => r.k === "hol" ? `<div class="ag-all k-hol"><b>${esc(r.t)}</b></div>`
+    : r.k === "all" ? `<button class="ag-all c-${r.c || "pers"}" ${agOpens(r)}><b>${esc(r.t)}</b><span>${esc(agAllWords(r))}</span>` + (r.away ? `<span>No work hours, EPA brief or reading</span>` : "") + `</button>`
+    : r.k === "call" && r.allDay ? `<button class="ag-all k-call" data-action="agcall"><b>On call all day</b><span>${esc(r.sub)}</span></button>` : "").join("") +
+    rows.filter(r => r.k === "todo").map(agTickHTML).join("");
+}
+const agTickHTML = r => `<div class="ag-tick${r.done ? " done" : ""}"><button class="tk" data-action="agtick" ${agThis(r)} role="checkbox" aria-checked="${!!r.done}" aria-label="${esc(r.t)}"><i>${ic("check")}</i></button>` +
+  `<button class="tx" ${agOpens(r)}><b>${esc(r.t)}</b><span>${r.from}</span></button></div>`;
+
+// Week: 7 days as a list, each with its strip of hours, or 3 days side by side.
+function agWeekHTML(ctx, said = "") {
   const a = agWeekStart(), days = [];
   for (let k = 0; k < agWd; k++) days.push(agAddDays(a, k));
-  const wd = (n, label) => `<button class="pick ghost${agWd === n ? " on" : ""}" data-action="agwd" data-n="${n}" aria-pressed="${agWd === n}">${label}</button>`;
-  return `<div class="pickrow kal-wd">${wd(7, "7 days")}${wd(3, "3 days")}</div>` + agGridHTML(days, ctx, agWd === 7 ? 34 : 46);
+  const wd = (n, label) => `<button class="${agWd === n ? "on" : ""}" data-action="agwd" data-n="${n}" aria-pressed="${agWd === n}">${label}</button>`;
+  return agRowed(agWd === 7 ? "week" : "3 days", `<div class="segtabs ag-wds" role="group" aria-label="How many days">${wd(7, "7 days")}${wd(3, "3 days")}</div>`) + said +
+    (agWd === 3 ? agGridHTML(days, ctx, 56) : `<div class="ag-wk"><div class="ag-wkh" aria-hidden="true"><i></i><span>Morning</span><span>Afternoon</span><span>Evening</span></div>` +
+      days.map(iso => agWeekDayHTML(iso, agDay(iso, ctx), true)).join("") + `</div>`);
+}
+// A day in the list: its date (which opens it, from anywhere on the day), its
+// hours as a strip, and what's on by name; no strip in Month's days to come.
+function agWeekDayHTML(iso, rows, strip) {
+  const d = agDate(iso), t = agToday(), cls = ["ag-wd", iso === t ? "today" : iso < t ? "past" : "", strip ? "" : "bare"].filter(Boolean).join(" ");
+  return `<section class="${cls}"><button class="ag-wdh" data-action="agview" data-view="d" data-day="${iso}" aria-label="Open ${agDayWords(iso)}"><span>${DAYS[d.getDay()]}</span><b>${d.getDate()}</b></button>` +
+    `<div class="ag-wdb">${strip ? agHoursHTML(iso, rows) : ""}${rows.filter(agNamed).map(agLineHTML).join("")}</div></section>`;
+}
+// What a list names: all but work hours and reading, which the strip shows.
+const agNamed = r => r.k !== "work" && r.k !== "read";
+// A day's hours from 06:00 to midnight in three parts: a day away, work, call, then what's on, and now.
+function agHoursHTML(iso, rows) {
+  const x = m => Math.max(0, Math.min(1080, m - 360)) / 10.8, bit = (cls, a, b) => b > 360 ? `<i class="${cls}" style="left:${x(a).toFixed(1)}%;width:${(x(b) - x(a)).toFixed(1)}%"></i>` : "";
+  const of = (k, f) => rows.filter(k).map(f).join(""), now = iso === agToday() ? agNowMins() : null;
+  return `<div class="ag-hrs" aria-hidden="true">` + of(r => r.away, r => bit("all c-" + (r.c || "pers"), 0, 1440)) + of(r => r.k === "work", r => bit("work", agMins(r.from), agMins(r.to))) +
+    of(r => r.k === "call", r => bit("call", agFrom(r), agEnds(r))) + `<u></u><u></u>` + of(agTimed, r => bit(`ev k-${r.k} c-${r.k === "read" ? "read" : r.c || "pers"}`, agFrom(r), agEnds(r))) +
+    of(r => r.k === "todo", r => bit("todo", agMins(r.from), agMins(r.from) + 30)) + (now !== null && now >= 360 ? `<em style="left:${x(now).toFixed(1)}%"></em>` : "") + `</div>`;
+}
+// One thing on a day, its name in full: when, its mark, what.
+function agLineHTML(r) {
+  const when = r.k === "hol" ? "" : r.allDay ? (r.away ? "Away" : "All day") : r.cont ? "to " + (r.to || "24:00") : r.from;
+  const inner = `<span>${when}</span><i></i><b>${esc(r.t)}</b>`, cls = `ag-ln k-${r.k} c-${r.c || "pers"}${r.done ? " done" : ""}`;
+  return r.k === "hol" ? `<div class="${cls}">${inner}</div>` : `<button class="${cls}" ${r.k === "call" ? `data-action="agcall"` : agOpens(r)}>${inner}</button>`;
 }
 
-// The hours of one day or several, H pixels to the hour: 07:00 to 22:00, wider
+// The hours of one day or of three, H pixels to the hour: 07:00 to 22:00, wider
 // for anything earlier or later. They start further down, with one row for the
 // hours above, when that hides three hours or more: Day starts today just before
-// now, and a night shift's morning doesn't open its day (or week) at midnight.
+// now, and a night shift's morning doesn't open its day at midnight.
 function agGridHTML(days, ctx, H) {
   const rowsBy = days.map(iso => agDay(iso, ctx)), n = days.length;
   let lo = 7 * 60, hi = 22 * 60, from = lo;
-  for (const rows of rowsBy) for (const r of rows) {
-    if (!agTimed(r)) continue;
-    const a = r.cont ? 0 : agMins(r.from);
+  for (const r of rowsBy.flat()) {
+    const a = agTimed(r) ? agFrom(r) : null;
     if (a === null) continue;
     const top = Math.floor(a / 60) * 60;
     lo = Math.min(lo, top);
     if (!r.cont) from = Math.min(from, top);
-    hi = Math.max(hi, Math.min(1440, Math.ceil(agEndMins(r, a) / 60) * 60));
+    hi = Math.max(hi, Math.min(1440, Math.ceil(agEnds(r) / 60) * 60));
   }
-  if (n === 1 && days[0] === agToday()) {
-    const now = agMin(agHM(callNow()));
+  const now = days.includes(agToday()) ? agNowMins() : null;
+  if (n === 1 && now !== null) {
     hi = Math.max(hi, Math.floor(now / 60) * 60 + 60);
     from = Math.min(Math.floor((now - 30) / 60) * 60, hi - 180);
   }
   const early = from - lo >= 180 && !agFull ? agEarlyHTML(rowsBy.flat(), from) : "";
   if (early) lo = from;
-  const px = m => (m - lo) / 60 * H, g = {lo, hi, px, H, n};
+  const px = m => Math.round((m - lo) / 6 * H) / 10, g = {lo, hi, px, H, n}, nowIn = now !== null && now >= lo && now <= hi;
   let gut = "";
-  for (let m = lo; m <= hi; m += 60) gut += `<span style="top:${px(m)}px">${m === 1440 ? "00:00" : agMinsHM(m)}</span>`;
-  const heads = n > 1 ? `<div class="kal-heads" style="--n:${n}"><i></i>${days.map(agHeadHTML).join("")}</div>` : "";
-  return `<div class="card kal-grid${n > 1 ? " multi" : ""}${n > 3 ? " narrow" : ""}" lang="en" style="--n:${n};--h:${H}px">${heads}${agAllDayHTML(days, rowsBy)}${early}` +
-    `<div class="kal-body" style="height:${px(hi)}px"><div class="kal-gut mono">${gut}</div>` +
-    days.map((iso, i) => agColHTML(iso, rowsBy[i], g)).join("") + `</div></div>`;
+  // The time it is stands in for an hour it would lie over.
+  for (let m = lo; m <= hi; m += 60) if (!nowIn || Math.abs(px(m) - px(now)) >= 16) gut += `<span style="top:${px(m)}px">${m === 1440 ? "24:00" : agMinsHM(m)}</span>`;
+  if (nowIn) gut += `<span class="nw" style="top:${px(now)}px">${agMinsHM(now)}</span>`;
+  const heads = n > 1 ? `<div class="ag-heads"><i></i>${days.map(agHeadHTML).join("")}</div>` + agAllDayHTML(rowsBy) : "";
+  return `<div class="ag-grid${n > 1 ? " multi" : ""}" lang="en" style="--n:${n};--h:${H}px">${heads}${early}` +
+    `<div class="ag-body" style="height:${px(hi)}px"><div class="ag-gut">${gut}</div>${days.map((iso, i) => agColHTML(iso, rowsBy[i], g)).join("")}</div></div>`;
 }
-
 // The hours above the ones drawn, in one row that opens them: from when, and
 // what was over by then.
 function agEarlyHTML(rows, from) {
   const at = agMinsHM(from), names = [...new Set(rows.filter(r => (agTimed(r) || r.k === "work" || r.k === "call") && agEnds(r) <= from).map(r => r.t))];
-  return `<button class="kal-early" data-action="agearly" aria-label="Show the hours before ${at}">${ic("chev", "sm")}<b class="mono">Before ${at}</b><span>${esc(names.join(", "))}</span></button>`;
+  return `<button class="ag-early" data-action="agearly" aria-label="Show the hours before ${at}">${ic("chev", "sm")}<b>Before ${at}</b><span>${esc(names.join(", "))}</span></button>`;
 }
-
-// A day's head in Week: it opens the day.
+// A day's head over 3 days: it opens the day.
 function agHeadHTML(iso) {
-  const d = agDate(iso), cls = [iso === agToday() ? "today" : "", iso === agSel ? "sel" : "", agHoliday(iso) ? "hol" : ""].filter(Boolean).join(" ");
-  return `<button class="kal-head${cls ? " " + cls : ""}" data-action="agview" data-view="d" data-day="${iso}" aria-label="Open ${agDayWords(iso)}">` +
-    `<span class="mono">${DAYS[d.getDay()]}</span><b>${d.getDate()}</b></button>`;
+  const d = agDate(iso), cls = ["ag-dt", iso === agToday() ? "today" : "", agStat(iso) ? "hol" : ""].filter(Boolean).join(" ");
+  return `<button class="${cls}" data-action="agview" data-view="d" data-day="${iso}" aria-label="Open ${agDayWords(iso)}"><span>${DAYS[d.getDay()]}</span><b>${d.getDate()}</b></button>`;
 }
 
-// Bars across days, each in the first lane it overlaps nothing in; how many lanes.
+// Bars across days, each in the first lane it overlaps nothing in.
 function agBarLanes(spans) {
   const lanes = [];
   for (const s of spans.slice().sort((p, q) => p.a - q.a || (q.b - q.a) - (p.b - p.a))) {
@@ -146,60 +200,67 @@ function agBarLanes(spans) {
     while ((lanes[l] || []).some(o => !(s.b < o.a || s.a > o.b))) l++;
     (lanes[l] = lanes[l] || []).push(s); s.lane = l;
   }
-  return lanes.length;
 }
-
-// Holidays, all-day events and whole days on call, as bars over the hours.
-function agAllDayHTML(days, rowsBy) {
+// Over 3 days' hours: holidays, all-day events and whole days on call, as bars
+// across their days, and each day's to-dos.
+function agAllDayHTML(rowsBy) {
   const spans = [];
-  days.forEach((iso, i) => {
-    for (const r of rowsBy[i]) {
-      const call = r.k === "call" && r.allDay;
-      if (r.k !== "hol" && r.k !== "all" && !call) continue;
-      const key = r.k === "hol" ? "hol" + iso : call ? "call" : r.id;
+  rowsBy.forEach((rows, i) => {
+    for (const r of rows) {
+      const key = r.k === "hol" || r.k === "todo" ? r.k + i + r.id : r.k === "all" ? r.id : r.k === "call" && r.allDay ? "call" : null;
+      if (!key) continue;
       const prev = spans.find(x => x.key === key && x.b === i - 1);
-      if (prev) { prev.b = i; continue; }
-      spans.push({key, k: call ? "call" : r.k, t: call ? "On call" : r.t, id: r.id, on: r.on, c: r.c, a: i, b: i, cont: !!r.cont});
+      if (prev) prev.b = i; else spans.push({key, r, a: i, b: i});
     }
   });
   if (!spans.length) return "";
   agBarLanes(spans);
-  const bars = spans.map(x => {
-    const act = x.k === "all" ? ` data-action="agopen" data-id="${esc(x.id)}"${x.on ? ` data-on="${x.on}"` : ""}` : x.k === "call" ? ` data-action="agcall"` : "";
-    const tag = act ? "button" : "div";
-    return `<${tag} class="kal-bar k-${x.k}${x.c ? " c-" + x.c : ""}${x.cont ? " cont" : ""}"${act} style="grid-column:${x.a + 1} / span ${x.b - x.a + 1};grid-row:${x.lane + 1}">${esc(x.t)}</${tag}>`;
-  }).join("");
-  return `<div class="kal-allday" style="--n:${days.length}"><span class="mono">all day</span><div class="kal-lanes">${bars}</div></div>`;
+  return `<div class="ag-lanes"><i></i>` + spans.map(({r, a, b, lane}) => {
+    const tag = r.k === "hol" ? "div" : "button", act = r.k === "hol" ? "" : " " + (r.k === "call" ? `data-action="agcall"` : agOpens(r));
+    return `<${tag} class="ag-bar k-${r.k} c-${r.c || "pers"}${r.done ? " done" : ""}"${act} style="grid-column:${a + 2} / span ${b - a + 1};grid-row:${lane + 1}">${r.k === "todo" ? "<i></i>" : ""}<b>${esc(r.t)}${r.away ? ", away" : ""}</b></${tag}>`;
+  }).join("") + `</div>`;
 }
 
 // One day's column: an hour to tap for a new event, work hours and call as
-// bands under your events, to-dos and reading, and a line at now.
+// bands under your events and reading, and a line at now.
 function agColHTML(iso, rows, g) {
-  const {lo, hi, px, H, n} = g, today = iso === agToday();
+  const {lo, hi, px, H, n} = g, today = iso === agToday(), mins = p => p / H * 60;
   let slots = "", bands = "";
   const blocks = [];
   for (let m = lo; m < hi; m += 60)
     slots += `<button class="kal-slot" data-action="agslot" data-day="${iso}" data-at="${agMinsHM(m)}" style="top:${px(m)}px;height:${H}px" aria-label="New event ${agDayWords(iso)} at ${agMinsHM(m)}"></button>`;
-  for (const r of rows) {
-    if (r.k === "work") {
-      const a = Math.max(lo, agMins(r.from)), b = Math.min(hi, agMins(r.to));
-      if (b > a) bands += `<div class="kal-band work" style="top:${px(a)}px;height:${px(b) - px(a)}px">${n === 1 ? `<span class="mono">${esc(r.t)}</span>` : ""}</div>`;
-    } else if (r.k === "call") {
-      // A call to midnight ends at the bottom, not the top.
-      const a = Math.max(lo, r.cont ? 0 : agMins(r.from)), b = Math.min(hi, agEnds(r));
-      const words = n > 3 ? "Call" : "On call" + (n === 1 && r.sub ? " · " + r.sub.split(" · ")[0] : "");
-      if (b > a) bands += `<div class="kal-band call" style="top:${px(a)}px;height:${px(b) - px(a)}px">` +
-        (r.allDay || r.cont ? "" : `<button class="kal-calllbl mono" data-action="agcall">${esc(words)}</button>`) + `</div>`;
-    } else if (agTimed(r)) {
-      const a = r.cont ? 0 : agMins(r.from), b = agEnds(r);
-      if (a === null || b <= lo) continue;
-      blocks.push({r, a: Math.max(lo, a), b: Math.min(hi, Math.max(b, a + 25))});
-    }
+  // A block is never less than half an hour, so its name has a line, at either end of the hours too.
+  for (const r of rows) if (agTimed(r) && agFrom(r) !== null && agEnds(r) > lo) {
+    const a = Math.min(Math.max(lo, agFrom(r)), hi - 32);
+    blocks.push({r, a, b: Math.min(hi, Math.max(agEnds(r), a + 32))});
   }
   agLanes(blocks);
-  let now = "";
-  if (today) { const m = agMins(agHM(callNow())); if (m !== null && m >= lo && m <= hi) now = `<div class="kal-now" style="top:${px(m)}px"></div>`; }
-  return `<div class="kal-col${today ? " today" : ""}">${slots}${bands}${blocks.map(x => agBlockHTML(x, g)).join("")}${now}</div>`;
+  // Over 3 days a short one grows, up to 20 minutes, when its name needs the lines and nothing starts there.
+  if (n > 1) for (const x of blocks) {
+    const next = Math.min(hi, ...blocks.filter(y => y.a > x.a).map(y => y.a)), want = x.a + mins(Math.min(3, agLinesFor(agBlockName(x.r, n), 12)) * 16 + 7);
+    if (x.cols === 1 && want > x.b) x.b = Math.max(x.b, Math.min(want, next, x.b + 20));
+  }
+  // A band's own words go where no block covers them: work's at its foot, or its head; call's from its start on.
+  const clear = (a, b) => !blocks.some(y => y.a < b && y.b > a);
+  for (const r of rows) {
+    if (r.k !== "work" && r.k !== "call") continue;
+    // A call to midnight ends at the bottom, not the top.
+    const work = r.k === "work", a = Math.max(lo, agFrom(r)), b = Math.min(hi, work ? agMins(r.to) : agEnds(r)), box = `style="top:${px(a)}px;height:${px(b) - px(a)}px"`;
+    if (b <= a) continue;
+    if (work) {
+      const at = n > 1 || b - a < mins(26) ? "" : clear(b - mins(26), b) ? "foot" : clear(a, a + mins(26)) ? "head" : "";
+      bands += `<div class="ag-band work" ${box}>${at ? `<span class="${at}">${esc(r.t)} to ${r.to}</span>` : ""}</div>`;
+    } else {
+      // Two lines in Day, who's on with it; one over 3 days.
+      const tall = mins(n > 1 ? 26 : 44), at = r.allDay ? undefined : [a, ...blocks.map(y => y.b).sort((p, q) => p - q)].find(m => m >= a && m + tall <= b + 1 && clear(m, m + tall));
+      bands += `<div class="ag-band call" ${box}>${at === undefined ? "" : `<button data-action="agcall" style="margin-top:${px(at) - px(a)}px">${esc(n > 1 ? "On call" : "On call " + r.sub)}</button>`}</div>`;
+    }
+  }
+  // Where another lies over it, a block's own words stay above that one.
+  for (const x of blocks) x.free = Math.min(x.b, ...blocks.filter(y => y.top && y.a > x.a && y.a < x.b).map(y => y.a));
+  const now = today ? agNowMins() : null;
+  return `<div class="ag-col${today ? " today" : ""}">${slots}${bands}${blocks.map(x => agBlockHTML(x, g)).join("")}` +
+    (now !== null && now >= lo && now <= hi ? `<div class="ag-now2" style="top:${px(now)}px"></div>` : "") + `</div>`;
 }
 
 // Overlaps: one that starts half an hour or more after another lies over it,
@@ -219,65 +280,52 @@ function agLanes(list) {
   }
 }
 
-// One block: its name, its time when there's room, and its alerts in Day.
+// A block's name: yours as you wrote it; reading's pages in Day, just the word over 3 days.
+const agBlockName = (r, n) => r.k !== "read" || r.done ? r.t : n > 1 ? "Reading" : "Read " + r.t.replace(" · ", ", ");
+// One block: its name and its time, on one line when that's all there's room
+// for, and in Day a bell with how many alerts it has. Over 3 days the name
+// comes first: its time goes when both don't fit.
 function agBlockHTML(x, g) {
-  const r = x.r, top = g.px(x.a) + 1, h = Math.max(16, g.px(x.b) - g.px(x.a) - 2), ind = x.ind * (g.n === 1 ? 28 : g.n === 3 ? 12 : 7);
-  const left = `calc(${ind}px + ${x.col} * (100% - ${ind}px - 3px) / ${x.cols} + 2px)`, width = `calc((100% - ${ind}px - 3px) / ${x.cols} - 2px)`;
-  const time = r.cont ? "" : r.from + (r.to && !r.more ? "–" + r.to : "");
-  const title = r.k === "read" ? (g.n === 1 ? "Reading · " + r.t : g.n > 3 ? "Read" : "Reading") : r.t;
-  const al = r.k === "ev" && g.n === 1 ? agAlertCount(r.id) : 0;
-  const inner = `<b>${esc(title)}</b>` + (h >= 34 && time && g.n < 7 ? `<span class="mono">${time}</span>` : "") +
-    (al ? `<i class="kal-bell" aria-label="${al} alert${al === 1 ? "" : "s"}">${ic("bell")}${al}</i>` : "");
-  const act = r.k === "read" ? `data-action="agstudy"` : `data-action="agopen" data-id="${esc(r.id)}"${r.on ? ` data-on="${r.on}"` : ""}`;
-  return `<button class="kal-ev k-${r.k}${r.c ? " c-" + r.c : ""}${r.done ? " done" : ""}${h < 30 ? " short" : ""}${x.top ? " over" : ""}" ${act} ` +
-    `style="top:${top}px;height:${h}px;left:${left};width:${width}">${inner}</button>`;
+  const r = x.r, day = g.n === 1, top = g.px(x.a) + 1, h = g.px(x.b) - g.px(x.a) - 2, room = g.px(x.free) - g.px(x.a) - 2, ind = x.ind * (day ? 28 : 12);
+  const left = `calc(${ind}px + ${x.col} * (100% - ${ind}px - 2px) / ${x.cols} + 2px)`, width = `calc((100% - ${ind}px - 2px) / ${x.cols} - 2px)`;
+  const read = r.k === "read", time = r.cont ? "" : r.from + (r.to && !r.more ? " to " + r.to : ""), title = agBlockName(r, g.n), sub = read && day && r.sub ? time + " · " + r.sub : time;
+  // The room its words have, on the narrowest iPhone, in letters.
+  const half = !day && x.cols > 1, al = day && r.k === "ev" && x.cols === 1 ? agAlertCount(r.id) : 0;
+  const wide = ((day ? 304 : 102) - ind) / x.cols - (day ? 26 : half ? 9 : 15) - (al ? 32 : 0), per = day ? 7.7 : half ? 6.1 : 6.8, row = day ? 19 : half ? 15 : 16;
+  const one = day && room < 40, need = agLinesFor(title, Math.max(4, Math.floor(wide / per)));
+  const timed = !half && sub && !one && room - (day ? 5 : 7) >= Math.min(need, 2) * row + 16, lines = one ? 1 : Math.max(1, Math.floor((room - 5 - (timed ? 16 : 0)) / row));
+  const spare = wide - title.length * per, short = !one ? "" : spare >= 104 ? time : spare >= 48 ? r.from || "" : "";
+  const cls = `ag-ev k-${r.k} c-${read ? "read" : r.c || "pers"}${r.done ? " done" : ""}${one ? " one" : ""}${half ? " half" : ""}${al ? " bell" : ""}${x.top ? " over" : ""}`;
+  return `<button class="${cls}" ${read ? `data-action="agstudy"` : agOpens(r)} style="top:${top}px;height:${h}px;left:${left};width:${width};--l:${lines}">` +
+    `<b>${esc(title)}</b>${timed || short ? `<span>${esc(timed ? sub : short)}</span>` : ""}` +
+    (al ? `<i class="ag-bell" aria-label="${al} alert${al === 1 ? "" : "s"}">${ic("bell")}${al}</i>` : "") + `</button>`;
+}
+// How many lines a name takes at n letters a line.
+function agLinesFor(t, n) {
+  let lines = 1, at = 0;
+  for (const w of t.split(/\s+/)) {
+    if (at && at + 1 + w.length > n) { lines++; at = 0; }
+    at += (at ? 1 : 0) + w.length;
+    while (at > n) { lines++; at -= n; }
+  }
+  return lines;
 }
 
-// Month: each week a grid row, its all-day events as bars, then up to three
-// names a day and how many more; the chosen day's rows under it.
-function agMonthHTML(ctx) {
-  const [y, m] = agMonth.split("-").map(Number), first = agMonday(agMonth + "-01");
-  const count = new Date(y, m, 0).getDate(), weeks = Math.ceil((agDiff(first, agMonth + "-01") + count) / 7), today = agToday();
-  let h = "";
-  for (let w = 0; w < weeks; w++) {
-    const isos = [];
-    for (let k = 0; k < 7; k++) isos.push(agAddDays(first, w * 7 + k));
-    const rowsBy = isos.map(iso => agDay(iso, ctx)), spans = [];
-    isos.forEach((iso, i) => {
-      for (const r of rowsBy[i]) {
-        if (r.k !== "all") continue;
-        const prev = spans.find(x => x.id === r.id && x.b === i - 1);
-        if (prev) prev.b = i; else spans.push({id: r.id, t: r.t, c: r.c, a: i, b: i, cont: !!r.cont});
-      }
-    });
-    const L = agBarLanes(spans), room = Math.max(1, 3 - L);
-    let cells = "", top = "", stacks = "";
-    isos.forEach((iso, i) => {
-      const out = iso.slice(0, 7) !== agMonth, cls = [out ? "out" : "", iso < today ? "past" : "", iso === today ? "today" : "", iso === agSel ? "sel" : ""].filter(Boolean).join(" ");
-      cells += `<button class="kal-mc${cls ? " " + cls : ""}" data-action="agday" data-day="${iso}" style="grid-column:${i + 1}" aria-label="${agDayWords(iso)}"></button>`;
-      top += `<span class="kal-dn${cls ? " " + cls : ""}" style="grid-column:${i + 1}"><b>${agDate(iso).getDate()}</b>${agMarks(iso, ctx).read ? `<i class="m-read"></i>` : ""}</span>`;
-      const chips = [];
-      for (const r of rowsBy[i]) {
-        if (r.k === "hol") chips.push(["k-hol", r.t]);
-        else if (r.k === "call" && (!r.cont || r.allDay)) chips.push(["k-call", "Call"]);
-        else if (r.k === "ev" && !r.cont) chips.push(["k-ev" + (r.c ? " c-" + r.c : ""), r.t]);
-        else if (r.k === "todo" && !r.done) chips.push(["k-todo", r.t]);
-      }
-      const shown = chips.slice(0, room), more = chips.length - shown.length;
-      stacks += `<div class="kal-stack${out ? " out" : ""}" style="grid-column:${i + 1};grid-row:${L + 2}">` +
-        shown.map(([c, t]) => `<span class="kal-chip ${c}">${esc(t)}</span>`).join("") + (more ? `<span class="kal-more mono">+${more}</span>` : "") + `</div>`;
-    });
-    const bars = spans.map(x => `<span class="kal-span${x.c ? " c-" + x.c : ""}${x.cont ? " cont" : ""}" style="grid-column:${x.a + 1} / span ${x.b - x.a + 1};grid-row:${x.lane + 2}">${esc(x.t)}</span>`).join("");
-    h += `<div class="kal-week" style="grid-template-rows:auto${" auto".repeat(L)} 1fr">${cells}${top}${bars}${stacks}</div>`;
-  }
-  return `<div class="card kal-month"><div class="cm-days mono">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => `<span>${d}</span>`).join("")}</div>` +
-    `<div class="kal-weeks">${h}</div>${agLegendHTML()}</div>` +
-    `<section class="sec"><div class="sec-head"><h2>${agHeading(agSel)}</h2><button class="textbtn sm" data-action="agview" data-view="d" data-day="${agSel}">Open the day</button></div>` +
-    agListHTML(agSel, ctx) + `</section>`;
+// Month: its dates, with five months to pick from over them; under them the
+// chosen day's rows, then what's on the rest of the month, every name in full.
+function agMonthHTML(ctx, said = "") {
+  const [y, m] = agMonth.split("-").map(Number), first = agMonday(agMonth + "-01"), now = agToday().slice(0, 7);
+  const count = new Date(y, m, 0).getDate(), weeks = Math.ceil((agDiff(first, agMonth + "-01") + count) / 7);
+  const pick = [-2, -1, 0, 1, 2].map(k => { const d = new Date(y, m - 1 + k, 1), id = fmtDate(d).slice(0, 7);
+    return `<button class="${[id === agMonth ? "on" : "", id === now ? "now" : ""].filter(Boolean).join(" ")}" data-action="agmonth" data-m="${id}" aria-label="${LONG_MONTHS[d.getMonth()]} ${d.getFullYear()}">${MONTHS[d.getMonth()]}</button>`; }).join("");
+  let cells = "", later = "";
+  for (let k = 0; k < weeks * 7; k++) { const iso = agAddDays(first, k); cells += agDateHTML(iso, ctx, false, iso.slice(0, 7) === agMonth ? "" : "out"); }
+  for (let iso = agAddDays(agSel, 1); iso.slice(0, 7) === agMonth; iso = agAddDays(iso, 1)) { const rows = agDay(iso, ctx); if (rows.some(agNamed)) later += agWeekDayHTML(iso, rows, false); }
+  return agRowed("month", `<div class="segtabs ag-ms" role="group" aria-label="Month">${pick}</div>`) + said +
+    `<div class="ag-mon"><div class="ag-mwd" aria-hidden="true">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => `<span>${d}</span>`).join("")}</div><div class="ag-cells">${cells}</div></div>` +
+    `<section class="sec ag-msec"><div class="sec-head"><h2>${agHeading(agSel)}</h2><button class="textbtn" data-action="agview" data-view="d" data-day="${agSel}">Open the day</button></div>${agListHTML(agSel, ctx)}</section>` +
+    (later ? `<section class="sec ag-msec"><div class="sec-head"><h2>Later in ${LONG_MONTHS[m - 1]}</h2></div><div class="ag-wk">${later}</div></section>` : "");
 }
-const agLegendHTML = () =>
-  `<div class="cm-leg kal-leg mono"><span><i class="m-call"></i>Call</span><span><i class="m-read"></i>Reading</span><span><i class="m-hol"></i>Holiday</span><span><i class="kal-lt"></i>To-do</span></div>` +
-  `<div class="cm-leg kal-leg mono">${AG_COLOUR_CHIPS.map(([k, label]) => `<span><i class="kal-sw c-${k}"></i>${label}</span>`).join("")}</div>`;
 
 // ---- The page --------------------------------------------------------------------------------
 // The day shown is today until you pick another, and left open overnight it
@@ -287,6 +335,8 @@ function agFollow() {
   if (!agSel || (agSel === agWas && t !== agWas)) { agSel = t; agMonth = t.slice(0, 7); }
   agWas = t;
 }
+// Another month: on today when it's in it, or its first day.
+function agToMonth(id) { agMonth = id; agSel = agToday().slice(0, 7) === id ? agToday() : id + "-01"; }
 // Opening the tab, or coming back to the app on it after ten minutes away:
 // the hours fold again, and today opens at the top of the page, where now is.
 function agOpened() { agFull = false; agFollow(); return agView === "d" && agSel === agToday(); }
@@ -294,12 +344,12 @@ const agBack = away => away > 600000 && agOpened();
 function viewAgenda() {
   agFollow();
   if (!agMonth) agMonth = agSel.slice(0, 7);
-  const blk = blockFor(getToday()), ctx = agCtx(), said = FELLOWS ? "" : tellCardHTML(1), seg = (v, label) =>
+  const sh = agShown(), blk = blockFor(agDate(agSel)), ctx = agCtx(), said = FELLOWS ? "" : tellCardHTML(1), seg = (v, label) =>
     `<button class="${agView === v ? "on" : ""}" data-action="agview" data-view="${v}"${agView === v ? ` aria-current="page"` : ""}>${label}</button>`;
-  return `<header class="ph has-gear"><button class="iconbtn phgear phadd" data-action="agnew">${ic("plus")}Add</button>` +
-    `<p class="eyebrow mono">${blk ? `Block ${blk.num} · ${esc(blk.name)}` : "GI Hub"}</p><h1 class="title">Agenda</h1></header>` +
+  return `<header class="ph ag-ph"><p class="eyebrow">${blk ? `Block ${blk.num} · ${esc(blk.name)}` : "GI Hub"}</p>` +
+    `<div class="ag-hd"><h1 class="title${sh.t.length > 11 ? " long" : ""}">${esc(sh.t)}</h1><div class="ag-tops">${agTodayBtn(sh.here)}${agAddBtn()}</div></div></header>` +
     `<div class="segtabs three ag-seg" role="group" aria-label="Agenda views">${seg("d", "Day")}${seg("w", "Week")}${seg("m", "Month")}</div>` +
-    (agView === "d" ? "" : said) + agNavHTML() + (agView === "m" ? agMonthHTML(ctx) : agView === "w" ? agWeekHTML(ctx) : agDayViewHTML(ctx, said)) + agNotesHTML() +
+    (agView === "m" ? agMonthHTML : agView === "w" ? agWeekHTML : agDayViewHTML)(ctx, said) + agNotesHTML() +
     `<section class="sec"><div class="card ag-links">` +
     `<button class="ag-link" data-action="agfilepick">${ic("download")}<span><b>Add from file</b><span>An invite or a calendar export (.ics)</span></span></button>` +
     `<button class="ag-link" data-action="agusual">${ic("clock")}<span><b>Your usual week</b><span>The work hours shown on each day</span></span></button>` +
@@ -664,7 +714,7 @@ function agTodoDueHTML() {
 // Returns false when it redraws by itself.
 function agDispatch(act, d) {
   // Another day or view folds the hours again.
-  if (["agview", "agday", "agstep", "agtoday", "agwd"].includes(act)) agFull = false;
+  if (["agview", "agday", "agstep", "agmonth", "agtoday", "agwd"].includes(act)) agFull = false;
   // Day, Week or Month, on a day when one is given (a head in Week, Open the day).
   if (act === "agview") {
     agView = ["d", "w", "m"].includes(d.view) ? d.view : "d";
@@ -673,15 +723,13 @@ function agDispatch(act, d) {
   }
   // A day picked in the strip or in Month; Month stays on its month.
   else if (act === "agday" && agValidIso(d.day)) { agSel = d.day; if (agView !== "m") agMonth = agSel.slice(0, 7); }
-  // Back or on a day, a week (or 3 days) or a month.
+  // Back or on a week (or 3 days), or a month; or a month picked by name.
   else if (act === "agstep") {
     const k = Math.trunc(+d.step) || 0;
-    if (agView === "m") {
-      const [y, m] = agMonth.split("-").map(Number), t = new Date(y, m - 1 + k, 1);
-      agMonth = fmtDate(t).slice(0, 7);
-      agSel = agToday().slice(0, 7) === agMonth ? agToday() : agMonth + "-01";
-    } else { agSel = agAddDays(agSel, k * (agView === "w" ? agWd : 1)); agMonth = agSel.slice(0, 7); }
+    if (agView === "m") { const [y, m] = agMonth.split("-").map(Number); agToMonth(fmtDate(new Date(y, m - 1 + k, 1)).slice(0, 7)); }
+    else { agSel = agAddDays(agSel, k * (agView === "w" ? agWd : 7)); agMonth = agSel.slice(0, 7); }
   }
+  else if (act === "agmonth" && agValidIso(d.m + "-01")) agToMonth(d.m);
   else if (act === "agtoday") { agSel = agToday(); agMonth = agSel.slice(0, 7); }
   else if (act === "agwd") agWd = d.n === "3" ? 3 : 7;
   else if (act === "agearly") agFull = true;

@@ -69,11 +69,20 @@ test("a new event's colour is kept with its unsent words", () => {
   assert.equal(h.val("DRAFT_OF.ag(agSheet)").c, "soc");
 });
 
-test("the week strip's dots take each event's colour; a to-do's is an outline", () => {
+test("under a date each event has its colour, all day as a bar, at a time as a dot; a to-do's dot is an outline", () => {
   const h = agenda("2026-11-23", [ev("a1", "Toronto", "2026-11-24", null, null, {c: "soc"}), ev("a2", "GI rounds", "2026-11-24", "12:00", "13:00", {c: "work"}),
     ev("a3", "Run", "2026-11-25", "07:00", "08:00"), ev("a4", "Reply", "2026-11-25", "09:00", null, {todo: {q: "", tom: 0, done: null}})]);
-  const dots = day => [...new RegExp(`data-day="${day}".*?</button>`).exec(h.html())[0].matchAll(/<i class="m-ev ([\w-]+)">/g)].map(m => m[1]);
-  assert.deepEqual([dots("2026-11-24"), dots("2026-11-25")], [["c-soc", "c-work"], ["c-pers", "c-todo"]]);
+  const marks = day => [...new RegExp(`data-day="${day}".*?</button>`).exec(h.html())[0].matchAll(/<i class="([\w -]+)"/g)].map(m => m[1]);
+  assert.deepEqual([marks("2026-11-24"), marks("2026-11-25")], [["c-soc", "c-work"], ["c-pers", "c-todo"]]);
+});
+test("in the hours, in Week and over 3 days each of your events is in its colour, Personal when none is picked", () => {
+  const h = agenda("2026-11-23", [ev("a1", "GI rounds", "2026-11-23", "12:00", "13:00", {c: "work"}), ev("a2", "Soccer", "2026-11-23", "20:00", "21:00"), ev("a3", "Flight week", "2026-11-23", null, null, {c: "trav"})]);
+  const at = (what, id) => new RegExp(`class="${what} ([^"]*)" data-action="agopen" data-id="${id}"`).exec(h.html())[1].match(/c-\w+/)[0], all = what => ["a1", "a2"].map(id => at(what, id));
+  assert.deepEqual([all("ag-ev"), at("ag-all", "a3")], [["c-work", "c-pers"], "c-trav"]);
+  h.click("agview", {view: "w"});
+  assert.deepEqual([all("ag-ln"), at("ag-ln", "a3")], [["c-work", "c-pers"], "c-trav"]);
+  h.click("agwd", {n: "3"});
+  assert.deepEqual([all("ag-ev"), at("ag-bar", "a3")], [["c-work", "c-pers"], "c-trav"]);
 });
 test("the day's list marks each of your events with its colour", () => {
   const h = agenda("2026-11-23", [ev("a1", "GI rounds", "2026-11-23", "12:00", "13:00", {c: "work"}), ev("a2", "Soccer", "2026-11-23", "20:00", "21:00")]);

@@ -38,16 +38,16 @@ test("what was just said shows its kind, name, day and the alerts that will real
   // Fix opens each one, and nothing but a change has Undo.
   for (const [i, id] of [r[0].id, r[1].id, "n" + r[2].id.slice(1)].entries()) assert.ok(btn(html, "agopen", id) && btn(html, "telok", r[i].id), id);
   assert.doesNotMatch(cardOf(html), /telundo/);
-  // On Agenda in every view, under the days in Day and over the week and the month: the first one, with the rest folded, so the day stays in sight.
+  // On Agenda in every view, between the row with the arrows and what it moves: the first one, with the rest folded, so the day stays in sight.
   const day = agenda(h);
   assert.deepEqual(rows(day), want.slice(0, 1));
   assert.match(cardOf(day), /data-action="telmore">2 more<\/button>/);
   assert.match(cardOf(day), /data-action="telok" data-id="all">All 3 are right<\/button>/);
-  assert.ok(day.indexOf('class="wstrip"') < day.indexOf('<div class="card tellcard">') && day.indexOf('<div class="card tellcard">') < day.indexOf("kal-grid"), "between the days and the hours");
-  for (const view of ["w", "m"]) {
+  for (const [view, what] of [["d", "ag-grid"], ["w", "ag-wk"], ["m", "ag-mon"]]) {
     h.click("agview", {view});
+    const at = [`class="ag-nav`, `<div class="card tellcard">`, `class="${what}"`].map(x => h.html().indexOf(x));
     assert.deepEqual(rows(h.html()), want.slice(0, 1));
-    assert.ok(h.html().indexOf('<div class="card tellcard">') < h.html().indexOf('class="kal-nav"'), view);
+    assert.ok(at.every(x => x > 0) && at[0] < at[1] && at[1] < at[2], view + " " + at);
   }
   h.click("telmore");
   assert.deepEqual(rows(h.html()), want);

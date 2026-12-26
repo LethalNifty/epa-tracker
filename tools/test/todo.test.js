@@ -134,20 +134,22 @@ test("the event sheet makes a to-do", () => {
   assert.match(h.html(), /Give it a name first\./);
 });
 
+// The dots under a date in Agenda.
+const dots = (h, iso) => [...new RegExp(`data-action="agday" data-day="${iso}".*?</button>`).exec(h.html())[0].split('class="ag-dots"')[1].matchAll(/<i class="([^"]*)">/g)].map(m => m[1]);
 test("a to-do's row in Agenda opens it, and a done one is struck through", () => {
   const h = phone("2026-11-10T09:00", [todo("a1", "Reply to the email", "2026-11-10", "08:00"),
     todo("a2", "Book the room", "2026-11-10", "07:00", {done: "2026-11-10T12:30:00.000Z"}),
     todo("a3", "Send the slides", "2026-11-11", "08:00")]);
   h.click("tab", {page: "agenda"});
-  const html = h.html();
-  assert.match(html, /<button class="kal-ev k-todo[^"]*" data-action="agopen" data-id="a1"/);
-  assert.match(html, /<button class="kal-ev k-todo done[^"]*" data-action="agopen" data-id="a2"/);
+  assert.match(h.html(), /<div class="ag-tick"><button class="tk" data-action="agtick" data-id="a1".*?<button class="tx" data-action="agopen" data-id="a1">/);
+  assert.match(h.html(), /<div class="ag-tick done"><button class="tk" data-action="agtick" data-id="a2".*?<button class="tx" data-action="agopen" data-id="a2">/);
+  assert.deepEqual(dots(h, "2026-11-10"), ["c-todo"], "a done to-do isn't marked");
   h.click("agview", {view: "w"});
-  assert.match(h.html(), /data-action="agopen" data-id="a3"/, "a to-do later this week shows in Week");
+  assert.match(h.html(), /<button class="ag-ln k-todo c-pers" data-action="agopen" data-id="a3">/, "a to-do later this week shows in Week");
+  assert.match(h.html(), /<button class="ag-ln k-todo c-pers done" data-action="agopen" data-id="a2">/);
   h.click("agview", {view: "m"});
   assert.match(h.html(), /<button class="ag-row k-todo" data-action="agopen" data-id="a1">/);
   assert.match(h.html(), /<button class="ag-row k-todo done" data-action="agopen" data-id="a2">/);
-  assert.deepEqual(h.val(`agMarks("2026-11-10").ev`), ["todo"], "a done to-do isn't marked");
   assert.equal(h.val(`agNext(callNow())`).id, "a3", "nor is it next");
   h.click("agopen", {id: "a1"});
   assert.match(h.html(), /aria-label="Edit to-do"/);
@@ -220,8 +222,11 @@ test("one that comes every day isn't doubled by Tomorrow", () => {
 test("its rows, its marks and Week's Next go by the day", () => {
   const h = phone("2026-11-09T14:00", [BINS({did: ["2026-11-09"]})]);
   h.click("tab", {page: "agenda"});
-  assert.match(h.html(), /<button class="kal-ev k-todo done[^"]*" data-action="agopen" data-id="a1" data-on="2026-11-09"/);
-  assert.deepEqual([h.val(`agMarks("2026-11-09").ev`), h.val(`agMarks("2026-11-16").ev`)], [[], ["todo"]]);
+  assert.match(h.html(), /<div class="ag-tick done"><button class="tk" data-action="agtick" data-id="a1" data-on="2026-11-09" role="checkbox" aria-checked="true"/);
+  assert.deepEqual(dots(h, "2026-11-09"), []);
+  h.click("agstep", {step: "1"});
+  assert.match(h.html(), /<div class="ag-tick"><button class="tk" data-action="agtick" data-id="a1" data-on="2026-11-16" role="checkbox" aria-checked="false"/);
+  assert.deepEqual(dots(h, "2026-11-16"), ["c-todo"]);
   assert.deepEqual([h.val(`agNext(callNow())`).id, h.val(`agNext(callNow())`).iso], ["a1", "2026-11-16"]);
 });
 

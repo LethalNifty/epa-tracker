@@ -163,13 +163,6 @@ test("call: the night it starts, the morning it ends, and a whole day in the mid
   assert.deepEqual([sat[1].t, sat[1].sub], ["No reading tonight", "On call"]);
 });
 
-test("marks for the strip and the month", () => {
-  const h = withCall("2026-10-27", {agenda: {items: [ev("a1", "Dentist", "2026-10-28", "14:30", "15:30")]}});
-  assert.deepEqual(h.val(`agMarks("2026-10-28")`), {hol: null, call: true, read: false, ev: ["pers"]});
-  assert.deepEqual(h.val(`agMarks("2026-10-27")`), {hol: null, call: false, read: true, ev: []});
-  assert.deepEqual(h.val(`agMarks("2026-10-12")`), {hol: "Thanksgiving", call: false, read: false, ev: []});
-});
-
 test("the next thing: your next event in the coming week, not one that's over", () => {
   const items = [ev("a1", "Old", "2026-10-26", "10:00", "11:00"), ev("a2", "Lunch", "2026-10-27", "11:00", "12:00"),
     ev("a3", "Dentist", "2026-10-28", "14:30", "15:30")];
