@@ -31,7 +31,7 @@ test("saved events are made whole: no title or a bad date drops one, a bad time 
 });
 
 test("a one-off event covers its own day only", () => {
-  assert.deepEqual(span({}, "2026-10-27"), {allDay: false, from: "09:00", to: "10:00", cont: false, more: false});
+  assert.deepEqual(span({}, "2026-10-27"), {allDay: false, from: "09:00", to: "10:00", cont: false, more: false, last: "2026-10-27"});
   assert.equal(span({}, "2026-10-28"), null);
 });
 
@@ -54,16 +54,16 @@ test("monthly on the 31st skips short months; yearly on Feb 29 waits for a leap 
 
 test("an all-day event over several days covers each one, across a month's end", () => {
   const trip = {d: "2026-10-30", d2: "2026-11-02", s: null, e: null};
-  assert.deepEqual(span(trip, "2026-10-30"), {allDay: true, from: null, to: null, cont: false, more: true});
-  assert.deepEqual(span(trip, "2026-10-31"), {allDay: true, from: null, to: null, cont: true, more: true});
-  assert.deepEqual(span(trip, "2026-11-02"), {allDay: true, from: null, to: null, cont: true, more: false});
+  assert.deepEqual(span(trip, "2026-10-30"), {allDay: true, from: null, to: null, cont: false, more: true, last: "2026-11-02"});
+  assert.deepEqual(span(trip, "2026-10-31"), {allDay: true, from: null, to: null, cont: true, more: true, last: "2026-11-02"});
+  assert.deepEqual(span(trip, "2026-11-02"), {allDay: true, from: null, to: null, cont: true, more: false, last: "2026-11-02"});
   assert.equal(span(trip, "2026-11-03"), null);
 });
 
 test("a timed event past midnight shows from its start on day one and until its end on day two", () => {
   const late = {d: "2026-10-30", d2: "2026-10-31", s: "22:00", e: "02:00"};
-  assert.deepEqual(span(late, "2026-10-30"), {allDay: false, from: "22:00", to: "24:00", cont: false, more: true});
-  assert.deepEqual(span(late, "2026-10-31"), {allDay: false, from: null, to: "02:00", cont: true, more: false});
+  assert.deepEqual(span(late, "2026-10-30"), {allDay: false, from: "22:00", to: "24:00", cont: false, more: true, last: "2026-10-31"});
+  assert.deepEqual(span(late, "2026-10-31"), {allDay: false, from: null, to: "02:00", cont: true, more: false, last: "2026-10-31"});
   // A weekly one across midnight repeats both halves.
   assert.ok(span({...late, rep: "w"}, "2026-11-07"));
 });

@@ -50,7 +50,8 @@ function agUsualClean(u) {
 // One saved event made whole, or null with no title or date. d2: the last day
 // when it runs over several (inclusive). s and e: "HH:MM", or null for all day;
 // an end before the start runs past midnight into the next day. c: its
-// colour, only when it isn't personal.
+// colour, only when it isn't personal. away: you're away on its days ("I'm
+// away" in its sheet), only on an all-day event.
 // A to-do is an item with a todo part: one day, a time (08:00 when none), no
 // end or alerts of its own. It can repeat, as an event can.
 function agItemClean(x) {
@@ -66,6 +67,7 @@ function agItemClean(x) {
     al: !todo && Array.isArray(x.al) ? agAlertsClean(x.al) : null};
   if (rep) Object.assign(it, agRepClean(x, rep));
   if (!todo && AG_COLOURS.includes(x.c)) it.c = x.c;
+  if (!todo && !s && x.away === true) it.away = true;
   if (todo) it.todo = todo;
   return it;
 }
@@ -130,18 +132,24 @@ function agAlertsClean(list) {
 const agAlerts = it => (Array.isArray(it.al) ? agAlertsClean(it.al) : AG_ALERT_DEFAULT).filter(c => agAlertDay(c) || !!it.s);
 // A day at a time ("HH:MM") by this phone's clock, as a moment.
 const agStamp = (iso, hm) => { const d = agDate(iso); d.setHours(+hm.slice(0, 2), +hm.slice(3)); return d.getTime(); };
-// Your work events that could take a reading night (an ICU night), start to
-// end, for Study: those that end at 23:00 or later, or on another day. One that
-// repeats is followed for two years from today.
-function agLateShifts() {
+// The days an event starts: one that repeats is followed for two years from today.
+function agStarts(it) {
+  if (!it.rep) return [it.d];
   const out = [], last = agAddDays(fmtDate(getToday()), 730);
-  for (const it of (Store.state.agenda || {}).items || []) {
-    if (it.c !== "work" || !it.s || !it.e || (!it.d2 && it.e < "23:00")) continue;
-    const add = d => out.push({s: agStamp(d, it.s), e: agStamp(it.d2 ? agAddDays(d, agDiff(it.d, it.d2)) : d, it.e), work: true});
-    if (!it.rep) add(it.d);
-    else for (let d = it.d; d <= last && !(it.until && d > it.until); d = agAddDays(d, 1)) if (agStartsOn(it, d)) add(d);
-  }
+  for (let d = it.d; d <= last && !(it.until && d > it.until); d = agAddDays(d, 1)) if (agStartsOn(it, d)) out.push(d);
   return out;
+}
+const agItems = () => (Store.state.agenda || {}).items || [];
+// Your work events that could take a reading night (an ICU night), start to
+// end, for Study: those that end at 23:00 or later, or on another day.
+function agLateShifts() {
+  return agItems().filter(it => it.c === "work" && it.s && it.e && (it.d2 || it.e >= "23:00")).flatMap(it => agStarts(it).map(d =>
+    ({s: agStamp(d, it.s), e: agStamp(it.d2 ? agAddDays(d, agDiff(it.d, it.d2)) : d, it.e), work: true})));
+}
+// Your days away, midnight to midnight, for Study: no reading on their nights.
+function agAwayNights() {
+  return agItems().filter(it => it.away).flatMap(it => agStarts(it).map(d =>
+    ({s: agStamp(d, "00:00"), e: agStamp(agAddDays(d, (it.d2 ? agDiff(it.d, it.d2) : 0) + 1), "00:00"), away: true})));
 }
 // The same date n months before, or that month's last day.
 function agMonthsBack(iso, n) {
@@ -250,14 +258,15 @@ function agRepWords(it) {
 // The same inside a sentence: "weekly", "every 2 weeks", "Mon, Wed and Fri".
 const agRepSay = it => agRepWords(it).replace(/^(?:Every|Daily|Weekly|Monthly|Yearly|Last)\b/, w => w.toLowerCase());
 // How the event covers a day, or null: from and to ("24:00" when it runs on
-// past midnight), cont when it started on an earlier day, more when it goes on.
+// past midnight), cont when it started on an earlier day, more when it goes on,
+// last its last day.
 function agSpan(it, iso) {
   const len = it.d2 ? agDiff(it.d, it.d2) : 0;
   for (let k = 0; k <= len; k++) {
     const o = agAddDays(iso, -k);
     if (o < it.d || !agStartsOn(it, o)) continue;
     const allDay = !it.s;
-    return {allDay, from: allDay || k > 0 ? null : it.s, to: allDay ? null : k < len ? "24:00" : it.e, cont: k > 0, more: k < len};
+    return {allDay, from: allDay || k > 0 ? null : it.s, to: allDay ? null : k < len ? "24:00" : it.e, cont: k > 0, more: k < len, last: agAddDays(o, len)};
   }
   return null;
 }
@@ -506,9 +515,12 @@ function agCtx() {
   return {stretches: callStretches(CallStore.list()), taken: studyStretchList(), study: Store.state.study, today: getToday(), nights: {}};
 }
 const agHM = t => { const d = new Date(t); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
-// Usual-week blocks, named for the rotation ("Consults SBH"); none on a holiday.
+// The event that has you away on a day, or null.
+const agAwayOn = iso => agItems().find(it => it.away && agSpan(it, iso)) || null;
+// Usual-week blocks, named for the rotation ("Consults SBH"); none on a day the
+// hospitals keep, or one you're away.
 function agWorkRows(iso) {
-  if (agHoliday(iso)) return [];
+  if (agStat(iso) || agAwayOn(iso)) return [];
   const blk = blockFor(agDate(iso)), name = blk ? blk.name : "Work";
   return (agState().usual.days[agDate(iso).getDay()] || []).map(b => ({k: "work", t: b.t === "Work" ? name : b.t, sub: "", from: b.a, to: b.b}));
 }
@@ -525,8 +537,10 @@ function agCallRows(iso, ctx) {
   }
   return out;
 }
-// The night's reading: its pages ahead, done once read, or why there's none.
+// The night's reading: its pages ahead, done once read, or why there's none; on
+// a day away, nothing.
 function agReadRow(iso, ctx) {
+  if (agAwayOn(iso)) return null;
   const s = ctx.study, d = agDate(iso), today = fmtDate(ctx.today), b = studyBlockOf(d);
   const nights = ctx.nights[b] || (ctx.nights[b] = studyNights(b, ctx.today, s, ctx.taken));
   const x = nights.find(n => n.key === iso);
@@ -543,7 +557,8 @@ function agReadRow(iso, ctx) {
   return row(pcs.map(p => studyShort(p.item) + " · " + (p.a === p.z ? "p. " + p.a : "pp. " + p.a + "–" + p.z)).join(", "),
     pcs.length === 1 ? studyTitle(pcs[0].item) : x.pages + " pages");
 }
-// Your own events and to-dos on the day (a to-do's row says whether it's done).
+// Your own events and to-dos on the day (a to-do's row says whether it's done;
+// an all-day event's, whether you're away, and its last day when that's later).
 function agEventRows(iso) {
   const out = [];
   for (const it of agState().items) {
@@ -555,6 +570,8 @@ function agEventRows(iso) {
     if (it.rep && !sp.cont) r.on = iso;
     if (it.todo) r.done = agTodoDone(it, iso);
     if (it.c) r.c = it.c;
+    if (it.away) r.away = true;
+    if (sp.allDay && sp.more) r.last = sp.last;
     out.push(r);
   }
   return out;
@@ -564,7 +581,7 @@ const AG_KIND_ORDER = {hol: 0, all: 1, work: 2, call: 3, ev: 4, todo: 4, read: 5
 // (what carries on from the night before first).
 function agDay(iso, ctx) {
   ctx = ctx || agCtx();
-  const hol = agHoliday(iso), rd = agReadRow(iso, ctx);
+  const hol = agStat(iso), rd = agReadRow(iso, ctx);
   const rows = [...agWorkRows(iso), ...agCallRows(iso, ctx), ...agEventRows(iso), ...(rd ? [rd] : [])];
   const rank = r => r.allDay ? 1 : 2, at = r => r.from || (r.cont ? "00:00" : "99:99");
   rows.sort((p, q) => rank(p) - rank(q) || (at(p) < at(q) ? -1 : at(p) > at(q) ? 1 : 0) || AG_KIND_ORDER[p.k] - AG_KIND_ORDER[q.k]);
