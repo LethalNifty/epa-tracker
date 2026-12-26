@@ -156,6 +156,16 @@ words sent twice count once.
 
 iPhone Settings, Accessibility, Touch, Back Tap, Double Tap: Tell GI Hub.
 
+### If the double tap does nothing
+
+Look there first: a new phone, or a phone restored from a backup, can come
+back with Double Tap set to None.
+
+If Tell GI Hub isn't in Shortcuts any more: iPhone Settings, Apps,
+Shortcuts, Restore brings it back (iOS 27). Then open it and look at Add
+New Reminder. It can come back pointing at another list, and then what you
+say never reaches GI Hub: tap the list's name and pick To GI Hub.
+
 ## 6. Try it
 
 Open GI Hub once, so the sender knows what's in Agenda. Then double tap the

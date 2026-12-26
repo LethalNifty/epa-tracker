@@ -59,9 +59,13 @@ Events from the iPhone's calendar (they come with calendar sharing), swiping bet
 
 ## Small faults fixed on the way
 
-- **Taken out, then said again:** after Undo or a spoken cancel, the same words got "What should
-  change?" though nothing was in Agenda. Now it's put back and says so. In the sender, so it goes
-  live only with a deploy, on its own yes.
+- **Said again:** after Undo or a spoken cancel, the same words got "What should change?" though
+  nothing was in Agenda. Tried on the two real models, it was wider: told what was just saved, they
+  take the same words for a correction, or an undo ("Buy milk" said twice took it out), and after Undo
+  on the card in GI Hub nothing came back at all. Now the same words are read on their own: added if
+  it's gone, "Already in GI Hub" if it isn't. Words about something taken out put it back, however it
+  went. An undo needs a word that takes something back. In the sender, so it goes live only with a
+  deploy, on its own yes.
 - **One name for two things:** an event and a note whose ids match after the first letter counted as
   one thing, so changing one could drop the other. Real ids never match; now it can't happen at all.
 - **Two things said in the same instant** (sender): the saved list is read after the only wait.

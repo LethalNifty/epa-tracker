@@ -32,15 +32,17 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 - a gear for Settings: the version (and whether this phone has the live one, with Update now if not), backup export and import, patient age range for the procedure log (off unless switched on, or turned on by importing a log that has ages), and reminders
 
 **Agenda (calendar):**
-- Day: this week from Monday with marks, then the chosen day's hours drawn to scale (07:00 to 22:00, wider for anything earlier or later): work hours from your usual week named for the rotation and call as bands, your events, to-dos and the night's reading as blocks as long as they last, all-day events and Manitoba's holidays above, a line at now; tap an empty hour for a new event there
+- the title is the day, the days of the week or the month shown, with its block over it; Today is a button only when that's somewhere else; + Add is at the top right, and both move into the bar at the top once the page scrolls
+- Day: the week's dates from Monday, each with marks for what's on it; what has the whole day (all-day events, Manitoba's holidays) and the day's to-dos, each with a tick (one tap is done, with Undo; tapped again, not done); then its hours drawn to scale (07:00 to 22:00, wider for anything earlier or later): work hours from your usual week named for the rotation and call as bands, your events and the night's reading as blocks as long as they last, a line at now; tap an empty hour for a new event there
 - today's hours start just before now, with the ones gone by in one row that names what was in them and opens them; other days start in the morning, and a night shift's last hours don't open the next day (or the week) at midnight
-- Week: the same for 7 days from Monday, or 3 days from the chosen one; a day's head opens it
-- Month: a Monday-first grid with each day's things by name (up to three, then +N), all-day events as bars, a key to the colours, and the chosen day's rows under it
-- back, on and Today in each; colours by kind: call in blue stripes, reading an amber outline, holidays red, to-dos an outline, work hours grey
-- + Add at the top: a new event, or a to-do or note from the switch at the top of its sheet (Event | To-do | Note), which also changes what an open one is
+- Week: 7 days from Monday as a list, every name in full, each day with a strip of its hours (morning, afternoon, evening); or 3 days' hours side by side from the chosen one; a day opens with a tap
+- Month: five months to pick from, then a Monday-first grid of dates, each with a dot for each thing (three at most) and a bar for call and all-day events; the chosen day's rows under it, then what's later in the month by name
+- an arrow at each end of the row goes back and on, a week at a time in Day; pink is now and today, purple what you've chosen; colours by kind: call in blue stripes, reading an amber outline, holidays red, to-dos an outline, work hours grey
+- + Add: a new event, or a to-do or note from the switch at the top of its sheet (Event | To-do | Note), which also changes what an open one is
 - your own events: timed, all day, over several days or past midnight, repeating weekly, every 2 weeks, monthly or yearly, until a day or not (Tell GI Hub also hears daily, "every Tuesday and Thursday" and "the first Thursday of every month"), with a note and a colour (Work, Personal by default, Social or Travel; Tell GI Hub picks it from what was said); add, edit and delete with Undo
+- I'm away: a switch on an all-day event; those days have no work hours, no weekly EPA reminder and no reading (nights off, so the finish date moves), and say so; call, events and to-dos still show and still remind
 - Add from file: an invite or calendar export (.ics), times converted from the sender's zone; a GI call file goes to Call
-- your usual week: work blocks per day (Thursday half day), used for the day view
+- your usual week: work blocks per day (Thursday half day), shown in each view; none on a day the hospitals keep as a holiday
 - alerts for your events: 19:00 the evening before (one notification lists the day) and 30 minutes before unless you pick others, up to eight per event: 30 min, 1 hour, Day of, Day before, 1 week, 2 weeks or 1 month before, each one a day or more before at its own time (19:00 unless changed, Day of 07:00); a line under the chips says when each goes; an all-day event gets only those a day or more before; Tell GI Hub hears "remind me two weeks before and the day before"
 - to-dos: a day and time, once or repeating (each time ticked on its own day); at that time one notification asks whether it's done (Done, Tomorrow or Drop it), and Week asks too for the rest of that day; one never answered stays on its day in Agenda, unasked
 - Notes: things to keep that aren't on a day yet, each one tap from becoming an event or a to-do
@@ -51,7 +53,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 - the Year plan: the block calendar and the finish line
 
 **Study** (Tonight | Plan):
-- pass 1 of Mayo Board Review in book order, with Yamada pages where Mayo is thin: your pages a night (2 to 5, default 3) every night but Thursday, with call nights, late work shifts in Agenda (on at 20:00 and three hours more, like an ICU night) and pauses off, until the book is done (past June 2027 if need be)
+- pass 1 of Mayo Board Review in book order, with Yamada pages where Mayo is thin: your pages a night (2 to 5, default 3) every night but Thursday, with call nights, late work shifts in Agenda (on at 20:00 and three hours more, like an ICU night), days away and pauses off, until the book is done (past June 2027 if need be)
 - tonight leads with the stop you're on (book and chapter, title, pages, PDF pages) and a bar of its pages, filled once read and an outline for the one you're on; a night across books lists every stop below it, read ones ticked
 - three or four Royal College-style short-answer questions on those pages, a quiz after reading (hidden until Done or Start the quiz)
 - buttons for Done, Stopped elsewhere and Not tonight; a missed night moves the finish date and never adds pages to tonight
@@ -109,7 +111,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
   - it keeps the names, days and times of what's ahead in Agenda (never notes), to know what's meant, until Tell GI Hub is turned off
   - the phone picks up the results, puts each in once, and confirms them with its next plan upload; until then the sender alerts for them itself
   - two keys made on the phone, one for the shortcut and one for Claude's task; the sender keeps only their fingerprints
-- **Tests:** about 360, using Node's built-in runner with a small vm harness and no DOM (`node --test tools/test/*.test.js`).
+- **Tests:** about 1,300, using Node's built-in runner with a small vm harness and no DOM (`node --test tools/test/*.test.js`).
 
 **File map:**
 
