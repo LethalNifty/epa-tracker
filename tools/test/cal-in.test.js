@@ -459,12 +459,15 @@ test("Settings: off, it says what would be sent; on, the shortcut's cards and it
   assert.match(off, /the next 90 days: names, times and which calendar/);
   assert.match(off, /Never notes, places or who's invited/);
   assert.match(off, /3 days at most/);
+  assert.match(off, /when you open or close Calendar or Mail\./);
   assert.equal(c.calls.some(x => /calendar/.test(x)), false, "nothing is asked before it's on");
   h.click("ipcon"); await settle(h);
   assert.equal(h.val("cinOn()"), true);
   const on = cards(h)[0];
   assert.match(words(on), /^iPhone events in Agenda On Make a shortcut named Calendar to GI Hub/);
   assert.deepEqual([...on.matchAll(/<li><b>(.*?)<\/b>/g)].map(m => m[1]), ["Find Calendar Events", "Text", "The web card from Tell GI Hub", "Automation"]);
+  // Opened as well: locking the iPhone with Mail still open may not count as closing it.
+  assert.match(words(on), /App, for when Calendar or Mail is opened or closed\./);
   // The card pasted from Tell GI Hub has all of the address but its last word.
   assert.match(words(on), /The web card from Tell GI Hub, copied here\. At the end of its address, change inbox to calendar, and set its text to Text\./);
   assert.match(words(on), /ending \/calendar Copy/);

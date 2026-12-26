@@ -370,6 +370,8 @@ test("the set-up steps make the shortcut the sender reads, under the name GI Hub
   assert.ok(read("cal-in.js").includes("run-shortcut?name=" + encodeURIComponent("Calendar to GI Hub")));
   // GI Hub's own calendar: its name keeps it from being copied back in, and only one of the two rings.
   for (const words of ["Add Subscription Calendar", "Keep the name GI Hub", "Event Alerts", "New address", "Never paste it anywhere else"]) step(words);
+  // By itself: a change made in either app, whether that app is closed or the iPhone is locked with it open.
+  step("for when they're opened or closed");
   assert.ok(read("cal-out.js").includes("X-WR-CALNAME:GI Hub"));
   // What the sender says of a copy that's no good names a card and a line by these words.
   const says = [...read("tools/agenda/calendar.mjs").matchAll(/no: [`"]([^`"]+)/g)].map(m => m[1]).join(" ");

@@ -283,9 +283,10 @@ Run it once with the play button, and allow what it asks. It answers
 
 Then have it run by itself, in the same shortcut: add a card, pick
 Automation, then App, and choose Calendar and the app you read email in,
-for when they're closed. It goes to the top. Add one more, Time of Day, at
-07:00 every day. If either asks, Run Immediately. Then the Info button,
-Privacy, Allow Running When Locked.
+for when they're opened or closed. Both, because locking the iPhone with one
+still open may not count as closing it. It goes to the top. Add one more,
+Time of Day, at 07:00 every day. If either asks, Run Immediately. Then the
+Info button, Privacy, Allow Running When Locked.
 
 You change these events on the iPhone. GI Hub has the change at the next
 copy. One you had already put in GI Hub too shows twice in the iPhone's

@@ -8,8 +8,8 @@ calendar sharing". Building and a version to try is all that covers.
 ## In plain words
 
 1. **Your iPhone's events show in Agenda** as white outlines with an iPhone tag: email invites,
-   shared calendars, all of them. A shortcut of three cards copies them over when you close Calendar or
-   Mail, and at 07:00.
+   shared calendars, all of them. A shortcut of three cards copies them over when you open or close
+   Calendar or Mail, and at 07:00.
 2. **GI Hub's events, your calls and reading nights show in the iPhone's Calendar,** and so in its
    widget and on the Watch. The iPhone subscribes to a calendar at a long secret address.
 3. **You change each event where it was made.** An iPhone event opens in GI Hub to look at, and says so.
@@ -81,8 +81,10 @@ while the user is still there setting it up.
    changed from `inbox` to `calendar`, and its `text` set to Text. The copied card's other fields
    don't matter. (Not an address copied from GI Hub first: copying the card would replace it.)
 
-It runs when Calendar or the mail app is closed, and at 07:00, with Allow Running When Locked: on
-iOS 27 those are two Automation cards at the top of the same shortcut. So an invite accepted in Mail
+It runs when Calendar or the mail app is opened or closed, and at 07:00, with Allow Running When
+Locked. (Opened too: locking the iPhone with the app still in front is reported not to count as closing
+it on iOS 27.2.1, so what was missed goes over the next time either is opened.) On
+iOS 27 these are two Automation cards at the top of the same shortcut. So an invite accepted in Mail
 comes over without Calendar being opened. A variable with several events in it puts each on its own
 line. The dates in the middle divide the blocks, so no separators are typed.
 
@@ -207,7 +209,7 @@ events and no sender.
 ## Read for this
 
 - [Subscribing to a calendar on iPhone](https://support.apple.com/en-us/102301), [a calendar's alerts and Unsubscribe](https://support.apple.com/guide/iphone/set-up-multiple-calendars-iph3d1110d4/ios)
-- [How often the iPhone fetches, and where that's set](https://support.apple.com/en-us/102578), [several Automation cards in one shortcut on iOS 27](https://www.macstories.net/stories/ios-and-ipados-27-review/13/)
+- [How often the iPhone fetches, and where that's set](https://support.apple.com/en-us/102578), [several Automation cards in one shortcut on iOS 27](https://www.macstories.net/stories/ios-and-ipados-27-review/13/), [App Is Closed missed when the iPhone is locked](https://developer.apple.com/forums/thread/865131) (one person's report; only its title and a search summary read, the page didn't load)
 - [Find Calendar Events](https://matthewcassinelli.com/actions/find-calendar-events/), [when a shortcut can run by itself](https://support.apple.com/guide/shortcuts/add-automations-apdfbdbd7123/ios), [iOS 27's changes to Shortcuts](https://support.apple.com/en-us/149045), [what a shortcut may share](https://support.apple.com/guide/shortcuts/apd961a4fc65/ios)
 - [The sender's logs hold request addresses](https://developers.cloudflare.com/workers/observability/logs/workers-logs/), [switching them off](https://developers.cloudflare.com/workers/wrangler/configuration/)
 - Tried on the live sender on 2026-12-26: it answers plain `http` too, so the calendar's address has to refuse it
