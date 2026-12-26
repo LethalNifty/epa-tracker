@@ -33,8 +33,8 @@ Events, calls and reading each have a switch, shown before Turn on, so nothing g
 Names go exactly as they're written, and a hospital's calendar can have patients in it. So both cards say
 "No patient names or numbers" before Turn on, and the shortcut's first card says how a calendar is left
 out: a filter, Calendar, is not, its name, with the card on All (on Any that calendar would go too).
-Settings lists the calendars that came over, so a slip shows. (Added after the main session's review,
-2026-12-26.)
+Settings lists the calendars that came over, so a slip shows, and says that switching one off there only
+hides it, with how to leave it out. (Added after the main session's review, 2026-12-26.)
 
 ## Goals
 
@@ -188,7 +188,7 @@ still answers, and the new one goes in by itself when there is signal.
 | Earlier today | An event that had started before the first copy isn't there, since the iPhone gives only what's to come | The first day only |
 | Holiday calendars | Hidden until switched on | One tap |
 | Birthdays | Shown, like any calendar | One tap |
-| The switch for a calendar | Hides it in Agenda. To keep one off the sender altogether, it's left out in the shortcut's first card | A hidden one still passes through the sender |
+| The switch for a calendar | Hides it in Agenda. To keep one off the sender altogether, it's left out in the shortcut's first card. Settings says both, above the switches | A hidden one still passes through the sender |
 | Patient names | Said in words, before each half is on. Nothing in the code looks for them | One in an event's name passes through the sender, or sits in GI Hub's calendar there, until the event or the half is gone |
 | Same name, same start | Counts as the same event in Agenda, and GI Hub's is the one shown | Two different things with one name at one hour show once |
 | Something already in both | The iPhone's Calendar shows it twice, its own and GI Hub's: GI Hub's calendar has all that's in GI Hub, whatever is on the iPhone | They'd delete it in GI Hub, where it isn't needed any more |

@@ -373,6 +373,7 @@ test("the set-up steps make the shortcut the sender reads, under the name GI Hub
   // Names go as they're written, both ways: a calendar with patients in it is left out before the card that sends.
   assert.ok(step("leave out any calendar with patient names or numbers in it: add a filter, Calendar, is not, and its name") < step("2. Text, five lines"));
   assert.ok(step("it has to be All, or that calendar goes too") < step("2. Text, five lines"));
+  assert.ok(step("Switching one off there only hides it: its events are still sent") < step("2. Text, five lines"));
   assert.ok(step("No patient names or numbers in GI Hub's events either") < step("tap Turn on GI Hub's calendar"));
   // By itself: a change made in either app, whether that app is closed or the iPhone is locked with it open.
   step("for when they're opened or closed");

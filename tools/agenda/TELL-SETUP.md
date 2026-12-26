@@ -268,7 +268,8 @@ name):
    calendar with patient names or numbers in it: add a filter, Calendar, is
    not, and its name. One filter for each, before the first run. The card
    then offers All or Any: it has to be All, or that calendar goes too. After
-   the run, GI Hub's Settings lists the calendars that came over.
+   the run, GI Hub's Settings lists the calendars that came over. Switching
+   one off there only hides it: its events are still sent.
 2. Text, five lines: Current Date, then Calendar Events four times. Tap each
    of those four and pick what it gives: Title, Start Date, End Date, then
    Calendar. Leave each Date Format on Medium.

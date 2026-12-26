@@ -186,8 +186,10 @@ function ipcGroupHTML() {
 const CIN_WHAT = `<p class="rnote">Email invites and your iPhone's other calendars, in Agenda as white outlines. A shortcut copies them when you open or close Calendar or Mail.</p>` +
   `<p class="rnote">It sends the next 90 days: names, times and which calendar. Never notes, places or who's invited. The sender keeps a copy until GI Hub opens, 3 days at most.</p>` +
   `<p class="rnote"><b>No patient names or numbers.</b> Event names go exactly as written, so leave out a calendar that has any.</p>`;
+// Leaving a calendar out, so none of it is sent. Its switch in Settings only hides it in Agenda.
+const CIN_LEAVE = "add a filter: Calendar, is not, its name. Keep it on All, not Any.";
 const CIN_CARDS = `<p class="rnote">Make a shortcut named Calendar to GI Hub from these cards, and run it once.</p>` +
-  `<ol class="ipc-steps"><li><b>Find Calendar Events</b>, with 7 days changed to 90. To leave a calendar out, add a filter: Calendar, is not, its name. Keep it on All, not Any.</li>` +
+  `<ol class="ipc-steps"><li><b>Find Calendar Events</b>, with 7 days changed to 90. To leave a calendar out, ${CIN_LEAVE}</li>` +
   `<li><b>Text</b>, five lines: Current Date, then Calendar Events as Title, Start Date, End Date and Calendar.</li>` +
   `<li><b>The web card from Tell GI Hub</b>, copied here. At the end of its address, change inbox to calendar, and set its text to Text.</li>` +
   `<li><b>Automation</b>, so it runs by itself: App, for when Calendar or Mail is opened or closed.</li></ol>`;
@@ -199,6 +201,7 @@ function cinSetHTML() {
   else if (!on) body = CIN_WHAT + `<button class="btn primary" data-action="ipcon">Turn on iPhone events</button>`;
   else if (!k.at) body = CIN_CARDS + ipcAddrHTML("ipcaddr", "/calendar", ALERTS_URL + "/calendar") + tried + `<button class="textbtn" data-action="ipcoff">Turn off</button>`;
   else body = `<p class="rnote">Copied ${cinWhen(k.at)}: ${k.n ? `${k.n} event${k.n === 1 ? "" : "s"}, up to ${tellDay(fmtDate(new Date(cinStart(last))))}` : "nothing there but GI Hub's own events"}.</p>` + tried +
+    (cinCals().length ? `<p class="rnote"><b>Off only hides a calendar here:</b> its events are still sent. To leave one out, open the shortcut and in Find Calendar Events ${CIN_LEAVE}</p>` : "") +
     `<div class="ipc-sws">${cinCals().map(([c, shown]) => ipcSw(shown, "ipccal", `data-cal="${esc(c)}"`, esc(c), /holiday/i.test(c) ? "Agenda has its own" : "")).join("")}</div>` +
     `<div class="rbtns"><a class="btn" href="${CIN_RUN}">Copy now</a><button class="btn danger" data-action="ipcoff">Turn off</button></div>`;
   return ipcCard("iPhone events in Agenda", on, body, ready ? cinErr : null);

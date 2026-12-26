@@ -488,6 +488,9 @@ test("Settings: once copied, when and how many, up to when, a switch for each ca
   assert.match(words(html), /On Copied today at 14:00: 3 events, up to Sat 26 Dec\./);
   assert.deepEqual([...html.matchAll(/aria-checked="(\w+)" data-action="ipccal" data-cal="([^"]+)"/g)].map(m => [m[2], m[1]]),
     [["Canadian Holidays", "false"], ["Family", "true"], ["Work", "true"]]);
+  // Off hides a calendar in Agenda, no more: its names still go. Said above the switches, with how to
+  // leave one out, since the shortcut's cards aren't shown any more.
+  assert.match(words(html), /up to Sat 26 Dec\. Off only hides a calendar here: its events are still sent\. To leave one out, open the shortcut and in Find Calendar Events add a filter: Calendar, is not, its name\. Keep it on All, not Any\. Canadian Holidays/);
   assert.match(html, /<a class="btn" href="shortcuts:\/\/run-shortcut\?name=Calendar%20to%20GI%20Hub">Copy now<\/a>/);
   assert.doesNotMatch(html, /<li>|ipcaddr/);
   // A switch takes its calendar out of Agenda, and puts it back.
@@ -514,7 +517,7 @@ test("Settings: a try that came to nothing says why, before the first copy and a
 
 test("Settings: with nothing on the iPhone but GI Hub's own, it says so; a calendar's odd name is only a name", async () => {
   const {h} = await shows([["Dentist", "2026-11-10 09:00", "2026-11-10 10:00", "GI Hub"]]);
-  assert.match(words(cards(h)[0]), /Copied today at 14:00: nothing there but GI Hub's own events\./);
+  assert.match(words(cards(h)[0]), /Copied today at 14:00: nothing there but GI Hub's own events\. Copy now/, "no switches, so nothing about them");
   const odd = await shows([["Dinner", "2026-11-10 18:00", "2026-11-10 19:00", `<b>"Us" & them`]]);
   assert.match(cards(odd.h)[0], /data-cal="&lt;b&gt;&quot;Us&quot; &amp; them"/);
   odd.h.click("ipccal", {cal: `<b>"Us" & them`});
