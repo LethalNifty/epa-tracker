@@ -12,6 +12,11 @@ compatibility_date = "2026-10-01"
 workers_dev = true
 preview_urls = false
 
+# No log of requests: GI Hub's calendar for the iPhone (calendar.mjs) is at an
+# address that works like a key, and a log would hold it.
+[observability]
+enabled = false
+
 # Every minute: whatever reminders fell due in it.
 [triggers]
 crons = ["* * * * *"]

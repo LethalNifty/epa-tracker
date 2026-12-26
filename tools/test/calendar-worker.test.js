@@ -5,6 +5,10 @@
 // and address is made as the test runs.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const nodeCrypto = require("node:crypto");
+const {ROOT} = require("./harness");
 const {mod, tellPhone, sha, SENDER} = require("./tell-rig");
 
 // 26 December 2026, 12:07 in Winnipeg (UTC-5) and in Toronto alike.
@@ -247,4 +251,98 @@ test("a calendar sent where things said go is turned away with the address to us
   assert.equal(plain.status, 400);
   assert.equal(JSON.stringify([...c.box.m]), box);
   assert.equal(asked, 0);
+});
+
+// ---- GI Hub's calendar, at its address ------------------------------------------------------------------
+const ICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nSUMMARY:Dentist\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+const newKey = () => nodeCrypto.randomBytes(32).toString("base64url");
+// Whoever has the address: no key of any kind with it.
+const visit = (c, p, method = "GET", base = SENDER) => c.w.handle(new Request(base + p, {method}), c.env, c.now, c.pushFetch);
+const all = async r => ({status: r.status, headers: Object.fromEntries(r.headers), body: await r.text()});
+const put = (c, key, text = ICS) => c.as(c.tok, "PUT", "/feed", {h: sha(key), text});
+
+test("the calendar is served at its address to whoever has it, as a calendar nobody keeps a copy of", async () => {
+  const c = await shared(false), key = newKey();
+  assert.equal((await put(c, key)).status, 200);
+  const r = await all(await visit(c, `/feed/${key}.ics`));
+  assert.equal(r.status, 200);
+  assert.equal(r.body, ICS);
+  assert.equal(r.headers["content-type"], "text/calendar; charset=utf-8");
+  assert.equal(r.headers["cache-control"], "private, no-store");
+  assert.equal(r.headers["x-content-type-options"], "nosniff");
+  assert.equal(Object.keys(r.headers).some(k => k.startsWith("access-control")), false, "no web page can read it");
+  const head = await all(await visit(c, `/feed/${key}.ics`, "HEAD"));
+  assert.deepEqual([head.status, head.body, head.headers["content-type"]], [200, "", "text/calendar; charset=utf-8"]);
+  // The sender keeps its fingerprint, never the address.
+  assert.equal(JSON.stringify([...c.box.m, ...c.env.AGENDA.m]).includes(key), false);
+});
+
+test("a new address stops the old one in the same write; every other address is just not found", async () => {
+  const c = await shared(false), old = newKey(), key = newKey();
+  await put(c, old);
+  await put(c, key, ICS.replace("Dentist", "Vet"));
+  assert.match((await all(await visit(c, `/feed/${key}.ics`))).body, /SUMMARY:Vet/);
+  const none = await all(await visit(c, "/nothing-here"));
+  assert.equal(none.status, 404);
+  for (const p of [`/feed/${old}.ics`, `/feed/${newKey()}.ics`, `/feed/${key}`, `/feed/${key}.ics.ics`, `/feed/x${key}.ics`, `/feed/${key}.ics/`, "/feed/.ics", "/feed/"]) assert.deepEqual(await all(await visit(c, p)), none, p.replace(key, "KEY").replace(old, "OLD"));
+  assert.deepEqual(await all(await visit(c, `/feed/${key}.ics`, "GET", SENDER.replace("https:", "http:"))), none, "plain http");
+  for (const m of ["POST", "PUT", "DELETE"]) assert.deepEqual(await all(await visit(c, `/feed/${key}.ics`, m)), none, m);
+  assert.equal((await visit(c, `/feed/${key}.ics`)).status, 200, "and it still answers");
+});
+
+test("only the phone puts a calendar there, and nobody reads it without the address", async () => {
+  const c = await shared(), key = newKey();
+  for (const k of [c.keys.shortcut, c.keys.claude, newKey()]) assert.equal((await c.as(k, "PUT", "/feed", {h: sha(key), text: ICS})).status, 401);
+  assert.equal(c.box.m.has("feed"), false);
+  await put(c, key);
+  for (const k of [c.tok, c.keys.shortcut, c.keys.claude]) assert.equal((await (await c.as(k, "GET", "/feed")).text()).includes("Dentist"), false);
+  for (const k of [c.keys.shortcut, c.keys.claude, newKey()]) assert.equal((await c.as(k, "DELETE", "/feed")).status, 401);
+  assert.equal((await visit(c, `/feed/${key}.ics`)).status, 200);
+});
+
+test("what isn't a calendar, or is too long, is refused and the last one stays", async () => {
+  const c = await shared(false), key = newKey(), long = ICS.replace("Dentist", "x".repeat(500001));
+  await put(c, key);
+  for (const [body, status] of [[{h: sha(key), text: "Dentist"}, 400], [{h: sha(key)}, 400], [{h: key, text: ICS}, 400], [{text: ICS}, 400], [{h: sha(key), text: "BEGIN:VCALENDAR\r\nSUMMARY:cut sho"}, 400], [{h: sha(key), text: long}, 413]])
+    assert.equal((await c.as(c.tok, "PUT", "/feed", body)).status, status, JSON.stringify(body).slice(0, 60));
+  assert.equal((await all(await visit(c, `/feed/${key}.ics`))).body, ICS);
+});
+
+test("turned off, with reminders off, or after 30 days without GI Hub, the calendar is gone from the sender", async () => {
+  for (const p of ["/feed", "/sub"]) {
+    const c = await shared(false), key = newKey();
+    await put(c, key);
+    assert.ok([200, 204].includes((await c.as(c.tok, "DELETE", p)).status));
+    assert.equal(c.box.m.has("feed"), false, p);
+    assert.equal((await visit(c, `/feed/${key}.ics`)).status, 404, p);
+  }
+  const c = await shared(false), key = newKey();
+  await put(c, key);
+  await c.w.tellTick(c.env, HOUR + 29 * 864e5);
+  assert.equal((await visit(c, `/feed/${key}.ics`)).status, 200);
+  await c.w.tellTick(c.env, HOUR + 30 * 864e5 + 60000);
+  assert.equal((await visit(c, `/feed/${key}.ics`)).status, 200, "only on the hour, so the minute check stays quick");
+  await c.w.tellTick(c.env, HOUR + 30 * 864e5);
+  assert.equal((await visit(c, `/feed/${key}.ics`)).status, 404);
+  assert.equal(c.box.m.has("feed"), false);
+});
+
+test("Tell GI Hub off leaves GI Hub's calendar where it is", async () => {
+  const c = await shared(), key = newKey();
+  await put(c, key);
+  await c.as(c.tok, "DELETE", "/tell");
+  assert.equal((await visit(c, `/feed/${key}.ics`)).status, 200);
+});
+
+test("neither calendar is ever written to the sender's log, and its log of requests is off", async () => {
+  const c = await shared(), key = newKey(), was = {}, said = [];
+  for (const k of ["log", "info", "warn", "error", "debug"]) { was[k] = console[k]; console[k] = (...a) => said.push(a.join(" ")); }
+  try {
+    await put(c, key); await visit(c, `/feed/${key}.ics`); await visit(c, `/feed/${newKey()}.ics`);
+    await c.copy(copyText([MEET])); await c.copy("nonsense"); await c.as(c.tok, "GET", "/calendar");
+    await c.w.tellTick(c.env, HOUR + 40 * 864e5);
+  } finally { Object.assign(console, was); }
+  assert.deepEqual(said, []);
+  const toml = fs.readFileSync(path.join(ROOT, "tools", "agenda", "wrangler.toml"), "utf8");
+  assert.match(toml, /^\[observability\]\r?\nenabled = false$/m);
 });

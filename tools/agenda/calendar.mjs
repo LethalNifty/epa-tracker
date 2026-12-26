@@ -5,7 +5,9 @@
 // with several events in one variable writes each on its own line, so the text
 // is a time, the names, the starts, the ends, the calendars; the dates in the
 // middle divide it. Read here rather than on the phone, so the shortcut can say
-// what's wrong while it's being made.
+// what's wrong while it's being made. Out: GI Hub's own calendar, which the
+// phone writes (cal-out.js) and the iPhone's Calendar subscribes to, at an
+// address that works like a key: only its fingerprint is kept, beside the text.
 //
 // With the Shortcut key:
 //   POST   /calendar       {text}: a copy. The answer is a sentence, for the shortcut to show
@@ -14,10 +16,15 @@
 //   DELETE /calendar       off: none are, and the one waiting goes
 //   GET    /calendar       {id, at, off, items}: the copy waiting
 //   DELETE /calendar/<id>  taken
+//   PUT    /feed           {h, text}: GI Hub's calendar, and its address's fingerprint
+//   DELETE /feed           off: it's gone
+// With no key, for whoever has the address, over https only:
+//   GET, HEAD /feed/<43 letters>.ics
 // GET /results says when one waits, and why the last one was no good.
 import {DAY, MINUTE, dayMs, pad, realDay, tellId} from "./items.mjs";
 
 const COPY_BYTES = 200000, COPY_KEEP = 3 * DAY, COPY_ID = /^c[a-z0-9]{10}$/;
+const FEED_MAX = 500000, FEED_KEEP = 30 * DAY, FEED = /^\/feed\/([A-Za-z0-9_-]{43})\.ics$/, HEX64 = /^[0-9a-f]{64}$/;
 const COPY_MAX = 1000, NAME_MAX = 120, OWN = "gi hub";
 
 // ---- A date as an iPhone writes it in English ----------------------------------------------------
@@ -95,6 +102,9 @@ export function calendarOf(text, now) {
 //   cal      {on, id?, err?: {at, why}}: the iPhone's events are on; id, the copy
 //            waiting; err, why the last one was no good
 //   calCopy  {id, at, off, items}: that copy
+//   feed     {h, text, at}: GI Hub's calendar and the fingerprint of its address,
+//            in one, so a new address and the end of the old one are one write.
+//            at, when the phone last sent it: it does once a day at least
 const forget = async (storage, ...keys) => { for (const k of keys) await storage.delete(k); };
 const TOO_LONG = "That's more than GI Hub takes at once. Ask for fewer days in the first card.";
 const shortDay = iso => `${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1].slice(0, 3).replace(/^./, c => c.toUpperCase())}`;
@@ -130,9 +140,23 @@ export const CAL_OPS = {
     if (id && id === b.id) { await this.storage.put("cal", cal); await this.storage.delete("calCopy"); }
     return [200, {ok: true}];
   }},
+  feedput: {who: ["phone"], async run(b, now) {
+    if (typeof b.text === "string" && b.text.length > FEED_MAX) return [413, {error: "too long"}];
+    if (!HEX64.test(b.h || "") || typeof b.text !== "string" || !/^BEGIN:VCALENDAR\r\n[^]*\r\nEND:VCALENDAR\r\n$/.test(b.text)) return [400, {error: "a calendar, and its address's fingerprint"}];
+    await this.storage.put("feed", {h: b.h, text: b.text, at: now});
+    return [200, {ok: true}];
+  }},
+  feedoff: {who: ["phone"], async run() {
+    await forget(this.storage, "feed");
+    return [200, {ok: true}];
+  }},
+  feedget: {who: ["worker"], async run(b) {
+    const feed = await this.storage.get("feed");
+    return feed && HEX64.test(b.h || "") && feed.h === b.h ? [200, {text: feed.text}] : [404, {error: "not found"}];
+  }},
   // Reminders turned off: the sender has no phone, so nothing of its calendars.
   calgone: {who: ["phone"], async run() {
-    await forget(this.storage, "cal", "calCopy");
+    await forget(this.storage, "cal", "calCopy", "feed");
     return [200, {ok: true}];
   }},
 };
@@ -143,9 +167,12 @@ export async function calNews(storage) {
   const {on, ...news} = cal;
   return {cal: news};
 }
-// On the hour, from the minute check: a copy nobody took goes.
+// On the hour, from the minute check: a copy nobody took goes, and GI Hub's
+// calendar once the phone has sent nothing for so long.
 export async function calTidy(storage, at) {
   if (Math.floor(at / MINUTE) % 60) return;
+  const feed = await storage.get("feed");
+  if (feed && feed.at <= at - FEED_KEEP) await storage.delete("feed");
   const copy = await storage.get("calCopy");
   if (!copy || copy.at > at - COPY_KEEP) return;
   const {id, ...cal} = (await storage.get("cal")) || {};
@@ -159,6 +186,15 @@ export const MISSENT = "That's your calendar. This card's address should end in 
 // ask(op, body) goes to the Durable Object as whoever is calling.
 export async function calendarRoute(req, path, m, {ask, reply, headers}) {
   const out = r => reply(r.status, r.data);
+  if (path === "/feed" && m === "PUT") {
+    // Written as JSON it's longer than it is: line ends and quotes take two letters.
+    const raw = await req.text();
+    if (raw.length > 2 * FEED_MAX) return reply(413, {error: "too long"});
+    let b = null;
+    try { b = JSON.parse(raw); } catch (e) {}
+    return out(await ask("feedput", {h: b && b.h, text: b && b.text}));
+  }
+  if (path === "/feed") return m === "DELETE" ? out(await ask("feedoff")) : reply(405, {error: "not allowed"});
   if (path === "/calendar" && m === "POST") {
     const raw = await req.text(), long = raw.length > COPY_BYTES;
     let b = null;
@@ -173,4 +209,14 @@ export async function calendarRoute(req, path, m, {ask, reply, headers}) {
   const id = path.slice(10);
   if (!COPY_ID.test(id)) return reply(404, {error: "not found"});
   return m === "DELETE" ? out(await ask("caltook", {id})) : reply(405, {error: "not allowed"});
+}
+// The calendar, to whoever has its address. Every other address, an old one
+// and plain http get what any unknown path does: null here, and worker.mjs says so.
+export async function feedAnswer(req, m, {ask, sha256}) {
+  const url = new URL(req.url), x = FEED.exec(url.pathname);
+  if (!x || url.protocol !== "https:" || (m !== "GET" && m !== "HEAD")) return null;
+  const r = await ask("feedget", {h: await sha256(x[1])});
+  if (r.status !== 200) return null;
+  return new Response(m === "HEAD" ? null : r.data.text, {status: 200, headers: {"Content-Type": "text/calendar; charset=utf-8",
+    "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex"}});
 }

@@ -27,6 +27,7 @@
 //            {hsc, stb}: the items the made-up sheets went in as: the test run
 //   last     when Claude last filed anything
 //   cal, calCopy  the iPhone's calendar, on its way to GI Hub (calendar.mjs)
+//   feed     GI Hub's calendar, for the iPhone (calendar.mjs)
 //
 // A request is a POST of {op, who, fp, now, body}: who is "phone" when the
 // Worker matched the phone's token, "worker" for the Worker's own calls; fp is

@@ -53,7 +53,7 @@
 //                    button tapped under answer re, with text when it's one to say
 //                    something (and at, or it's now, where re was said). Or a picture,
 //                    PDF or text as the body, its time in X-At (Add to GI Hub)
-// Calendar sharing has its own list, under /calendar (calendar.mjs).
+// Calendar sharing has its own list, under /calendar and /feed (calendar.mjs).
 // With Claude's key:
 //   GET    /inbox    what waits to be filed
 //   GET    /file/<id>  a shared file while it waits
@@ -63,7 +63,7 @@ import {tellId, FILE_MAX, XLSX} from "./tell.mjs";
 import {messages, SCHEMA} from "./quick.mjs";
 import {ASK_MAX, sentAnswer} from "./reply.mjs";
 import {cardsRoute} from "./cards.mjs";
-import {MISSENT, calendarRoute, isCopy} from "./calendar.mjs";
+import {MISSENT, calendarRoute, feedAnswer, isCopy} from "./calendar.mjs";
 export {Tell} from "./tell.mjs";
 
 const ORIGIN = "https://lethalnifty.github.io";
@@ -431,7 +431,9 @@ async function route(req, env, now, fetchImpl) {
   }
   if (["/inbox", "/results", "/tell", "/tell/me", "/tell/test"].includes(path) || path.startsWith("/idea/") || path.startsWith("/file/"))
     return tellRoute(req, env, now, fetchImpl, path, m);
-  if (path === "/calendar" || path.startsWith("/calendar/")) {
+  if (path.startsWith("/feed/"))
+    return (env.TELL && await feedAnswer(req, m, {sha256, ask: (op, body) => tellOp(env, op, {who: "worker", now, body})})) || reply(404, {error: "not found"});
+  if (path === "/feed" || path === "/calendar" || path.startsWith("/calendar/")) {
     if (!env.TELL) return reply(404, {error: "not found"});
     const as = await caller(req, env);
     return calendarRoute(req, path, m, {ask: (op, body = null) => tellOp(env, op, {...as, now, body}), reply, headers: HEADERS});
