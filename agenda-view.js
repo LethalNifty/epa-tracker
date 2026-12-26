@@ -13,9 +13,9 @@ const agHeading = iso => { const t = agToday();
 // One row of a day: the time, a dot in its colour, what it is and a line under it.
 function agRowHTML(r) {
   const time = r.from || (r.allDay ? "All day" : "");
-  const sub = r.k === "work" ? `until ${r.to}` : r.k === "ev" ? [r.to ? `until ${r.to}` : r.more ? "continues tomorrow" : "", r.sub].filter(Boolean).join(" · ")
+  const sub = r.k === "work" ? `until ${r.to}` : r.k === "ev" ? agJoin(r, [r.to ? `until ${r.to}` : r.more ? "continues tomorrow" : "", r.sub])
     : r.k === "all" ? agAllWords(r) : r.k === "todo" ? [r.done ? "Done" : "To-do", r.sub].filter(Boolean).join(" · ") : r.sub;
-  const inner = `<span class="ct">${time}</span><i class="cdot"></i><span class="cm"><b>${esc(r.t)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</span>`;
+  const inner = `<span class="ct">${time}</span><i class="cdot"></i><span class="cm"><b>${agTag(r)}${esc(r.t)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</span>`;
   const cls = `ag-row k-${r.k}${r.c ? " c-" + r.c : ""}${r.off ? " off" : ""}${r.done ? " done" : ""}`;
   if (r.k === "ev" || r.k === "all" || r.k === "todo") return `<button class="${cls}" ${agOpens(r)}>${inner}</button>`;
   if (r.k === "call") return `<button class="${cls}" data-action="agcall">${inner}</button>`;
@@ -24,9 +24,13 @@ function agRowHTML(r) {
 }
 // Its thing, and the day of it for one that repeats: for a tap that opens it, or ticks it.
 const agThis = r => `data-id="${esc(r.id)}"${r.on ? ` data-on="${r.on}"` : ""}`;
-const agOpens = r => `data-action="agopen" ${agThis(r)}`;
+// One of the iPhone's (ph) is only looked at. It says so on a tag, where there's
+// room for one, and its line is its time and its calendar.
+const agOpens = r => `data-action="${r.ph ? "ipcopen" : "agopen"}" ${agThis(r)}`;
+const agTag = r => r.ph ? `<i class="ag-tag">iPhone</i>` : "";
+const agJoin = (r, parts) => parts.filter(Boolean).join(r.ph ? ", " : " · ");
 // What an all-day event says for itself: away or not, until when, and its note.
-const agAllWords = r => [r.last ? (r.away ? "Away until " : "Until ") + agDayWords(r.last) : r.away ? "Away" : "All day", r.sub].filter(Boolean).join(" · ");
+const agAllWords = r => agJoin(r, [r.last ? (r.away ? "Away until " : "Until ") + agDayWords(r.last) : r.away ? "Away" : "All day", r.sub]);
 // A day's rows in a card; today's carry a line at the time it is now.
 function agListHTML(iso, ctx) {
   const rows = agDay(iso, ctx), hol = rows.filter(r => r.k === "hol"), rest = rows.filter(r => r.k !== "hol");
@@ -98,7 +102,8 @@ function agUnderHTML(rows) {
   return `<span class="ag-un">${bars}</span><span class="ag-dots">${dots}</span>`;
 }
 
-// said, in all three: the Just added card, between the row of days and what's on.
+// said, in all three, between the row of days and what's on: the Just added
+// card, and a word when the iPhone's events are old.
 function agDayViewHTML(ctx, said = "") {
   const mon = agMonday(agSel);
   let strip = "";
@@ -109,7 +114,7 @@ function agDayViewHTML(ctx, said = "") {
 // call from midnight to midnight, and the day's to-dos, each with its tick.
 function agTopRowsHTML(rows) {
   return rows.map(r => r.k === "hol" ? `<div class="ag-all k-hol"><b>${esc(r.t)}</b></div>`
-    : r.k === "all" ? `<button class="ag-all c-${r.c || "pers"}" ${agOpens(r)}><b>${esc(r.t)}</b><span>${esc(agAllWords(r))}</span>` + (r.away ? `<span>No work hours, EPA brief or reading</span>` : "") + `</button>`
+    : r.k === "all" ? `<button class="ag-all c-${r.c || "pers"}" ${agOpens(r)}><b>${agTag(r)}${esc(r.t)}</b><span>${esc(agAllWords(r))}</span>` + (r.away ? `<span>No work hours, EPA brief or reading</span>` : "") + `</button>`
     : r.k === "call" && r.allDay ? `<button class="ag-all k-call" data-action="agcall"><b>On call all day</b><span>${esc(r.sub)}</span></button>` : "").join("") +
     rows.filter(r => r.k === "todo").map(agTickHTML).join("");
 }
@@ -264,41 +269,43 @@ function agColHTML(iso, rows, g) {
 }
 
 // Overlaps: one that starts half an hour or more after another lies over it,
-// set in; ones that start within half an hour of each other sit side by side.
+// set in; ones that start within half an hour of each other sit side by side,
+// and the next to join them takes the first column that's free by then.
 function agLanes(list) {
   list.sort((p, q) => p.a - q.a || q.b - p.b);
-  const placed = [];
+  const placed = [], rows = new Map();
   for (const x of list) {
-    const over = placed.filter(y => y.b > x.a && y.a < x.b);
+    const over = placed.filter(y => y.b > x.a && y.a < x.b), near = over.find(y => x.a - y.a < 30), row = near ? rows.get(near) : [];
     x.col = 0; x.cols = 1; x.ind = 0; x.top = false;
-    if (over.length && over.every(y => x.a - y.a >= 30)) { x.ind = Math.max(...over.map(y => y.ind)) + 1; x.top = true; }
-    else if (over.length) {
-      const sib = over.filter(y => x.a - y.a < 30), group = sib.concat(x);
-      group.forEach((y, i) => { y.col = i; y.cols = group.length; y.ind = sib[0].ind; });
-    }
-    placed.push(x);
+    if (near) {
+      while (row.some(y => y.col === x.col && over.includes(y))) x.col++;
+      x.ind = near.ind; x.top = near.top;
+      const cols = Math.max(near.cols, x.col + 1);
+      for (const y of [...row, x]) y.cols = cols;
+    } else if (over.length) { x.ind = Math.max(...over.map(y => y.ind)) + 1; x.top = true; }
+    row.push(x); rows.set(x, row); placed.push(x);
   }
 }
 
 // A block's name: yours as you wrote it; reading's pages in Day, just the word over 3 days.
 const agBlockName = (r, n) => r.k !== "read" || r.done ? r.t : n > 1 ? "Reading" : "Read " + r.t.replace(" · ", ", ");
 // One block: its name and its time, on one line when that's all there's room
-// for, and in Day a bell with how many alerts it has. Over 3 days the name
-// comes first: its time goes when both don't fit.
+// for, and in Day a bell with how many alerts it has, or the iPhone's tag. Over 3
+// days the name comes first: its time goes when both don't fit.
 function agBlockHTML(x, g) {
   const r = x.r, day = g.n === 1, top = g.px(x.a) + 1, h = g.px(x.b) - g.px(x.a) - 2, room = g.px(x.free) - g.px(x.a) - 2, ind = x.ind * (day ? 28 : 12);
   const left = `calc(${ind}px + ${x.col} * (100% - ${ind}px - 2px) / ${x.cols} + 2px)`, width = `calc((100% - ${ind}px - 2px) / ${x.cols} - 2px)`;
-  const read = r.k === "read", time = r.cont ? "" : r.from + (r.to && !r.more ? " to " + r.to : ""), title = agBlockName(r, g.n), sub = read && day && r.sub ? time + " · " + r.sub : time;
+  const read = r.k === "read", time = r.cont ? "" : r.from + (r.to && !r.more ? " to " + r.to : ""), title = agBlockName(r, g.n), sub = day && r.sub && (read || r.ph) ? agJoin(r, [time, r.sub]) : time;
   // The room its words have, on the narrowest iPhone, in letters.
-  const half = !day && x.cols > 1, al = day && r.k === "ev" && x.cols === 1 ? agAlertCount(r.id) : 0;
-  const wide = ((day ? 304 : 102) - ind) / x.cols - (day ? 26 : half ? 9 : 15) - (al ? 32 : 0), per = day ? 7.7 : half ? 6.1 : 6.8, row = day ? 19 : half ? 15 : 16;
+  const half = !day && x.cols > 1, al = day && r.k === "ev" && x.cols === 1 ? agAlertCount(r.id) : 0, tag = day && x.cols === 1 ? agTag(r) : "";
+  const wide = ((day ? 304 : 102) - ind) / x.cols - (day ? 26 : half ? 9 : 15) - (al ? 32 : tag ? 56 : 0), per = day ? 7.7 : half ? 6.1 : 6.8, row = day ? 19 : half ? 15 : 16;
   const one = day && room < 40, need = agLinesFor(title, Math.max(4, Math.floor(wide / per)));
   const timed = !half && sub && !one && room - (day ? 5 : 7) >= Math.min(need, 2) * row + 16, lines = one ? 1 : Math.max(1, Math.floor((room - 5 - (timed ? 16 : 0)) / row));
   const spare = wide - title.length * per, short = !one ? "" : spare >= 104 ? time : spare >= 48 ? r.from || "" : "";
-  const cls = `ag-ev k-${r.k} c-${read ? "read" : r.c || "pers"}${r.done ? " done" : ""}${one ? " one" : ""}${half ? " half" : ""}${al ? " bell" : ""}${x.top ? " over" : ""}`;
+  const cls = `ag-ev k-${r.k} c-${read ? "read" : r.c || "pers"}${r.done ? " done" : ""}${one ? " one" : ""}${half ? " half" : ""}${al ? " bell" : tag ? " tagged" : ""}${x.top ? " over" : ""}`;
   return `<button class="${cls}" ${read ? `data-action="agstudy"` : agOpens(r)} style="top:${top}px;height:${h}px;left:${left};width:${width};--l:${lines}">` +
     `<b>${esc(title)}</b>${timed || short ? `<span>${esc(timed ? sub : short)}</span>` : ""}` +
-    (al ? `<i class="ag-bell" aria-label="${al} alert${al === 1 ? "" : "s"}">${ic("bell")}${al}</i>` : "") + `</button>`;
+    (al ? `<i class="ag-bell" aria-label="${al} alert${al === 1 ? "" : "s"}">${ic("bell")}${al}</i>` : tag) + `</button>`;
 }
 // How many lines a name takes at n letters a line.
 function agLinesFor(t, n) {
@@ -344,12 +351,13 @@ const agBack = away => away > 600000 && agOpened();
 function viewAgenda() {
   agFollow();
   if (!agMonth) agMonth = agSel.slice(0, 7);
-  const sh = agShown(), blk = blockFor(agDate(agSel)), ctx = agCtx(), said = FELLOWS ? "" : tellCardHTML(1), seg = (v, label) =>
+  const sh = agShown(), blk = blockFor(agDate(agSel)), ctx = agCtx(), said = FELLOWS ? "" : tellCardHTML(1) + cinOldHTML(), seg = (v, label) =>
     `<button class="${agView === v ? "on" : ""}" data-action="agview" data-view="${v}"${agView === v ? ` aria-current="page"` : ""}>${label}</button>`;
+  const body = (agView === "m" ? agMonthHTML : agView === "w" ? agWeekHTML : agDayViewHTML)(ctx, said);
   return `<header class="ph ag-ph"><p class="eyebrow">${blk ? `Block ${blk.num} · ${esc(blk.name)}` : "GI Hub"}</p>` +
     `<div class="ag-hd"><h1 class="title${sh.t.length > 11 ? " long" : ""}">${esc(sh.t)}</h1><div class="ag-tops">${agTodayBtn(sh.here)}${agAddBtn()}</div></div></header>` +
     `<div class="segtabs three ag-seg" role="group" aria-label="Agenda views">${seg("d", "Day")}${seg("w", "Week")}${seg("m", "Month")}</div>` +
-    (agView === "m" ? agMonthHTML : agView === "w" ? agWeekHTML : agDayViewHTML)(ctx, said) + agNotesHTML() +
+    body + (FELLOWS ? "" : cinCapHTML(body)) + agNotesHTML() +
     `<section class="sec"><div class="card ag-links">` +
     `<button class="ag-link" data-action="agfilepick">${ic("download")}<span><b>Add from file</b><span>An invite or a calendar export (.ics)</span></span></button>` +
     `<button class="ag-link" data-action="agusual">${ic("clock")}<span><b>Your usual week</b><span>The work hours shown on each day</span></span></button>` +

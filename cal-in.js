@@ -14,8 +14,10 @@
 
 const CIN_STORE = "gi-cal-in-v1", CIN_KEEP = 31 * 864e5;
 
-// cinKept: what's kept. cinErr: why turning it on or off didn't work, for Settings.
-let cinKept = null, cinErr = null;
+// cinKept: what's kept. cinErr: why turning it on or off didn't work, for
+// Settings. cinAsked: the sender has said, since GI Hub opened, whether there's a
+// newer copy. cinSheet: the one open to look at.
+let cinKept = null, cinErr = null, cinAsked = false, cinSheet = null;
 const cinFine = x => !!x && typeof x.t === "string" && typeof x.c === "string" &&
   (x.d ? agValidIso(x.d) && agValidIso(x.d2) && x.d2 >= x.d : Number.isFinite(x.s) && Number.isFinite(x.e) && x.e >= x.s);
 const cinWhy = e => e && typeof e.why === "string" && Number.isFinite(e.at) ? {at: e.at, why: e.why} : null;
@@ -54,7 +56,7 @@ function cinTurnOff() {
 }
 // The sender has dropped its part (here, or with Tell GI Hub or reminders turned off): so does the phone.
 function cinDrop() {
-  cinKept = null; cinErr = null;
+  cinKept = null; cinErr = null; cinSheet = null;
   try { localStorage.removeItem(CIN_STORE); } catch (e) {}
 }
 
@@ -80,13 +82,14 @@ function cinTake(copy) {
 async function cinPick(cal) {
   const k = cinLoad();
   if (!k.on || !cal) return false;
-  const was = JSON.stringify([k.id, k.err]);
+  const was = JSON.stringify([k.id, k.err]) + cinOldHTML();
+  cinAsked = true;
   k.err = cinWhy(cal.err);
   if (cal.id && cal.id !== k.id) {
     const r = await alertsAsk("GET", "/calendar");
     if (r.status === 200 && r.data && Array.isArray(r.data.items)) cinTake(r.data);
   }
-  const news = was !== JSON.stringify([k.id, k.err]), safe = cinSave();
+  const news = was !== JSON.stringify([k.id, k.err]) + cinOldHTML(), safe = cinSave();
   if (safe && cal.id && cal.id === k.id) await alertsAsk("DELETE", "/calendar/" + cal.id);
   return news;
 }
@@ -117,4 +120,42 @@ function cinRows(iso, own) {
     if (cinShown(x.c) && !had.has(name(r.t, r.from))) out.push(r);
   });
   return out;
+}
+
+// ---- On screen --------------------------------------------------------------------------------------------
+// When something was copied: "today at 12:00", "yesterday at 17:00", "Thu 24 Dec at 17:00".
+function cinWhen(t) {
+  const d = fmtDate(new Date(t)), today = fmtDate(new Date(callNow()));
+  return (d === today ? "today" : d === agAddDays(today, -1) ? "yesterday" : tellDay(d)) + " at " + agHM(t);
+}
+// Under Agenda, when one of them is in what's drawn (html).
+const cinCapHTML = html => /\bc-ph\b/.test(html) ? `<p class="ipc-cap">White outlines are events from your iPhone, copied ${cinWhen(cinLoad().at)}.</p>` : "";
+// The shortcut run from here, by its name.
+const CIN_RUN = "shortcuts://run-shortcut?name=Calendar%20to%20GI%20Hub", CIN_OLD = 864e5;
+// At the top of Agenda once the last copy is over a day old: it hasn't run by
+// itself, or came to nothing. Said only when the sender has none newer.
+function cinOldHTML() {
+  const k = cinLoad();
+  if (!k.on || !k.at || !cinAsked || callNow() - k.at <= CIN_OLD) return "";
+  return `<div class="card ipc-old"><p>Your iPhone's events were last copied ${cinWhen(k.at)}.${k.err ? " " + esc(k.err.why) : ""}</p><a class="btn" href="${CIN_RUN}">Copy now</a></div>`;
+}
+// One of them, to look at: its days and times (said as tell.js says GI Hub's own),
+// its calendar, and the iPhone's Calendar opened on its day.
+function cinSheetHTML() {
+  const x = cinSheet, day = t => fmtDate(new Date(t)), fresh = agSheetFresh ? " fresh" : "";
+  const when = tellSpan(x.d ? {d: x.d, d2: x.d2 > x.d ? x.d2 : null} : {d: day(x.s), d2: day(x.e) > day(x.s) ? day(x.e) : null, s: agHM(x.s), e: x.e > x.s ? agHM(x.e) : null}, callNow());
+  return `<div class="scrim${fresh}" data-action="ipcclose"></div><div class="sheet ipcsheet${fresh}" role="dialog" aria-modal="true" aria-label="From your iPhone">` +
+    `<div class="grab"></div><div class="shead"><b>From your iPhone</b><button class="iconbtn" data-action="ipcclose" aria-label="Close">${ic("x")}</button></div>` +
+    `<b class="ipc-name">${esc(x.t)}</b><p>${esc(when)}</p>${x.c ? `<p>${esc(x.c)}</p>` : ""}` +
+    `<p class="ssub">It's from your iPhone, so change it there. GI Hub has it at the next copy.</p>` +
+    // calshow: takes a moment as seconds since 2001.
+    `<div class="sactions"><a class="btn primary" href="calshow:${Math.floor((x.d ? agStamp(x.d, "12:00") : x.s) / 1000) - 978307200}">Open Calendar</a></div></div>`;
+}
+
+// ---- Taps ---------------------------------------------------------------------------------------------------
+// Every ipc* action. Returns false when it redraws by itself.
+function ipcDispatch(act, d) {
+  if (act === "ipcopen") { cinSheet = cinLoad().items[+String(d.id).slice(1)] || null; agSheetFresh = !!cinSheet; }
+  else if (act === "ipcclose") cinSheet = null;
+  return true;
 }

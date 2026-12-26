@@ -1186,7 +1186,7 @@ function render() {
     html = `<main class="page${enterNext ? " enter" : ""}${liveStackClass()}${setup ? " felsetup" : ""}">${body}</main>` + (setup ? "" : navHTML(p === "epa" || p === "call" ? route.from : p)) +
       (sheet && plusShows("e") ? sheetHTML() : "") + (studySheet ? studySheetHTML() : "") + (scopeSheet && plusShows("c") ? scopeSheetHTML() : "") +
       (scopePick ? scopePickHTML() : "") + (pearlSheet && plusShows("p") ? pearlSheetHTML() : "") + (!FELLOWS && tellSheet && plusShows("t") ? tellSheetHTML() : "") + (setSheet ? setSheetHTML() : "") +
-      (reviewSheet ? reviewSheetHTML() : "") + (workSheet ? workSheetHTML() : "") + (agSheet ? agSheetHTML() : "") + (agUsual ? agUsualHTML() : "") + (agReq ? agReqHTML() : "") +
+      (reviewSheet ? reviewSheetHTML() : "") + (workSheet ? workSheetHTML() : "") + (agSheet ? agSheetHTML() : "") + (agUsual ? agUsualHTML() : "") + (agReq ? agReqHTML() : "") + (!FELLOWS && cinSheet ? cinSheetHTML() : "") +
       (!FELLOWS && route.rostPic ? rosterPicHTML() : "") + (!FELLOWS && cardsUp ? cardsUpHTML() : "") + (toast ? toastHTML() : "");
   } catch (err) {
     console.error(err);
@@ -1233,7 +1233,7 @@ function holdPage(on) {
 // the app, the library or the questions arriving, the call clock) while one is
 // open: see quietRedraw.
 const sheetsUp = () => [sheet, studySheet, scopeSheet, scopePick, pearlSheet, setSheet, reviewSheet, workSheet, agSheet, agUsual, agReq,
-  !FELLOWS && tellSheet, !FELLOWS && route.rostPic, !FELLOWS && cardsUp, !FELLOWS && cardsForm].filter(Boolean).length;
+  !FELLOWS && tellSheet, !FELLOWS && cinSheet, !FELLOWS && route.rostPic, !FELLOWS && cardsUp, !FELLOWS && cardsForm].filter(Boolean).length;
 const anySheet = () => sheetsUp() > 0;
 // A field has the keyboard: a redraw rebuilds the field, which drops the
 // keyboard and stops dictation mid-sentence.
@@ -1249,7 +1249,7 @@ function quietRedraw(setOk) {
 function closeSheets() {
   sheet = null; sheetError = null; studySheet = null; scopeSheet = null; scopePick = null; pearlSheet = null; setSheet = null; reviewSheet = null; workSheet = null;
   agSheet = null; agUsual = null; agReq = null;
-  if (!FELLOWS) { tellSheet = null; route.rostPic = null; cardsClose(); }
+  if (!FELLOWS) { tellSheet = null; cinSheet = null; route.rostPic = null; cardsClose(); }
 }
 // Redrawing replaces every sheet, so each keeps where it was scrolled to; one
 // just opened (fresh) starts at its top, and a different sheet in the same
@@ -1305,6 +1305,7 @@ function dispatch(act, d) {
   if (act.startsWith("fel")) { if (felDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
   if (act.startsWith("set")) { if (setDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
   if (act.startsWith("tel")) { if (!FELLOWS && tellDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
+  if (act.startsWith("ipc")) { if (!FELLOWS && ipcDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
   if (act.startsWith("rost")) { if (!FELLOWS && rosterDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
   if (act.startsWith("cards")) { if (!FELLOWS && cardsDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
   if (act.startsWith("bk")) { if (!FELLOWS && bkDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }

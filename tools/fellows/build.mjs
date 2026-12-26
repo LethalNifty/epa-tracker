@@ -52,10 +52,10 @@ html = must(html, /<meta name="description" content="[^"]*">/.exec(html)?.[0] ??
   `<meta name="description" content="${DESCRIPTION}">\n<meta name="robots" content="noindex, nofollow">`, "the description");
 fs.writeFileSync(path.join(OUT, "index.html"), html);
 
-// Nothing of the owner's list of codes, backup card, Tell GI Hub or call roster reaches the
+// Nothing of the owner's list of codes, backup card, Tell GI Hub, iPhone calendar or call roster reaches the
 // fellows, not even its styles: each block from its heading comment to the next blank line.
 let css = read("app.css");
-for (const head of ["Fellows' codes", "Cloud backup", "Tell GI Hub", "Call roster", "Cards in Study"]) {
+for (const head of ["Fellows' codes", "Cloud backup", "Tell GI Hub", "iPhone Calendar", "Call roster", "Cards in Study"]) {
   const block = new RegExp(`/\\* ${head} [^*]*\\*/\\n[\\s\\S]*?\\n\\n`).exec(css);
   css = must(css, block ? block[0] : "/* " + head, "", `the ${head} styles in app.css`);
 }

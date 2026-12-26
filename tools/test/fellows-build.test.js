@@ -43,7 +43,7 @@ test("the fellows' build: every cached file, the switch before any script, no st
     assert.doesNotMatch(html, /cards(-view)?\.js/);
     // Not even the styles for the owner's list of codes.
     const css = fs.readFileSync(path.join(out, "app.css"), "utf8");
-    assert.doesNotMatch(css, /Fellows' codes|\.watch|Cloud backup|\.cbk|Tell GI Hub|\.tell|Call roster|\.rost-|\.rostview|Cards in Study|\.cdup|\.cdcard/);
+    assert.doesNotMatch(css, /Fellows' codes|\.watch|Cloud backup|\.cbk|Tell GI Hub|\.tell|iPhone Calendar|\.c-ph|\.ag-tag|\.ipc|Call roster|\.rost-|\.rostview|Cards in Study|\.cdup|\.cdcard/);
     assert.match(css, /\.pick \.pn/, "the rest of the stylesheet is still there");
     // No file in the build carries the owner's admin: the fellows' site address it
     // asks, the saved key, the hidden owner path, the key field or the codes list.

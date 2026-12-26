@@ -343,6 +343,28 @@ test("Week: a day away fills its strip in its colour, with no work hours; a holi
   assert.deepEqual([w[2].lines, w[2].strip], [[["Away", "Toronto"]], [["all c-trav", 0, 100]]]);
 });
 
+test("Day: with several at once, no name is ever under another one", () => {
+  const h = load({today: "2026-10-27"});
+  const lay = sets => h.val(`${JSON.stringify(sets)}.map(l => { l = l.map(([a, b]) => ({a, b})); agLanes(l); return l; })`);
+  const cols = l => lay([l])[0].map(x => [x.col, x.cols, x.ind, x.top]);
+  // 12:00, 12:15 and 12:30, each on for an hour: three columns.
+  assert.deepEqual(cols([[720, 780], [735, 795], [750, 810]]), [[0, 3, 0, false], [1, 3, 0, false], [2, 3, 0, false]]);
+  // The first is over by the third, which takes its column.
+  assert.deepEqual(cols([[720, 750], [735, 780], [760, 800]]), [[0, 2, 0, false], [1, 2, 0, false], [0, 2, 0, false]]);
+  // Two that lie over a longer one are both marked as over it.
+  assert.deepEqual(cols([[720, 840], [765, 810], [780, 825]]), [[0, 1, 0, false], [0, 2, 1, true], [1, 2, 1, true]]);
+  // And whatever the day: two that share room start half an hour apart or more.
+  let n = 7;
+  const rnd = k => (n = n * 48271 % 2147483647) % k, sets = [];
+  for (let i = 0; i < 3000; i++) sets.push(Array.from({length: 2 + rnd(6)}, () => { const a = 480 + 5 * rnd(60); return [a, a + 32 + 5 * rnd(40)]; }));
+  const room = x => { const in0 = x.ind * 28, w = (304 - in0) / x.cols; return [in0 + x.col * w, in0 + (x.col + 1) * w]; };
+  for (const l of lay(sets)) for (const x of l) for (const y of l) {
+    if (x === y || y.a < x.a || y.a >= x.b || (y.a === x.a && l.indexOf(y) < l.indexOf(x))) continue;
+    const [p, q] = room(x), [r, t] = room(y);
+    if (r < q - .01 && t > p + .01) assert.ok(y.a - x.a >= 30, JSON.stringify(l));
+  }
+});
+
 test("Week: 3 days from the chosen one, side by side, what has the whole day as bars over them", () => {
   const h = agenda("2026-10-27", [ev("a1", "Dentist", "2026-10-29", "16:30", "17:30"), ev("a2", "Conference", "2026-10-28", null, null, {d2: "2026-10-30", c: "work"}), ev("a3", "Toronto", "2026-10-27", null, null, {c: "trav", away: true})], {call: true});
   h.run(`agAdd({t: "Reply", d: "2026-10-28", s: "09:00", todo: {q: "", tom: 0, done: null}})`);

@@ -1673,6 +1673,29 @@ html.titled .topbar .ag-tod, html.titled .topbar .ag-add { opacity: 1; visibilit
 .c-soc { --k: var(--kc-soc); }
 .c-trav { --k: var(--kc-trav); }
 .c-read { --k: var(--kc-read); }
+
+/* iPhone Calendar (cal-in.js, the full app only): its events are outlines in
+   white, with a tag where there's room for one; dates have it as a white dot or bar. */
+.c-ph { --k: var(--wli); --ph: rgba(217, 232, 255, .55); }
+.ag-tag { float: right; margin: 1px 0 0 8px; padding: 1px 8px; border-radius: 8px; font-style: normal; font-size: 13px; line-height: 18px; font-weight: 560;
+  color: #14203a; background: var(--wli); }
+.ag-ev .ag-tag { position: absolute; top: 4px; right: 5px; margin: 0; }
+.ag-ev.one .ag-tag { top: 3px; }
+.ag-ev.tagged { padding-right: 68px; }
+.ag-ev.c-ph, .ag-all.c-ph, .ag-bar.c-ph { background: var(--solid); box-shadow: inset 0 0 0 1.5px var(--ph); }
+.ag-ev.c-ph.over { box-shadow: inset 0 0 0 1.5px var(--ph), 0 0 0 2px var(--field); }
+.ag-hrs .ev.c-ph, .ag-hrs .all.c-ph { background: none; box-shadow: inset 0 0 0 1.5px var(--k); }
+.ag-hrs .all.c-ph { box-shadow: inset 0 0 0 1.5px var(--ph); }
+.ag-ln.c-ph i, .ag-row.c-ph .cdot { border-radius: 3px; background: none; box-shadow: inset 0 0 0 1.5px var(--k); }
+.ipc-cap { margin: 16px 2px 0; font-size: 14px; line-height: 1.4; color: var(--dim); }
+.ag-grid + .ipc-cap { margin-top: 28px; }
+.ipc-old { display: flex; align-items: center; gap: 14px; margin-top: 10px; padding: 10px 10px 10px 16px; }
+.ipc-old p { flex: 1; margin: 0; font-size: 14px; line-height: 1.4; color: var(--dim); }
+.ipc-old .btn { flex: none; width: auto; min-height: 44px; padding: 0 16px; font-size: 15px; }
+.ipc-name { display: block; margin: 12px 0 6px; font-size: 21px; font-weight: 540; line-height: 1.25; overflow-wrap: anywhere; }
+.ipcsheet p:not(.ssub) { margin: 2px 0 0; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
+.ipcsheet .ssub { margin-top: 14px; }
+
 /* Agenda: notes in your words, each with Event, To-do and Delete. */
 .ag-notes { padding: 4px 14px; }
 .ag-notes .pick, .agsheet .pick { font-size: 14px; }

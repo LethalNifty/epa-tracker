@@ -280,3 +280,130 @@ test("a kept copy with something odd in it never stops GI Hub from opening", () 
     assert.deepEqual(day(h, "2026-11-10"), bad.includes("Fine") ? ["Fine all day Work"] : []);
   }
 });
+
+// ---- On screen ------------------------------------------------------------------------------------------
+// Agenda on a day, in a view: "d", "w" (7 days or 3) or "m".
+function agenda(h, iso, view = "d", days = 7) {
+  if (h.run("route.page") !== "agenda") h.click("tab", {page: "agenda"});
+  h.click("agview", {view, day: iso});
+  if (view === "w") h.click("agwd", {n: String(days)});
+  return h.html();
+}
+// The one button (or block) with this name in it, whole.
+const thing = (html, name) => html.split(/(?=<button |<div class="ag-hol)/).find(x => x.startsWith("<button") && x.slice(0, x.indexOf("</button>")).includes(name + "</b>"))?.split("</button>")[0] || "";
+const TAG = `<i class="ag-tag">iPhone</i>`;
+
+test("Day: an iPhone event is a white outline with an iPhone tag, its time and its calendar, and opens to look at", async () => {
+  const {h} = await shows([MEET, ["Coffee", "2026-11-10 08:00", "2026-11-10 08:30", ""], TRIP], [ev("a1", "Dentist", "2026-11-10", "09:30", "10:30")]);
+  const html = agenda(h, "2026-11-10"), block = thing(html, "Staff meeting");
+  assert.match(block, /^<button class="ag-ev k-ev c-ph tagged" data-action="ipcopen" data-id="p1"/);
+  assert.ok(block.includes(TAG), block);
+  assert.match(block, /<span>15:00 to 16:00, Work<\/span>/);
+  assert.match(thing(html, "Coffee"), /<span>08:00 to 08:30<\/span>/, "no calendar's name, no comma");
+  assert.doesNotMatch(thing(html, "Dentist"), /iPhone|c-ph|tagged/);
+  const trip = thing(agenda(h, "2026-11-14"), "Ski trip");
+  assert.match(trip, /^<button class="ag-all c-ph" data-action="ipcopen" data-id="p2"/);
+  assert.ok(trip.includes(`<b>${TAG}Ski trip</b><span>Until Sun 15 Nov, Family</span>`), trip);
+  assert.match(thing(agenda(h, "2026-11-15"), "Ski trip"), /<span>All day, Family<\/span>/);
+});
+
+test("where there's no room for it, the outline says it alone: side by side, and over 3 days", async () => {
+  const {h} = await shows([MEET, ["Second meeting", "2026-11-10 15:00", "2026-11-10 16:00"]]);
+  const two = agenda(h, "2026-11-10");
+  for (const name of ["Staff meeting", "Second meeting"]) assert.match(thing(two, name), /c-ph"/);
+  assert.doesNotMatch(two, /ag-tag/);
+  const three = agenda(h, "2026-11-09", "w", 3);
+  assert.match(thing(three, "Staff meeting"), /class="ag-ev k-ev c-ph half"/);
+  assert.doesNotMatch(three, /ag-tag/);
+});
+
+test("Week and Month: its mark in the lists, the hours and under the dates, and the tag on the day chosen in Month", async () => {
+  const {h} = await shows([MEET, TRIP]);
+  const wk = agenda(h, "2026-11-09", "w");
+  assert.match(wk, /<i class="ev k-ev c-ph" style=/);
+  assert.match(wk, /<button class="ag-ln k-ev c-ph" data-action="ipcopen" data-id="p0"><span>15:00<\/span><i><\/i><b>Staff meeting<\/b>/);
+  assert.match(wk, /<button class="ag-ln k-all c-ph" data-action="ipcopen" data-id="p1"><span>All day<\/span>/);
+  const mon = agenda(h, "2026-11-10", "m");
+  assert.match(mon, /<span class="ag-dots"><i class="c-ph"><\/i><\/span>/);
+  assert.match(mon, /<i class="c-ph on off" style=/);
+  assert.match(mon, new RegExp(`<button class="ag-row k-ev c-ph" data-action="ipcopen" data-id="p0">.*?<b>${TAG}Staff meeting</b><span>until 16:00, Work</span>`));
+  const three = agenda(h, "2026-11-13", "w", 3);
+  assert.match(three, /<button class="ag-bar k-all c-ph" data-action="ipcopen" data-id="p1" style="grid-column:2 \/ span 3/);
+});
+
+test("one that ends at midnight is drawn to the foot of the day", async () => {
+  const {h} = await shows([["Late show", "2026-11-12 21:00", "2026-11-13 00:00", "Family"]]);
+  const html = agenda(h, "2026-11-12"), block = thing(html, "Late show");
+  assert.match(html, />24:00<\/span>/);
+  assert.match(block, /height:166px/, "three hours of 56, less the gap");
+  assert.match(block, /<span>21:00 to 24:00, Family<\/span>/);
+});
+
+test("under the view it says what the outlines are and when they were copied, only when one is there", async () => {
+  const {h} = await shows([MEET]);
+  const cap = html => (/<p class="ipc-cap">(.*?)<\/p>/.exec(html) || [])[1];
+  assert.equal(cap(agenda(h, "2026-11-10")), "White outlines are events from your iPhone, copied today at 14:00.");
+  assert.equal(cap(agenda(h, "2026-11-23")), undefined);
+  h.setNow("2026-11-10T07:00");
+  assert.equal(cap(agenda(h, "2026-11-10", "m")), "White outlines are events from your iPhone, copied yesterday at 14:00.");
+  h.setNow("2026-11-12T07:00");
+  assert.equal(cap(agenda(h, "2026-11-10", "w")), "White outlines are events from your iPhone, copied Mon 9 Nov at 14:00.");
+  h.run(`cinShow("Work", false)`);
+  assert.equal(cap(agenda(h, "2026-11-10")), undefined);
+});
+
+test("over a day without a copy, a line at the top says so, once the sender has been asked", async () => {
+  const {c, h} = await shows([MEET]);
+  const line = html => (/<div class="card ipc-old">.*?<\/div>/.exec(html) || [""])[0];
+  // The same phone opened again two days on: nothing is said before the sender has answered.
+  const h2 = load({today: "2026-11-11", store: h.store, fetch: c.fetch});
+  h2.setNow("2026-11-11T14:10");
+  h2.run("alertsLoad()");
+  assert.equal(line(agenda(h2, "2026-11-11")), "");
+  await pick(h2, "2026-11-11T14:11");
+  const said = line(h2.html());
+  assert.match(said, /Your iPhone's events were last copied Mon 9 Nov at 14:00\./, "and it shows by itself");
+  assert.match(said, /<a class="btn" href="shortcuts:\/\/run-shortcut\?name=Calendar%20to%20GI%20Hub">Copy now<\/a>/);
+  // With the last try's reason, when there was one.
+  await copies(c, [], "2026-11-11 14:20", at(2026, 11, 11, 14, 20));
+  await pick(h2, "2026-11-11T14:21");
+  assert.match(line(h2.html()), /No events came/);
+  await copies(c, [DINNER], "2026-11-11 14:30", at(2026, 11, 11, 14, 30));
+  await pick(h2, "2026-11-11T14:31");
+  assert.equal(line(h2.html()), "");
+});
+
+test("a tap opens it to look at: when, which calendar, and that it's changed on the iPhone", async () => {
+  const {h} = await shows([["Lunch & <b>learn</b>", "2026-11-10 12:00", "2026-11-10 13:00", "Work <x>"], ["Night shift", "2026-11-12 20:00", "2026-11-13 07:00", ""], TRIP]);
+  agenda(h, "2026-11-10");
+  h.click("ipcopen", {id: "p0"});
+  const sheet = () => { const s = h.html(), i = s.indexOf('<div class="sheet ipcsheet'); return i < 0 ? "" : s.slice(i); };
+  assert.match(sheet(), /^<div class="sheet ipcsheet fresh" role="dialog" aria-modal="true" aria-label="From your iPhone">/);
+  assert.match(sheet(), /<b class="ipc-name">Lunch &amp; &lt;b&gt;learn&lt;\/b&gt;<\/b>/);
+  assert.match(sheet(), /Tue 10 Nov, 12:00 to 13:00/);
+  assert.match(sheet(), /Work &lt;x&gt;/);
+  assert.match(sheet(), /It's from your iPhone, so change it there\. GI Hub has it at the next copy\./);
+  assert.match(sheet(), new RegExp(`<a class="btn primary" href="calshow:${at(2026, 11, 10, 12) / 1000 - 978307200}">Open Calendar</a>`));
+  // A name with markup in it stays words, wherever it's drawn.
+  assert.doesNotMatch(h.html(), /<b>learn<\/b>|<x>/);
+  // While it's up nothing redraws under it, and a tapped reminder closes it.
+  assert.equal(h.val("quietRedraw()"), false);
+  h.click("ipcclose");
+  assert.equal(sheet(), "");
+  h.click("ipcopen", {id: "p1"});
+  assert.match(sheet(), /Thu 12 Nov, 20:00 to 07:00/);
+  h.run("closeSheets(); render()");
+  assert.equal(sheet(), "");
+  h.click("ipcopen", {id: "p2"});
+  assert.match(sheet(), /Fri 13 Nov to Sun 15 Nov/);
+  h.click("ipcclose");
+  // One that's gone since the page was drawn.
+  h.click("ipcopen", {id: "p9"});
+  assert.equal(sheet(), "");
+});
+
+test("with it off, nothing of it is on any view", async () => {
+  const {h} = await tellPhone([ev("a1", "Dentist", "2026-11-10", "09:30", "10:30"), ev("a2", "Florida", "2026-11-13", null, null, {d2: "2026-11-15", away: true})]);
+  for (const [view, days] of [["d"], ["w", 7], ["w", 3], ["m"]]) for (const iso of ["2026-11-10", "2026-11-14"])
+    assert.doesNotMatch(agenda(h, iso, view, days), /iPhone|c-ph|ipc|ag-tag|tagged/, view + iso);
+});
