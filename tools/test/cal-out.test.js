@@ -355,6 +355,18 @@ test("Settings: on, the address by its last letters with Copy, how to add it, an
   assert.equal(h.html().includes(addr), false);
 });
 
+test("Settings: Copied is said of the address that was copied, not of a new one made right after", async () => {
+  const {h} = await shares();
+  h.ctx.navigator.clipboard = {writeText: async () => {}};
+  h.click("ipccopy");
+  await new Promise(r => setImmediate(r));
+  assert.match(card(h), /data-action="ipccopy">Copied</);
+  h.click("ipcnew");
+  assert.match(card(h), /data-action="ipccopy">Copy</);
+  await settle(h);
+  assert.match(card(h), /data-action="ipccopy">Copy</);
+});
+
 test("Settings: New address asks first; while it waits for signal it says which one works", async () => {
   const {c, h, addr} = await shares();
   h.run("confirm = () => false");
