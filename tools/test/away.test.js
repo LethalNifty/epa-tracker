@@ -64,3 +64,48 @@ test("the nights you're away, for Study: midnight to midnight, each time one rep
   const y = phone([trip({rep: "y"})]).val("agAwayNights()");
   assert.deepEqual(y.map(x => new Date(x.s).getFullYear()), [2027, 2028]);
 });
+
+// ---- In Study ------------------------------------------------------------------------------------
+const reader = (items, today = "2027-01-05") => phone(items, today, {study: {log: {"2026-12-30": 74}, q: {}, pauses: []}});
+const night = (h, d, pauses = []) => h.val(`studyNightKind(agDate("${d}"), studyStretchList(), ${JSON.stringify(pauses)})`);
+
+test("a night away is a night off, a Thursday too; a pause, call and a night shift say so first", () => {
+  const h = reader([trip({d: "2027-01-14"}), {id: "ashift0001", t: "ICU night shift", d: "2027-01-17", d2: "2027-01-18", s: "16:00", e: "08:00", c: "work"}]);
+  h.run(`CallStore.state.shifts = {a: {uid: "a", s: new Date(2027, 0, 16, 17).getTime(), e: new Date(2027, 0, 17, 8).getTime(), so: null,
+    hsc: {att: "Attending A", res: null}, stb: {att: "Attending B", res: null}}};`);
+  assert.deepEqual(["2027-01-13", "2027-01-14", "2027-01-15", "2027-01-16", "2027-01-17", "2027-01-18", "2027-01-19"].map(d => night(h, d)),
+    ["read", "away", "away", "call", "shift", "away", "read"]);
+  assert.equal(night(h, "2027-01-15", [{a: "2027-01-15", b: "2027-01-15"}]), "pause");
+});
+
+test("days away move the finish date, never the pages of a night, and never pass for call", () => {
+  const without = reader([]), h = reader([trip()]);
+  const nights = p => p.val(`studyAhead(getToday(), Store.state.study, studyStretchList(), {until: agDate("2027-01-25")}).map(n => [fmtDate(n.day), n.to - n.from])`);
+  const days = p => nights(p).map(n => n[0]);
+  assert.deepEqual(days(without).filter(d => !days(h).includes(d)), ["2027-01-15", "2027-01-16", "2027-01-17", "2027-01-18"]);
+  assert.ok(nights(h).every(n => n[1] <= 4), "no night takes on a missed one's pages");
+  const finish = p => p.val(`fmtDate(studyFinish(getToday(), Store.state.study, studyStretchList()).date)`);
+  assert.ok(finish(h) > finish(without), finish(h) + " after " + finish(without));
+  assert.deepEqual(h.val("studyCallHorizon(studyStretchList())"), without.val("studyCallHorizon(studyStretchList())"));
+});
+
+test("Study, its Nights and Week say you're away; the reminder's words do too", () => {
+  const h = reader([trip()], "2027-01-16");
+  h.click("tab", {page: "study"});
+  let html = h.html();
+  assert.match(html, /<div class="sm-title">You're away tonight\.<\/div>/);
+  assert.match(html, /Next reading night · Tue 19 Jan/);
+  assert.match(html, /<div class="ng k-away s-today" title="Sat 16 Jan"><span class="ng-d">16<\/span><span class="ng-call"><\/span><\/div>/);
+  assert.match(html, /<span><i class="lg away"><\/i>Away<\/span>/);
+  assert.match(html, /every night but Thursday; call nights, night shifts and days away are skipped\./);
+  h.click("tab", {page: "week"});
+  assert.match(h.html(), /<span class="mono">Tonight<\/span><b>Night off<\/b>/);
+  const brief = h.val("remindBrief(callNow())");
+  assert.equal(brief.study.nights[0].kind, "away");
+  assert.deepEqual(h.val(`(n => [n.title, n.body.slice(0, 14)])(noticeFor({kind: "study"}, ${JSON.stringify(brief)}, callNow()))`), ["No reading tonight", "Next: Tue, pp."]);
+  // Nobody away, no key for it.
+  const g = reader([], "2027-01-16");
+  g.click("tab", {page: "study"});
+  html = g.html();
+  assert.doesNotMatch(html, /lg away|You're away/);
+});

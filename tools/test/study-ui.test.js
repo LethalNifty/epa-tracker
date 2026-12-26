@@ -121,7 +121,7 @@ test("a night shift in Agenda is a night off: Study, its Nights, the day in Agen
   assert.match(h.html(), /You're on shift tonight\./);
   assert.match(h.html(), /<div class="ng k-shift s-today" title="Sat 2 Jan"><span class="ng-d">2<\/span><span class="ng-call"><\/span><\/div>/);
   assert.match(h.html(), /<span><i class="lg shift"><\/i>Shift<\/span>/);
-  assert.match(h.html(), /every night but Thursday; call nights and night shifts are skipped\./);
+  assert.match(h.html(), /every night but Thursday; call nights, night shifts and days away are skipped\./);
   const row = h.val(`agDay("2027-01-02").find(r => r.k === "read")`);
   assert.deepEqual([row.t, row.sub, row.off], ["No reading tonight", "On shift", true]);
   // The brief, for a notification worded without the app open.
@@ -305,7 +305,7 @@ test("Tonight's footer gives the book and the finish date, never ahead or behind
   const html = study("2026-12-02", withStudy({"2026-10-19": 39})).html();
   assert.match(html, /<div class="ov mono sm-foot"><span>39 of 460 pages<\/span><span class="ok">Finish [A-Z][a-z]{2} \d{1,2}<\/span><\/div>/);
   assert.doesNotMatch(html, /behind|ahead|On plan/);
-  assert.match(html, /Reading nights are every night but Thursday; call nights and night shifts are skipped\. Reading extra on any night moves the finish date up\./);
+  assert.match(html, /Reading nights are every night but Thursday; call nights, night shifts and days away are skipped\. Reading extra on any night moves the finish date up\./);
 });
 
 test("a night not read is just past in the grid", () => {

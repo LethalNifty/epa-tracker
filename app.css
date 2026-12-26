@@ -2068,6 +2068,8 @@ input[type=date]::-webkit-date-and-time-value, .lbl > input[type=time]::-webkit-
 .ng-call { width: 12px; height: 2px; margin-top: 4px; border-radius: 1px; background: var(--wli); box-shadow: 0 0 6px rgba(217, 232, 255, .5); }
 .ng.k-shift { background: color-mix(in srgb, var(--kc-work) 14%, transparent); }
 .ng.k-shift .ng-call { background: var(--kc-work); box-shadow: 0 0 6px color-mix(in srgb, var(--kc-work) 50%, transparent); }
+.ng.k-away { background: color-mix(in srgb, var(--kc-trav) 12%, transparent); }
+.ng.k-away .ng-call { background: var(--kc-trav); box-shadow: 0 0 6px color-mix(in srgb, var(--kc-trav) 50%, transparent); }
 .ng.k-pause { background: repeating-linear-gradient(135deg, rgba(179, 174, 208, .12) 0 3px, transparent 3px 7px); }
 .ng.k-before, .ng.k-thu.s-past, .ng.k-weekend.s-past { opacity: .45; }
 .ng.k-thu, .ng.k-weekend { background: transparent; }
@@ -2085,6 +2087,7 @@ input[type=date]::-webkit-date-and-time-value, .lbl > input[type=time]::-webkit-
 .lg.done { background: var(--flu); }
 .lg.call { background: var(--wli-wash); box-shadow: inset 0 -2px 0 var(--wli); }
 .lg.shift { background: color-mix(in srgb, var(--kc-work) 14%, transparent); box-shadow: inset 0 -2px 0 var(--kc-work); }
+.lg.away { background: color-mix(in srgb, var(--kc-trav) 12%, transparent); box-shadow: inset 0 -2px 0 var(--kc-trav); }
 .lg.pause { background: repeating-linear-gradient(135deg, rgba(179, 174, 208, .45) 0 2px, transparent 2px 4px); }
 
 /* This block's reading */
