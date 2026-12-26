@@ -415,22 +415,26 @@ function agTodoNext(it, today) {
   return null;
 }
 // A to-do answered: Done (now), Tomorrow (the day after today, or after its own
-// day when that's later; it asks once more, then sits quietly) or Drop it. For
-// one that repeats the answer is for one day (on, or the next): Done ticks it,
-// Drop it leaves it out, and Tomorrow leaves it out and adds one for the day
-// after, unless it comes that day anyway.
+// day when that's later; it asks once more, then sits quietly) or Drop it; and
+// undone, for a Done taken back. For one that repeats the answer is for one day
+// (on, or the next): Done ticks it, undone unticks it, Drop it leaves it out,
+// and Tomorrow leaves it out and adds one for the day after, unless it comes
+// that day anyway.
 function agTodoAnswer(id, how, now, on) {
   const a = agState(), it = a.items.find(x => x.id === id && x.todo);
-  if (!it || !["done", "tomorrow", "drop"].includes(how)) return false;
+  if (!it || !["done", "undone", "tomorrow", "drop"].includes(how)) return false;
   const today = fmtDate(new Date(now)), after = iso => agAddDays(iso > today ? iso : today, 1);
   if (it.rep) {
+    const did = it.todo.did || [];
+    if (how === "undone") return did.includes(on) && agUpdate(id, {todo: {...it.todo, did: did.filter(x => x !== on)}});
     const day = on === undefined ? agTodoNext(it, today) : agValidIso(on) && agStartsOn(it, on) ? on : null;
     if (!day) return false;
-    if (how === "done") return agUpdate(id, {todo: {...it.todo, did: [...(it.todo.did || []), day]}});
+    if (how === "done") return agUpdate(id, {todo: {...it.todo, did: [...did, day]}});
     if (how === "tomorrow" && !agStartsOn(it, after(day))) agAdd({t: it.t, d: after(day), s: it.s, n: it.n, todo: {q: it.todo.q, tom: 1}});
     return agUpdate(id, {skip: [...(it.skip || []), day]});
   }
   if (how === "done") it.todo.done = new Date(now).toISOString();
+  else if (how === "undone") it.todo.done = null;
   else if (how === "tomorrow") {
     it.d = after(it.d);
     it.todo.tom = Math.min(2, it.todo.tom + 1);

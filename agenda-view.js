@@ -705,6 +705,15 @@ function agDispatch(act, d) {
       if (agSheet && agSheet.id === d.id) agSheet = null;
     }
   }
+  // Its tick on a day: done, with Undo; tapped again, not done. An Undo still
+  // showing by then would take back more than it says, so it goes.
+  else if (act === "agtick") {
+    const before = agSnapshot(), it = agState().items.find(x => x.id === d.id && x.todo), on = it && it.rep ? d.on : undefined;
+    const was = it && agTodoDone(it, on);
+    if (it && agTodoAnswer(it.id, was ? "undone" : "done", callNow(), on)) {
+      if (was) toast = null; else showToast("Marked done", () => agRestore(before));
+    }
+  }
   // A note: into a new event or to-do sheet, or deleted with Undo.
   else if (act === "agnoteev" || act === "agnotetodo") agOpenNote(d.id, act === "agnotetodo" ? "todo" : "event");
   else if (act === "agnotedel") {

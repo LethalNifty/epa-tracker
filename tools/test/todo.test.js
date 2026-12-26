@@ -282,3 +282,40 @@ test("Repeats set to Never keeps the one that was open, and nothing before it", 
   h2.click("agsave");
   assert.equal(h2.saved().agenda.items[0].d, "2026-11-20");
 });
+
+// ---- Its tick in Agenda ---------------------------------------------------------------------------------
+
+test("the tick marks a to-do done, with Undo; tapped again it isn't done, and asks at its time", () => {
+  const h = phone("2026-11-10T07:30", [todo("a1", "Reply to the email", "2026-11-10", "08:00", {tom: 1})]), a1 = () => h.saved().agenda.items[0].todo;
+  h.click("tab", {page: "agenda"});
+  h.click("agtick", {id: "a1"});
+  assert.equal(a1().done, new Date(at(2026, 11, 10, 7, 30)).toISOString());
+  assert.deepEqual(asked(h), []);
+  assert.match(h.html(), /<span>Marked done<\/span><button class="textbtn" data-action="undo">Undo/);
+  h.click("undo");
+  assert.equal(a1().done, null);
+  h.click("agtick", {id: "a1"});
+  h.click("agtick", {id: "a1"});
+  assert.deepEqual(a1(), {q: "", tom: 1, done: null});
+  assert.deepEqual(asked(h), ["2026-11-10"]);
+  // Its Undo would take back more than it says by now.
+  assert.doesNotMatch(h.html(), /id="toast"/);
+});
+
+test("one that repeats is ticked and unticked for one day, and only on a day it comes", () => {
+  const h = phone("2026-11-09T19:30", [BINS({did: ["2026-11-02"]})]), did = () => h.saved().agenda.items[0].todo.did;
+  h.click("tab", {page: "agenda"});
+  h.click("agtick", {id: "a1", on: "2026-11-16"});
+  assert.deepEqual(did(), ["2026-11-02", "2026-11-16"]);
+  h.click("agtick", {id: "a1", on: "2026-11-09"});
+  h.click("agtick", {id: "a1", on: "2026-11-16"});
+  assert.deepEqual(did(), ["2026-11-02", "2026-11-09"]);
+  h.click("agtick", {id: "a1", on: "2026-11-09"});
+  h.click("agtick", {id: "a1", on: "2026-11-02"});
+  assert.deepEqual(h.saved().agenda.items[0].todo, {q: "", tom: 0, done: null});
+  const was = h.saved();
+  h.click("agtick", {id: "a1", on: "2026-11-10"});
+  h.click("agtick", {id: "nope"});
+  for (const on of [`"2026-11-16"`, `"2026-11-10"`, "undefined"]) assert.equal(h.val(`agTodoAnswer("a1", "undone", callNow(), ${on})`), false, on);
+  assert.deepEqual(h.saved(), was);
+});
