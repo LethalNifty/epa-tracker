@@ -77,9 +77,9 @@ while the user is still there setting it up.
 1. **Find Calendar Events**, 7 changed to 90 days.
 2. **Text**, five lines, each a variable: Current Date, then Calendar Events four times, set to Title,
    Start Date, End Date and Calendar.
-3. **The web card copied from Tell GI Hub** (it brings the key along), its address replaced by one
-   copied from GI Hub's Settings, `…/calendar`, and its `text` set to Text. The copied card's other
-   fields don't matter.
+3. **The web card copied from Tell GI Hub** (it brings the key along), the last word of its address
+   changed from `inbox` to `calendar`, and its `text` set to Text. The copied card's other fields
+   don't matter. (Not an address copied from GI Hub first: copying the card would replace it.)
 
 It runs when Calendar or the mail app is closed, and at 07:00, with Allow Running When Locked: on
 iOS 27 those are two Automation cards at the top of the same shortcut. So an invite accepted in Mail

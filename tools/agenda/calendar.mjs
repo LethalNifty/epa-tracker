@@ -184,7 +184,7 @@ export async function calTidy(storage, at) {
 // A key that isn't the shortcut's: a sentence too, since the shortcut shows it.
 const NOT_OPEN = "That key doesn't open GI Hub. In the web card, Authorization is Bearer, a space, then the Shortcut key from GI Hub's Settings. Tell GI Hub has to be on.";
 // A calendar sent where things said go.
-export const MISSENT = "That's your calendar. This card's address should end in /calendar: copy it in GI Hub, Settings, iPhone Calendar.";
+export const MISSENT = "That's your calendar. At the end of this card's address, change inbox to calendar.";
 // ask(op, body) goes to the Durable Object as whoever is calling.
 export async function calendarRoute(req, path, m, {ask, reply, headers}) {
   const out = r => reply(r.status, r.data);

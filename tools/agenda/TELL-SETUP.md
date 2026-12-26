@@ -259,9 +259,9 @@ Email invites and the iPhone's other calendars, shown as white outlines. A
 shortcut copies them over. Tell GI Hub must be on: the copy goes with its
 Shortcut key.
 
-In GI Hub, tap Turn on iPhone events, then Copy beside Address. Then in
-Shortcuts, a new shortcut called Calendar to GI Hub (exactly that: Copy now
-in GI Hub runs it by its name):
+In GI Hub, tap Turn on iPhone events. Then in Shortcuts, a new shortcut
+called Calendar to GI Hub (exactly that: Copy now in GI Hub runs it by its
+name):
 
 1. Find Calendar Events. It starts with the next 7 days: change the 7 to 90.
    To keep a calendar off the sender altogether, add a filter: Calendar, is
@@ -270,12 +270,13 @@ in GI Hub runs it by its name):
    of those four and pick what it gives: Title, Start Date, End Date, then
    Calendar. Leave each Date Format on Medium.
 3. Get Contents of URL, the web card. Open Tell GI Hub, tap that card's
-   icon, Copy, and paste it here: the key comes along. Put the address you
-   copied in place of the one in it, and set its `text` to the Text card.
-   Its other rows don't matter: if it stops at one, swipe left on that row to
-   delete it. (With no Copy there, make it by hand: Method POST; Header
-   `Authorization`, value `Bearer `, a space, then the Shortcut key; Request
-   Body JSON with one field, `text`, Text.)
+   icon, Copy, and paste it here: the key comes along. At the end of its
+   address, change `inbox` to `calendar`, and set its `text` to the Text
+   card. Its other rows don't matter: if it stops at one, swipe left on that
+   row to delete it. (With no Copy there, make it by hand: the address from
+   GI Hub's Settings; Method POST; Header `Authorization`, value `Bearer `, a
+   space, then the Shortcut key; Request Body JSON with one field, `text`,
+   Text.)
 
 Run it once with the play button, and allow what it asks. It answers
 "Copied 46 events, to 24 Mar.", or says which card to look at.

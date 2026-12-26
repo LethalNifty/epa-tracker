@@ -244,18 +244,24 @@ test("more than the sender takes is refused in words", async () => {
   assert.equal(c.box.m.has("calCopy"), false);
 });
 
-test("a calendar sent where things said go is turned away with the address to use, kept nowhere, asked of nobody", async () => {
+test("a calendar sent where things said go is turned away with what to change, kept nowhere, asked of nobody", async () => {
   const c = await shared();
   let asked = 0;
   c.env.AI = {run: async () => { asked++; return {response: "{}"}; }};
   const text = copyText([MEET, TRIP]), box = JSON.stringify([...c.box.m]);
   const r = await c.as(c.keys.shortcut, "POST", "/inbox", {text, show: 1});
   assert.equal(r.status, 400);
-  assert.match((await r.json()).error, /\/calendar/);
+  assert.match((await r.json()).error, /this card's address, change inbox to calendar/);
   const plain = await c.w.handle(new Request(SENDER + "/inbox", {method: "POST", body: text, headers: {Authorization: "Bearer " + c.keys.shortcut}}), c.env, c.now, c.pushFetch);
   assert.equal(plain.status, 400);
   assert.equal(JSON.stringify([...c.box.m]), box);
   assert.equal(asked, 0);
+});
+
+test("the word typed into the card's address by hand may have a capital, or a space or slash after it", async () => {
+  const c = await shared(), send = p => c.w.handle(new Request(SENDER + p, {method: "POST", body: JSON.stringify({text: copyText([MEET])}), headers: {Authorization: "Bearer " + c.keys.shortcut}}), c.env, c.now, c.pushFetch);
+  for (const p of ["/calendar", "/Calendar", "/calendar/", "/calendar%20", "/CALENDAR%20/"]) assert.match(await (await send(p)).text(), /^Copied 1 event/, p);
+  for (const p of ["/calender", "/calendars", "/calendar/feed", "/inboxcalendar"]) assert.equal((await send(p)).ok, false, p);
 });
 
 // ---- GI Hub's calendar, at its address ------------------------------------------------------------------
@@ -359,7 +365,7 @@ test("the set-up steps make the shortcut the sender reads, under the name GI Hub
   assert.ok(at > 0 && z > at);
   const flat = md.slice(at, z).replace(/\s+/g, " "), step = words => { assert.ok(flat.includes(words), words); return flat.indexOf(words); };
   // Its three cards, in the order the sender takes them apart.
-  const order = ["called Calendar to GI Hub", "1. Find Calendar Events", "2. Text, five lines: Current Date, then Calendar Events four times", "Title, Start Date, End Date, then Calendar", "3. Get Contents of URL", "`text`"].map(step);
+  const order = ["called Calendar to GI Hub", "1. Find Calendar Events", "2. Text, five lines: Current Date, then Calendar Events four times", "Title, Start Date, End Date, then Calendar", "3. Get Contents of URL", "change `inbox` to `calendar`", "`text`"].map(step);
   assert.deepEqual([...order].sort((a, b) => a - b), order);
   assert.ok(read("cal-in.js").includes("run-shortcut?name=" + encodeURIComponent("Calendar to GI Hub")));
   // GI Hub's own calendar: its name keeps it from being copied back in, and only one of the two rings.

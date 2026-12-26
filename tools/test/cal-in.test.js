@@ -465,6 +465,8 @@ test("Settings: off, it says what would be sent; on, the shortcut's cards and it
   const on = cards(h)[0];
   assert.match(words(on), /^iPhone events in Agenda On Make a shortcut named Calendar to GI Hub/);
   assert.deepEqual([...on.matchAll(/<li><b>(.*?)<\/b>/g)].map(m => m[1]), ["Find Calendar Events", "Text", "The web card from Tell GI Hub", "Automation"]);
+  // The card pasted from Tell GI Hub has all of the address but its last word.
+  assert.match(words(on), /The web card from Tell GI Hub, copied here\. At the end of its address, change inbox to calendar, and set its text to Text\./);
   assert.match(words(on), /ending \/calendar Copy/);
   assert.deepEqual(acts(on), ["ipcaddr", "ipcoff"]);
   h.click("ipcoff"); await settle(h);

@@ -419,7 +419,10 @@ export async function handle(req, env, now = Date.now(), fetchImpl = fetch) {
 
 async function route(req, env, now, fetchImpl) {
   if (req.method === "OPTIONS") return reply(204);
-  const path = new URL(req.url).pathname, m = req.method;
+  const asked = new URL(req.url).pathname, m = req.method;
+  // The end of the calendar shortcut's address is typed by hand: a capital, or a
+  // space or slash after it, is still that address.
+  const path = m === "POST" && /^\/calendar(?:%20|\/)*$/i.test(asked) ? "/calendar" : asked;
   if (path === "/vapid" && m === "GET") return reply(200, {key: (await vapid(env)).pub});
   if (path === "/sub" && m === "PUT") {
     const body = await readJSON(req);
