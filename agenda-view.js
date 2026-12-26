@@ -48,7 +48,7 @@ function agListHTML(iso, ctx) {
 // call in blue stripes, reading an amber outline, holidays red, to-dos an
 // outline, work hours grey, your own events the colour picked in their sheet;
 // pink is now and today, purple what you've chosen.
-const agMins = hm => typeof hm === "string" && AG_HM.test(hm) ? agMin(hm) : null;
+const agMins = hm => hm === "24:00" ? 1440 : typeof hm === "string" && AG_HM.test(hm) ? agMin(hm) : null;
 const agMinsHM = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
 // The days Week shows: from Monday, or 3 from the chosen day.
 const agWeekStart = () => agWd === 7 ? agMonday(agSel) : agSel;

@@ -1,0 +1,282 @@
+"use strict";
+// The iPhone's events in Agenda (cal-in.js): a shortcut's copy picked up from
+// the sender, kept apart from GI Hub's own, and drawn as rows Agenda already
+// knows. The sender is its real code (tell-rig.js). Invented events only.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {load, state} = require("./harness");
+const {at, ev, tellPhone, settle, pick, kept} = require("./tell-rig");
+
+const HERE = "Etc/GMT+5";
+test.afterEach(() => { process.env.TZ = HERE; });
+
+const TODAY = "2026-11-09";                 // a Monday; the phone opens at 14:00
+const stored = h => JSON.parse(h.store.get("gi-cal-in-v1") || "null");
+// The shortcut run at a time: [name, start, end, calendar], as "2026-11-10 15:00".
+async function copies(c, evs, when = TODAY + " 14:00", ms = c.now) {
+  c.now = ms;
+  const text = [when, ...evs.map(e => e[0]), ...evs.map(e => e[1]), ...evs.map(e => e[2]), ...evs.map(e => e[3] || "Work")].join("\n");
+  return c.as(c.keys.shortcut, "POST", "/calendar", {text});
+}
+// A phone with the iPhone's events on, and a copy of these picked up.
+async function shows(evs, items = [], when) {
+  const {c, h} = await tellPhone(items);
+  h.run("cinTurnOn()"); await settle(h);
+  if (evs) { assert.equal((await copies(c, evs, when)).status, 200); await pick(h, TODAY + "T14:05"); }
+  return {c, h};
+}
+const rows = (h, iso) => h.val(`agDay("${iso}").filter(r => r.ph)`);
+// A row in short: "Staff meeting 15:00-16:00 Work", with < for one from the day before, > for one that goes on.
+const short = r => `${r.t} ${r.k === "all" ? "all day" : `${r.cont ? "<" : r.from}-${r.more ? ">" : r.to || ""}`}${r.last ? " to " + r.last.slice(5) : ""} ${r.sub}`;
+const day = (h, iso) => rows(h, iso).map(short);
+
+const MEET = ["Staff meeting", "2026-11-10 15:00", "2026-11-10 16:00", "Work"], DINNER = ["Group dinner", "2026-11-12 18:30", "2026-11-12 21:00", "Family"];
+const TRIP = ["Ski trip", "2026-11-13 00:00", "2026-11-15 23:59", "Family"];
+
+test("a copy waiting is picked up when GI Hub opens, taken from the sender, and there without signal afterwards", async () => {
+  const {c, h} = await shows([MEET, DINNER, TRIP]);
+  assert.deepEqual(day(h, "2026-11-10"), ["Staff meeting 15:00-16:00 Work"]);
+  assert.deepEqual(day(h, "2026-11-12"), ["Group dinner 18:30-21:00 Family"]);
+  assert.deepEqual(day(h, "2026-11-14"), ["Ski trip all day to 11-15 Family"]);
+  assert.deepEqual(day(h, "2026-11-11"), []);
+  assert.equal(c.env.TELL.storage.m.has("calCopy"), false);
+  // Its row says it's the iPhone's, so it's drawn and opened as that.
+  assert.deepEqual(h.val(`(({k, c, ph, id}) => ({k, c, ph, id}))(agDay("2026-11-10").find(r => r.ph))`), {k: "ev", c: "ph", ph: true, id: "p0"});
+  const later = load({today: "2026-11-10", store: h.store});
+  assert.deepEqual(day(later, "2026-11-10"), ["Staff meeting 15:00-16:00 Work"]);
+});
+
+test("nothing is asked for twice: one with nothing new makes no more requests than before", async () => {
+  const {c, h} = await shows([MEET]);
+  c.calls.length = 0;
+  await pick(h, TODAY + "T14:10");
+  assert.deepEqual(c.calls.filter(x => /calendar/.test(x)), []);
+  // Taken but not heard: only that is said again.
+  await copies(c, [DINNER]);
+  c.block = /^DELETE \/calendar\//;
+  await pick(h, TODAY + "T14:15");
+  assert.deepEqual(day(h, "2026-11-12"), ["Group dinner 18:30-21:00 Family"]);
+  c.block = null; c.calls.length = 0;
+  await pick(h, TODAY + "T14:20");
+  assert.deepEqual(c.calls.filter(x => /calendar/.test(x)).map(x => x.slice(0, 18)), ["DELETE /calendar/c"]);
+  assert.equal(c.env.TELL.storage.m.has("calCopy"), false);
+});
+
+test("the next copy takes the place of the last: moved is moved, deleted is gone, and what already started stays", async () => {
+  const {c, h} = await shows([["Rounds", "2026-11-09 14:30", "2026-11-09 15:30"], MEET, DINNER]);
+  // At 17:00 the iPhone only gives what's still to come.
+  await copies(c, [["Staff meeting", "2026-11-11 10:00", "2026-11-11 11:00", "Work"]], TODAY + " 17:00", at(2026, 11, 9, 17));
+  await pick(h, TODAY + "T17:05");
+  assert.deepEqual(day(h, TODAY), ["Rounds 14:30-15:30 Work"]);
+  assert.deepEqual(day(h, "2026-11-10"), []);
+  assert.deepEqual(day(h, "2026-11-11"), ["Staff meeting 10:00-11:00 Work"]);
+  assert.deepEqual(day(h, "2026-11-12"), []);
+  // A trip under way isn't in the next day's copy, and stays to its end.
+  await copies(c, [["Ski trip", "2026-11-10 00:00", "2026-11-12 23:59", "Family"]], TODAY + " 18:00", at(2026, 11, 9, 18));
+  await pick(h, TODAY + "T18:05");
+  await copies(c, [DINNER], "2026-11-11 08:00", at(2026, 11, 11, 8));
+  await pick(h, "2026-11-11T08:05");
+  assert.deepEqual(day(h, "2026-11-12"), ["Ski trip all day Family", "Group dinner 18:30-21:00 Family"]);
+  // Gone a month after it's over.
+  await copies(c, [["Later", "2027-01-05 09:00", "2027-01-05 10:00"]], "2026-12-20 08:00", at(2026, 12, 20, 8));
+  await pick(h, "2026-12-20T08:05");
+  assert.deepEqual(stored(h).items.map(x => x.t), ["Later"]);
+});
+
+test("a copy that has today from midnight on takes today's place too, and one still going comes once", async () => {
+  const {c, h} = await shows([["Rounds", "2026-11-09 14:30", "2026-11-09 15:30"], ["Journal club", "2026-11-09 16:00", "2026-11-09 17:00"], TRIP]);
+  await copies(c, [["Rounds", "2026-11-09 07:30", "2026-11-09 08:30"], ["Journal club", "2026-11-09 16:00", "2026-11-09 17:00"]], TODAY + " 18:00", at(2026, 11, 9, 18));
+  await pick(h, TODAY + "T18:05");
+  assert.deepEqual(day(h, TODAY), ["Rounds 07:30-08:30 Work", "Journal club 16:00-17:00 Work"]);
+  await copies(c, [TRIP], TODAY + " 18:30", at(2026, 11, 9, 18, 30));
+  await pick(h, TODAY + "T18:35");
+  await copies(c, [TRIP], "2026-11-14 09:00", at(2026, 11, 14, 9));
+  await pick(h, "2026-11-14T09:05");
+  assert.deepEqual(day(h, "2026-11-14"), ["Ski trip all day to 11-15 Family"]);
+});
+
+test("a copy that's no good leaves everything as it was, and GI Hub knows why until a good one", async () => {
+  const {c, h} = await shows([MEET]);
+  assert.equal((await copies(c, [], TODAY + " 15:00", at(2026, 11, 9, 15))).status, 400);
+  await pick(h, TODAY + "T15:05");
+  assert.deepEqual(day(h, "2026-11-10"), ["Staff meeting 15:00-16:00 Work"]);
+  assert.match(stored(h).err.why, /^No events came/);
+  await copies(c, [DINNER], TODAY + " 16:00", at(2026, 11, 9, 16));
+  await pick(h, TODAY + "T16:05");
+  assert.equal(stored(h).err, null);
+});
+
+test("copied in another time zone, every hour is right here, and whole days stay on their dates", async () => {
+  // Toronto in July (UTC-4), opened in Winnipeg (UTC-5).
+  const {h} = await shows(null);
+  h.run(`cinTake({id: "cabcdefghij", at: ${Date.UTC(2027, 6, 8, 16)}, off: -240, items: [
+    {t: "Staff meeting", s: "2027-07-09T15:00", e: "2027-07-09T16:00", c: "Work"}, {t: "Late flight", s: "2027-07-10T00:30", e: "2027-07-10T03:00", c: "Family"},
+    {t: "Cottage", s: "2027-07-10", e: "2027-07-11", c: "Family"}]})`);
+  assert.deepEqual(day(h, "2027-07-09"), ["Staff meeting 14:00-15:00 Work", "Late flight 23:30-> Family"]);
+  assert.deepEqual(day(h, "2027-07-10"), ["Cottage all day to 07-11 Family", "Late flight <-02:00 Family"]);
+  // In winter the two are the same.
+  h.run(`cinTake({id: "cabcdefghik", at: ${Date.UTC(2026, 11, 26, 17)}, off: -300, items: [{t: "Staff meeting", s: "2026-12-28T15:00", e: "2026-12-28T16:00", c: "Work"}]})`);
+  assert.deepEqual(day(h, "2026-12-28"), ["Staff meeting 15:00-16:00 Work"]);
+  // A shortcut that took a while says a little more or less than its zone, and is still this phone's.
+  for (const [i, off] of [-285, -315, -300 + 22].entries()) {
+    h.run(`cinTake({id: "cabcdefgh${i}0", at: ${Date.UTC(2026, 11, 26, 17)}, off: ${off}, items: [{t: "Staff meeting", s: "2026-12-28T15:00", e: "2026-12-28T16:00", c: "Work"}]})`);
+    assert.deepEqual(day(h, "2026-12-28"), ["Staff meeting 15:00-16:00 Work"], String(off));
+  }
+  // A time that says nothing is taken as this phone's.
+  h.run(`cinTake({id: "cabcdefghil", at: ${Date.UTC(2026, 11, 26, 17)}, off: null, items: [{t: "Staff meeting", s: "2026-12-29T09:00", e: "2026-12-29T10:00", c: "Work"}]})`);
+  assert.deepEqual(day(h, "2026-12-29"), ["Staff meeting 09:00-10:00 Work"]);
+});
+
+test("where the clocks change, a copy made in winter has summer's events at their own hours", async () => {
+  process.env.TZ = "America/Toronto";
+  const h = load({today: "2027-02-20"});
+  h.run(`cinTake({id: "cabcdefghij", at: ${Date.UTC(2027, 1, 20, 17)}, off: -300, items: [
+    {t: "Before", s: "2027-03-12T15:00", e: "2027-03-12T16:00", c: "Work"}, {t: "After", s: "2027-04-16T15:00", e: "2027-04-16T16:00", c: "Work"}, {t: "Long day", s: "2027-03-14", e: "2027-03-14", c: "Work"}]})`);
+  h.run(`cinLoad().on = true`);
+  assert.deepEqual(day(h, "2027-03-12"), ["Before 15:00-16:00 Work"]);
+  assert.deepEqual(day(h, "2027-04-16"), ["After 15:00-16:00 Work"]);
+  assert.deepEqual([...day(h, "2027-03-13"), ...day(h, "2027-03-14"), ...day(h, "2027-03-15")], ["Long day all day Work"]);
+});
+
+test("past midnight it runs into the next day; to midnight it ends there; days long, its middle is on top", async () => {
+  const {h} = await shows([
+    ["Night shift", "2026-11-10 20:00", "2026-11-11 07:00"], ["Late show", "2026-11-12 21:00", "2026-11-13 00:00", "Family"],
+    ["Conference", "2026-11-16 18:00", "2026-11-19 12:00"], ["Reminder", "2026-11-20 09:00", "2026-11-20 09:00"], ["Retreat", "2026-11-23 10:00", "2026-11-25 00:00"]]);
+  assert.deepEqual(day(h, "2026-11-10"), ["Night shift 20:00-> Work"]);
+  assert.deepEqual(day(h, "2026-11-11"), ["Night shift <-07:00 Work"]);
+  assert.deepEqual(day(h, "2026-11-12"), ["Late show 21:00-24:00 Family"]);
+  assert.deepEqual(day(h, "2026-11-13"), []);
+  assert.deepEqual(day(h, "2026-11-16"), ["Conference 18:00-> Work"]);
+  assert.deepEqual(day(h, "2026-11-17"), ["Conference all day to 11-19 Work"]);
+  assert.deepEqual(day(h, "2026-11-19"), ["Conference <-12:00 Work"]);
+  assert.deepEqual(day(h, "2026-11-20"), ["Reminder 09:00- Work"]);
+  assert.deepEqual(day(h, "2026-11-23"), ["Retreat 10:00-> Work"]);
+  assert.deepEqual(day(h, "2026-11-24"), ["Retreat <-24:00 Work"]);
+  // The one that ends at midnight is drawn to the end of the day, not as if it had no end.
+  assert.equal(h.val(`agEnds(agDay("2026-11-12").find(r => r.ph))`), 1440);
+  assert.equal(h.val(`agEnds(agDay("2026-11-20").find(r => r.ph))`), 9 * 60 + 45);
+});
+
+test("a calendar can be switched off; one of holidays starts off", async () => {
+  const {h} = await shows([MEET, ["Boxing Day", "2026-11-10 00:00", "2026-11-10 23:59", "Canadian Holidays"], ["Birthday", "2026-11-10 00:00", "2026-11-10 23:59", "Birthdays"]]);
+  assert.deepEqual(day(h, "2026-11-10"), ["Birthday all day Birthdays", "Staff meeting 15:00-16:00 Work"]);
+  assert.deepEqual(h.val(`cinCals()`), [["Birthdays", true], ["Canadian Holidays", false], ["Work", true]]);
+  h.run(`cinShow("Work", false); cinShow("Canadian Holidays", true)`);
+  assert.deepEqual(day(h, "2026-11-10"), ["Boxing Day all day Canadian Holidays", "Birthday all day Birthdays"]);
+  // It stays as you set it, through the next copy and the next time GI Hub opens.
+  const later = load({today: TODAY, store: h.store});
+  assert.deepEqual(day(later, "2026-11-10"), ["Boxing Day all day Canadian Holidays", "Birthday all day Birthdays"]);
+});
+
+test("what GI Hub has already, by name and start, is shown once and it's GI Hub's", async () => {
+  const {c, h} = await shows([["Dentist", "2026-11-10 09:30", "2026-11-10 10:00"], ["Dentist ", "2026-11-11 09:30", "2026-11-11 10:00"], ["dentist", "2026-11-10 11:00", "2026-11-10 12:00"],
+    ["Florida", "2026-11-13 00:00", "2026-11-15 23:59"], ["On call", "2026-11-10 17:00", "2026-11-11 08:00", "Mine"], ["Reading", "2026-11-11 20:00", "2026-11-11 20:45", "Mine"]],
+  [ev("a1", "Dentist", "2026-11-10", "09:30", "10:30"), ev("a2", "Florida", "2026-11-13", null, null, {d2: "2026-11-15"})]);
+  const who = {so: null, hsc: {att: "Brook", res: null}, stb: {att: "Casey", res: null}};
+  h.store.set("gi-call-v1", JSON.stringify({v: 1, shifts: {x: {uid: "x", s: at(2026, 11, 10, 17), e: at(2026, 11, 11, 8), ...who}}, nums: {hsc: "", stb: ""}, last: null}));
+  h.run("CallStore.load()");
+  assert.deepEqual(day(h, "2026-11-10"), ["dentist 11:00-12:00 Work"]);
+  assert.equal(h.val(`agDay("2026-11-11").some(r => r.k === "read" && !r.off)`), true, "a reading night");
+  assert.deepEqual(day(h, "2026-11-11"), ["Dentist 09:30-10:00 Work"]);
+  assert.deepEqual(day(h, "2026-11-14"), []);
+  assert.equal(c.env.TELL.storage.m.has("calCopy"), false);
+});
+
+test("Week's next thing counts one with a time, never one that takes the day", async () => {
+  const {h} = await shows([["Birthday", "2026-11-09 00:00", "2026-11-09 23:59", "Birthdays"], ["Already on", "2026-11-09 13:00", "2026-11-09 15:00"], MEET], [ev("a1", "Dentist", "2026-11-11", "09:30", "10:30")]);
+  assert.deepEqual(h.val(`(({iso, from, t}) => [iso, from, t])(agNext(callNow()))`), ["2026-11-10", "15:00", "Staff meeting"]);
+  h.run(`cinShow("Work", false)`);
+  assert.equal(h.val(`agNext(callNow()).t`), "Dentist");
+});
+
+test("an iPhone event is nowhere else: not saved with GI Hub's own, backed up, reminded of, or told to the sender", async () => {
+  const {c, h} = await shows([MEET, TRIP], [ev("a1", "Dentist", "2026-11-11", "09:30", "10:30")]);
+  const before = h.val("alertPlan(callNow())").length;
+  for (const what of ["Store.state", "Store.exportJSON()", "tellHave(callNow())", "remindBrief(callNow())", "agRequest(6)"]) assert.doesNotMatch(JSON.stringify(h.val(what)), /Staff meeting|Ski trip/, what);
+  assert.doesNotMatch(JSON.stringify(h.saved()), /Staff meeting|Ski trip/);
+  // Nor in anything sent to the sender.
+  assert.doesNotMatch(JSON.stringify(c.sent), /Staff meeting|Ski trip/);
+  h.run("cinTurnOff()"); await settle(h);
+  assert.equal(h.val("alertPlan(callNow())").length, before);
+  // A trip on the iPhone doesn't put work hours or reading aside: that's I'm away on GI Hub's own.
+  assert.equal(h.val(`agWorkRows("2026-11-13").length`), 1);
+});
+
+test("turned off, they're gone from GI Hub and the sender; with no signal it says so and stays on", async () => {
+  const {c, h} = await shows([MEET]);
+  await copies(c, [MEET, DINNER], TODAY + " 14:10", at(2026, 11, 9, 14, 10));
+  c.block = /^DELETE \/calendar/;
+  h.run("cinTurnOff()"); await settle(h);
+  assert.deepEqual(day(h, "2026-11-10"), ["Staff meeting 15:00-16:00 Work"]);
+  assert.match(h.val("cinErr"), /signal/);
+  assert.equal(c.env.TELL.storage.m.has("cal"), true);
+  c.block = null;
+  h.run("cinTurnOff()"); await settle(h);
+  assert.deepEqual(day(h, "2026-11-10"), []);
+  assert.equal(h.val("cinErr"), null);
+  assert.equal(h.store.has("gi-cal-in-v1"), false);
+  assert.deepEqual([...c.env.TELL.storage.m.keys()].filter(k => k.startsWith("cal")), []);
+  assert.equal(h.val("cinOn()"), false);
+});
+
+test("turning them on needs the sender's word", async () => {
+  const {c, h} = await tellPhone();
+  c.block = /^PUT \/calendar/;
+  h.run("cinTurnOn()"); await settle(h);
+  assert.equal(h.val("cinOn()"), false);
+  assert.match(h.val("cinErr"), /signal/);
+  c.block = null;
+  h.run("cinTurnOn()"); await settle(h);
+  assert.equal(h.val("cinOn()"), true);
+  assert.equal(h.val("cinErr"), null);
+});
+
+test("Tell GI Hub turned off takes them with it, whose key they came with", async () => {
+  const {c, h} = await shows([MEET]);
+  h.click("teloff"); await settle(h);
+  assert.equal(kept(h).on, false);
+  assert.deepEqual(day(h, "2026-11-10"), []);
+  assert.equal(h.store.has("gi-cal-in-v1"), false);
+  assert.deepEqual([...c.env.TELL.storage.m.keys()].filter(k => k.startsWith("cal")), []);
+});
+
+test("with no room on the phone to keep it, a copy stays at the sender for the next try", async () => {
+  const {c, h} = await shows([MEET]);
+  await copies(c, [DINNER], TODAY + " 14:10", at(2026, 11, 9, 14, 10));
+  const set = h.ctx.localStorage.setItem;
+  h.ctx.localStorage.setItem = (k, v) => { if (k === "gi-cal-in-v1") throw new Error("full"); set(k, v); };
+  await pick(h, TODAY + "T14:15");
+  assert.equal(c.env.TELL.storage.m.has("calCopy"), true);
+  h.ctx.localStorage.setItem = set;
+  await pick(h, TODAY + "T14:20");
+  assert.equal(c.env.TELL.storage.m.has("calCopy"), false);
+  assert.deepEqual(day(load({today: TODAY, store: h.store}), "2026-11-12"), ["Group dinner 18:30-21:00 Family"]);
+});
+
+test("GI Hub looks once more shortly after it opens, since closing Calendar starts a copy that takes a few seconds", async () => {
+  const {h} = await shows([MEET]);
+  const timers = [];
+  h.run("clearTimeout(tellNext); tellNext = null");
+  h.ctx.setTimeout = (fn, ms) => { timers.push([fn, ms]); return timers.length; };
+  await pick(h, TODAY + "T15:00");
+  const due = timers.filter(([, ms]) => ms === 20000);
+  assert.equal(due.length, 1);
+  timers.length = 0;
+  h.setNow(TODAY + "T15:01");
+  due[0][0](); await settle(h);
+  assert.equal(timers.filter(([, ms]) => ms === 20000).length, 0, "once, not over and over");
+  // With this off, nothing more is asked than before.
+  h.run("cinTurnOff()"); await settle(h);
+  timers.length = 0;
+  await pick(h, TODAY + "T15:05");
+  assert.equal(timers.filter(([, ms]) => ms === 20000).length, 0);
+});
+
+test("a kept copy with something odd in it never stops GI Hub from opening", () => {
+  for (const bad of ["{", "null", "[]", `{"on":true,"items":"x"}`, `{"on":true,"items":[null,{"t":1},{"t":"No day"},{"t":"Bad","d":"2026-13-40","d2":"2026-13-40"},{"t":"Fine","c":"Work","d":"2026-11-10","d2":"2026-11-10"}],"hide":null}`]) {
+    const h = load({today: TODAY, store: new Map([["gi-cal-in-v1", bad]])});
+    h.click("tab", {page: "agenda"});
+    assert.doesNotMatch(h.html(), /Something went wrong/);
+    assert.deepEqual(day(h, "2026-11-10"), bad.includes("Fine") ? ["Fine all day Work"] : []);
+  }
+});

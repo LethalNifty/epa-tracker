@@ -586,23 +586,27 @@ function agEventRows(iso) {
   }
   return out;
 }
+// The iPhone's events on the day that GI Hub doesn't have itself; the fellows' edition has none.
+const agPhoneRows = (iso, own) => typeof cinRows === "function" ? cinRows(iso, own) : [];
 const AG_KIND_ORDER = {hol: 0, all: 1, work: 2, call: 3, ev: 4, todo: 4, read: 5};
 // A day's rows: the holiday, then all-day things, then the rest by time
-// (what carries on from the night before first).
+// (what carries on from the night before first), the iPhone's among them.
 function agDay(iso, ctx) {
   ctx = ctx || agCtx();
   const hol = agStat(iso), rd = agReadRow(iso, ctx);
-  const rows = [...agWorkRows(iso), ...agCallRows(iso, ctx), ...agEventRows(iso), ...(rd ? [rd] : [])];
+  const own = [...agWorkRows(iso), ...agCallRows(iso, ctx), ...agEventRows(iso), ...(rd ? [rd] : [])], rows = own.concat(agPhoneRows(iso, own));
   const rank = r => r.allDay ? 1 : 2, at = r => r.from || (r.cont ? "00:00" : "99:99");
   rows.sort((p, q) => rank(p) - rank(q) || (at(p) < at(q) ? -1 : at(p) > at(q) ? 1 : 0) || AG_KIND_ORDER[p.k] - AG_KIND_ORDER[q.k]);
   return (hol ? [{k: "hol", t: hol, sub: "", from: null, to: null}] : []).concat(rows);
 }
-// Your next event or to-do (not one that's done) in the coming week, or null: for Week's Next line.
+// Your next event or to-do (not one that's done) in the coming week, or null: for
+// Week's Next line. One of the iPhone's counts when it has a time: a birthday or a
+// holiday would sit there all day.
 function agNext(now) {
   const today = fmtDate(new Date(now)), hm = agHM(now);
   for (let k = 0; k <= 7; k++) {
     const iso = agAddDays(today, k);
-    const list = agEventRows(iso).filter(r => !r.cont && !r.done && (k > 0 || !r.from || r.from >= hm)).sort((p, q) => (p.from || "") < (q.from || "") ? -1 : 1);
+    const own = agEventRows(iso), list = own.concat(agPhoneRows(iso, own).filter(r => !r.allDay)).filter(r => !r.cont && !r.done && (k > 0 || !r.from || r.from >= hm)).sort((p, q) => (p.from || "") < (q.from || "") ? -1 : 1);
     if (list.length) return {iso, from: list[0].from, t: list[0].t, id: list[0].id};
   }
   return null;

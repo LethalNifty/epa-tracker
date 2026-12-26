@@ -33,6 +33,8 @@ test("the fellows' build: every cached file, the switch before any script, no st
     // Nor Tell GI Hub: its keys and the results it picks up (tell.js).
     assert.ok(!assets.includes("tell.js") && !fs.existsSync(path.join(out, "tell.js")));
     assert.doesNotMatch(html, /tell\.js/);
+    // Nor the iPhone's events in Agenda (cal-in.js).
+    assert.ok(!assets.includes("cal-in.js") && !fs.existsSync(path.join(out, "cal-in.js")));
     // Nor the call roster from the shared sheets (roster.js) or its screens (roster-view.js).
     for (const f of ["roster.js", "roster-view.js"]) assert.ok(!assets.includes(f) && !fs.existsSync(path.join(out, f)), f);
     assert.doesNotMatch(html, /roster(-view)?\.js/);
@@ -47,7 +49,7 @@ test("the fellows' build: every cached file, the switch before any script, no st
     // asks, the saved key, the hidden owner path, the key field or the codes list.
     const walk = d => fs.readdirSync(d, {withFileTypes: true}).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
     for (const f of walk(out).filter(f => /\.(js|css|html|json|webmanifest|txt|ics)$|_headers$/.test(f)))
-      assert.doesNotMatch(fs.readFileSync(f, "utf8"), /WATCH_SITE|gi-cards-v1|CARDS_KEY|cards(-view)?\.js|gi-watch-v1|gi-owner|watchPathFor|Admin key|[Ff]ellows' codes|watch\.js|GI_ADMIN|BACKUP_URL|gi-hub-backup|backup\.js|ALERTS_URL|gi-hub-agenda|alerts\.js|gi-tell-v1|TELL_STORE|function tellPick|tell\.js|gi-roster-v1|gi-roster-pics|roster\.js|roster-view\.js|function rosterAddCall|function rosterCheckView/,
+      assert.doesNotMatch(fs.readFileSync(f, "utf8"), /WATCH_SITE|gi-cards-v1|CARDS_KEY|cards(-view)?\.js|gi-watch-v1|gi-owner|watchPathFor|Admin key|[Ff]ellows' codes|watch\.js|GI_ADMIN|BACKUP_URL|gi-hub-backup|backup\.js|ALERTS_URL|gi-hub-agenda|alerts\.js|gi-tell-v1|TELL_STORE|function tellPick|tell\.js|gi-cal-in-v1|CIN_STORE|function cinRows|cal-in\.js|gi-roster-v1|gi-roster-pics|roster\.js|roster-view\.js|function rosterAddCall|function rosterCheckView/,
         "owner-only in " + path.relative(out, f));
     assert.ok(!fs.existsSync(path.join(out, "studyq.json")));
     for (const f of assets) if (f !== "./") assert.ok(fs.existsSync(path.join(out, f)), "missing " + f);

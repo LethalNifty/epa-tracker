@@ -63,12 +63,13 @@ function tellNewKeys() {
   });
 }
 const tellTurnOn = tellNewKeys;
-// Turn off: neither key opens anything any more. With no signal it stays on.
+// Turn off: neither key opens anything any more, and the iPhone's events, which
+// come with one, go too. With no signal it stays on.
 function tellTurnOff() {
   tellErr = null; tellShow = null;
   return alertsRun(async () => {
     const r = await alertsAsk("DELETE", "/tell");
-    if (r.status === 200 || r.status === 401) { const k = tellLoad(); k.on = false; k.keys = null; k.wait = null; tellSave(); alertsHave(null); showToast("Tell GI Hub off"); }
+    if (r.status === 200 || r.status === 401) { const k = tellLoad(); k.on = false; k.keys = null; k.wait = null; tellSave(); alertsHave(null); cinDrop(); showToast("Tell GI Hub off"); }
     else tellErr = alertsNoGo(r.status);
     if (setSheet) quietRedraw(true);
   });
@@ -121,15 +122,17 @@ function tellHave(now) {
 // confirmed by the next plan upload. Redraws only when something changed,
 // nothing is open and no field has focus, so a pickup never pulls a sheet or
 // the keyboard away.
-function tellPick(force) {
+// again: this is the look that comes after one.
+const tellLater = ms => { if (!tellNext) tellNext = setTimeout(() => { tellNext = null; tellPick(false, true); }, ms); };
+function tellPick(force, again) {
   if (!tellOn() || alertsGone) return Promise.resolve();
   tellFlush();
   const now = callNow(), since = now - tellLast;
-  if (!force && since < TELL_EVERY) {
-    if (!tellNext) tellNext = setTimeout(() => { tellNext = null; tellPick(); }, TELL_EVERY - since);
-    return Promise.resolve();
-  }
+  if (!force && since < TELL_EVERY) { tellLater(TELL_EVERY - since); return Promise.resolve(); }
   tellLast = now;
+  // With the iPhone's events on, once more after that: they're copied when Calendar
+  // closes, often right before GI Hub opens, and that takes a few seconds.
+  if (!again && cinOn()) tellLater(TELL_EVERY);
   return alertsRun(async () => {
     // Your roster name, whenever it isn't the one the sender has: kept as sent only once it's there.
     const me = tellMe();
@@ -156,7 +159,8 @@ function tellPick(force) {
     k.seen = k.seen.slice(-TELL_SEEN_MAX); k.ack = k.ack.slice(-TELL_ACK_MAX); k.added = tellTrim(k.added);
     k.wait = r.data.wait || null;
     tellSave();
-    if (fresh || was !== JSON.stringify(k.wait)) quietRedraw();
+    const cal = await cinPick(r.data.cal);
+    if (fresh || cal || was !== JSON.stringify(k.wait)) quietRedraw(cal);
     alertsSync();
   });
 }
