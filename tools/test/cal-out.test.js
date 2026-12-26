@@ -311,3 +311,90 @@ test("a kept address with something odd about it never stops GI Hub from opening
     assert.deepEqual(h.val("coutLoad().parts"), ALL);
   }
 });
+
+// ---- Settings ------------------------------------------------------------------------------------------------
+// GI Hub's calendar's card in Settings, and what it says.
+const card = h => { const m = /<span>iPhone Calendar<\/span>([\s\S]*?)(?=<div class="setgrp"|$)/.exec(h.html()); return m[1].split(/(?=<div class="card)/)[2]; };
+const words = html => html.replace(/<\/?b>(?=[.,]|\w)/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const switches = h => [...card(h).matchAll(/aria-checked="(\w+)" data-action="ipcoutpart" data-p="(\w+)"/g)].map(m => [m[2], m[1]]);
+
+test("Settings: off, it says what the sender would keep and who could read it, with a switch for each part before it's on", async () => {
+  const {c, h} = await tellPhone();
+  assert.match(words(card(h)), /^GI Hub in the iPhone's Calendar Off /);
+  for (const said of [/The sender keeps a year of them: names, days and times/, /Never notes, staff names or pager numbers/, /Whoever has the address can read it/]) assert.match(words(card(h)), said);
+  assert.deepEqual(switches(h), [["ev", "true"], ["call", "true"], ["read", "true"]]);
+  h.click("ipcoutpart", {p: "call"});
+  assert.deepEqual(switches(h), [["ev", "true"], ["call", "false"], ["read", "true"]]);
+  assert.equal(puts(c), 0);
+  h.click("ipcouton"); await settle(h);
+  assert.equal(puts(c), 1);
+  assert.deepEqual(switches(h), [["ev", "true"], ["call", "false"], ["read", "true"]]);
+  assert.equal(h.val("coutLive()"), true);
+});
+
+test("Settings: on, the address by its last letters with Copy, how to add it, and it's never on the page itself", async () => {
+  const {h, addr} = await shares();
+  assert.match(words(card(h)), new RegExp(`^GI Hub in the iPhone's Calendar On Address ending ${addr.slice(-8).replace(".", "\\.")} Copy`));
+  assert.match(words(card(h)), /Add Subscription Calendar/);
+  assert.match(words(card(h)), /Event Alerts off/);
+  assert.match(words(card(h)), /Last sent today at 14:00\./);
+  assert.equal(h.html().includes(addr.slice(-47, -4)), false);
+  const copied = [];
+  h.ctx.navigator.clipboard = {writeText: async t => { copied.push(t); }};
+  h.click("ipccopy");
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(copied, [addr]);
+  assert.match(h.html(), /Address copied/);
+  // A phone that can't copy shows it whole, until Settings closes.
+  h.ctx.navigator.clipboard = {writeText: async () => { throw new Error("not allowed"); }};
+  h.click("ipccopy");
+  await new Promise(r => setImmediate(r));
+  assert.ok(card(h).includes(`value="${addr}"`));
+  h.click("setclose"); h.click("setopen");
+  assert.equal(h.html().includes(addr), false);
+});
+
+test("Settings: New address asks first; while it waits for signal it says which one works", async () => {
+  const {c, h, addr} = await shares();
+  h.run("confirm = () => false");
+  h.click("ipcnew"); await settle(h);
+  assert.equal(h.val("coutAddr()"), addr);
+  h.run("confirm = t => { window.__asked = t; return true; }");
+  c.block = /^PUT \/feed/;
+  h.click("ipcnew"); await settle(h);
+  assert.match(h.val("window.__asked"), /The old one stops/);
+  const now = h.val("coutAddr()");
+  assert.notEqual(now, addr);
+  assert.match(words(card(h)), new RegExp(`Not sent yet: it goes by itself once there's signal\\. Until then the old address, ending ${addr.slice(-8).replace(".", "\\.")}, still works\\.`));
+  c.block = null;
+  h.setNow("2026-11-09T14:05"); await redraw(h);
+  assert.doesNotMatch(words(card(h)), /Not sent yet/);
+  assert.match(words(card(h)), new RegExp(`ending ${now.slice(-8).replace(".", "\\.")} Copy`));
+});
+
+test("Settings: turned on without signal, the address says it doesn't work yet; the sender's own trouble is said in words", async () => {
+  const {c, h} = await tellPhone();
+  c.block = /^PUT \/feed/;
+  h.click("ipcouton"); await settle(h);
+  assert.match(words(card(h)), /Not sent yet: it goes by itself once there's signal\. The address works after that\./);
+  assert.doesNotMatch(words(card(h)), /Last sent/);
+  c.block = null;
+  const real = c.env.TELL.get;
+  c.env.TELL.get = () => ({fetch: async () => Response.json({status: 503, data: {error: "busy"}})});
+  h.setNow("2026-11-09T14:05"); await redraw(h);
+  assert.match(words(card(h)), /GI Hub's sender answered with error 503\. Try again later\./);
+  c.env.TELL.get = real;
+  h.setNow("2026-11-09T14:10"); await redraw(h);
+  assert.doesNotMatch(words(card(h)), /error 503|Not sent yet/);
+});
+
+test("Settings: Turn off without signal says so and stays on", async () => {
+  const {c, h} = await shares();
+  c.block = /^DELETE \/feed/;
+  h.click("ipcoutoff"); await settle(h);
+  assert.match(words(card(h)), /Calendar On [\s\S]*Couldn't reach GI Hub's sender/);
+  c.block = null;
+  h.click("ipcoutoff"); await settle(h);
+  assert.match(words(card(h)), /Calendar Off /);
+  assert.match(h.html(), /GI Hub's calendar off/);
+});

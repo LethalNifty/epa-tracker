@@ -141,4 +141,27 @@ async function coutSend() {
   }
   coutMade = from;
 }
+
+// ---- Settings ------------------------------------------------------------------------------------------------
+// Its card in the iPhone Calendar group (cal-in.js): what the sender would keep
+// and who could read it, before it's on; then the address, how to add it to the
+// iPhone, and what's in it.
+const COUT_WHAT = `<p class="rnote">Your events, call and reading nights in the iPhone's own Calendar, so you see them when you answer an invite. A change gets there an hour later at best.</p>` +
+  `<p class="rnote">The sender keeps a year of them: names, days and times. Never notes, staff names or pager numbers. Whoever has the address can read it, so it's long and secret, and a new one stops the old.</p>`;
+const COUT_HOW = `<p class="rnote">In the iPhone's Calendar, tap Calendars, Add Calendar, then Add Subscription Calendar, and paste. Then tap the info button beside it and turn Event Alerts off, so nothing rings twice.</p>`;
+const COUT_SAYS = {ev: ["Events", "Not to-dos or work hours"], call: ["Call", "As On call, from start to end"], read: ["Reading nights", "As Reading, at 20:00"]};
+function coutSetHTML() {
+  const k = coutLoad(), ready = alertsOn() && !alertsGone, on = ready && k.on;
+  const sws = `<div class="ipc-sws">${COUT_PARTS.map(p => ipcSw(k.parts[p], "ipcoutpart", `data-p="${p}"`, ...COUT_SAYS[p])).join("")}</div>`;
+  let body;
+  if (!ready) body = `<p class="rnote">It uses the reminder sender: turn reminders on first.</p>`;
+  else if (!on) body = COUT_WHAT + sws + `<button class="btn primary" data-action="ipcouton">Turn on GI Hub's calendar</button>`;
+  else body = ipcAddrHTML("ipccopy", k.key.slice(-4) + ".ics", coutAddr()) +
+    (coutLive() ? COUT_HOW : `<p class="rnote">${!coutWait ? "Sending it." : coutErr ? "Not sent yet: GI Hub tries again by itself." : "Not sent yet: it goes by itself once there's signal."} ` +
+      (k.live ? `Until then the old address, ending <b>${esc(k.live)}.ics</b>, still works.` : "The address works after that.") + `</p>`) +
+    sws + (coutLive() ? `<p class="rnote">Last sent ${cinWhen(k.at)}.</p>` : "") +
+    `<div class="rbtns"><button class="btn" data-action="ipcnew">New address</button><button class="btn danger" data-action="ipcoutoff">Turn off</button></div>`;
+  return ipcCard("GI Hub in the iPhone's Calendar", on, body, ready ? coutErr : null);
+}
+
 if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("online", () => { if (!FELLOWS && coutOn()) { coutWait = 0; coutSync(); } });

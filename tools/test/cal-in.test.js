@@ -5,7 +5,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {load, state} = require("./harness");
-const {at, ev, tellPhone, settle, pick, kept} = require("./tell-rig");
+const {at, ev, tellPhone, openApp, sender, settle, pick, kept} = require("./tell-rig");
 
 const HERE = "Etc/GMT+5";
 test.afterEach(() => { process.env.TZ = HERE; });
@@ -404,6 +404,115 @@ test("a tap opens it to look at: when, which calendar, and that it's changed on 
 
 test("with it off, nothing of it is on any view", async () => {
   const {h} = await tellPhone([ev("a1", "Dentist", "2026-11-10", "09:30", "10:30"), ev("a2", "Florida", "2026-11-13", null, null, {d2: "2026-11-15", away: true})]);
+  h.click("setclose");
   for (const [view, days] of [["d"], ["w", 7], ["w", 3], ["m"]]) for (const iso of ["2026-11-10", "2026-11-14"])
     assert.doesNotMatch(agenda(h, iso, view, days), /iPhone|c-ph|ipc|ag-tag|tagged/, view + iso);
+});
+
+// ---- Settings ------------------------------------------------------------------------------------------------
+// The iPhone Calendar group's two cards, open in Settings: the iPhone's events in Agenda, GI Hub's calendar.
+const cards = h => { const m = /<span>iPhone Calendar<\/span>([\s\S]*?)(?=<div class="setgrp"|$)/.exec(h.html()); return m ? m[1].split(/(?=<div class="card)/).slice(1) : null; };
+const words = html => html.replace(/<\/?b>(?=[.,]|\w)/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const acts = html => [...html.matchAll(/data-action="([a-z]+)"/g)].map(m => m[1]);
+
+test("Settings: iPhone Calendar comes after Tell GI Hub, and each half says what it needs first", async () => {
+  const c = await sender(at(2026, 11, 9, 14)), h = await openApp(c);
+  h.click("setopen");
+  assert.ok(h.html().indexOf("<span>Tell GI Hub</span>") < h.html().indexOf("<span>iPhone Calendar</span>"));
+  assert.match(words(cards(h)[0]), /^iPhone events in Agenda Off It uses Tell GI Hub's key: turn Tell GI Hub on first\.$/);
+  assert.match(words(cards(h)[1]), /^GI Hub in the iPhone's Calendar Off It uses the reminder sender: turn reminders on first\.$/);
+  h.click("remindon"); await settle(h);
+  // The second half needs only reminders.
+  assert.deepEqual([acts(cards(h)[0]), acts(cards(h)[1]).at(-1)], [[], "ipcouton"]);
+  h.click("telon"); await settle(h);
+  assert.deepEqual(acts(cards(h)[0]), ["ipcon"]);
+  // Not in a browser tab, where there are no reminders to be had: as the two groups above it.
+  const tab = load({today: TODAY});
+  tab.click("setopen");
+  assert.equal(cards(tab), null);
+});
+
+test("Settings: off, it says what would be sent; on, the shortcut's three cards and its address until something has come", async () => {
+  const {c, h} = await tellPhone();
+  const off = words(cards(h)[0]);
+  assert.match(off, /the next 90 days: names, times and which calendar/);
+  assert.match(off, /Never notes, places or who's invited/);
+  assert.match(off, /3 days at most/);
+  assert.equal(c.calls.some(x => /calendar/.test(x)), false, "nothing is asked before it's on");
+  h.click("ipcon"); await settle(h);
+  assert.equal(h.val("cinOn()"), true);
+  const on = cards(h)[0];
+  assert.match(words(on), /^iPhone events in Agenda On Make a shortcut named Calendar to GI Hub/);
+  assert.equal((on.match(/<li>/g) || []).length, 3);
+  assert.match(words(on), /ending \/calendar Copy/);
+  assert.deepEqual(acts(on), ["ipcaddr", "ipcoff"]);
+  h.click("ipcoff"); await settle(h);
+  assert.equal(h.val("cinOn()"), false);
+  assert.match(h.html(), /iPhone events off/);
+});
+
+test("Settings: once copied, when and how many, up to when, a switch for each calendar, Copy now and Turn off", async () => {
+  const {h} = await shows([MEET, DINNER, ["Boxing Day", "2026-12-26 00:00", "2026-12-26 23:59", "Canadian Holidays"]]);
+  const html = cards(h)[0];
+  assert.match(words(html), /On Copied today at 14:00: 3 events, up to Sat 26 Dec\./);
+  assert.deepEqual([...html.matchAll(/aria-checked="(\w+)" data-action="ipccal" data-cal="([^"]+)"/g)].map(m => [m[2], m[1]]),
+    [["Canadian Holidays", "false"], ["Family", "true"], ["Work", "true"]]);
+  assert.match(html, /<a class="btn" href="shortcuts:\/\/run-shortcut\?name=Calendar%20to%20GI%20Hub">Copy now<\/a>/);
+  assert.doesNotMatch(html, /<li>|ipcaddr/);
+  // A switch takes its calendar out of Agenda, and puts it back.
+  h.click("ipccal", {cal: "Work"});
+  assert.match(cards(h)[0], /aria-checked="false" data-action="ipccal" data-cal="Work"/);
+  assert.deepEqual([day(h, "2026-11-10"), day(h, "2026-11-12").length], [[], 1]);
+  h.click("ipccal", {cal: "Work"}); h.click("ipccal", {cal: "Canadian Holidays"});
+  assert.deepEqual([day(h, "2026-11-10").length, day(h, "2026-12-26").length], [1, 1]);
+});
+
+test("Settings: a try that came to nothing says why, before the first copy and after one", async () => {
+  const {c, h} = await shows(null);
+  assert.equal((await copies(c, [])).status, 400);
+  await pick(h, TODAY + "T14:05");
+  assert.match(words(cards(h)[0]), /Tried today at 14:00\. No events came, so GI Hub kept the ones it had\./);
+  assert.match(cards(h)[0], /ipcaddr/, "still being made");
+  await copies(c, [MEET], TODAY + " 14:06", at(2026, 11, 9, 14, 6));
+  await pick(h, TODAY + "T14:10");
+  assert.doesNotMatch(words(cards(h)[0]), /Tried/);
+  await copies(c, [], TODAY + " 17:00", at(2026, 11, 9, 17));
+  await pick(h, TODAY + "T17:10");
+  assert.match(words(cards(h)[0]), /Copied today at 14:06: 1 event, up to Tue 10 Nov\. Tried today at 17:00\. No events came/);
+});
+
+test("Settings: with nothing on the iPhone but GI Hub's own, it says so; a calendar's odd name is only a name", async () => {
+  const {h} = await shows([["Dentist", "2026-11-10 09:00", "2026-11-10 10:00", "GI Hub"]]);
+  assert.match(words(cards(h)[0]), /Copied today at 14:00: nothing there but GI Hub's own events\./);
+  const odd = await shows([["Dinner", "2026-11-10 18:00", "2026-11-10 19:00", `<b>"Us" & them`]]);
+  assert.match(cards(odd.h)[0], /data-cal="&lt;b&gt;&quot;Us&quot; &amp; them"/);
+  odd.h.click("ipccal", {cal: `<b>"Us" & them`});
+  assert.deepEqual(day(odd.h, "2026-11-10"), []);
+});
+
+test("Settings: Copy puts the shortcut's address on the clipboard; a phone that can't shows it to copy by hand", async () => {
+  const {h} = await shows(null);
+  const copied = [];
+  h.ctx.navigator.clipboard = {writeText: async t => { copied.push(t); }};
+  h.click("ipcaddr");
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(copied, ["https://gi-hub-agenda.lethalnifty.workers.dev/calendar"]);
+  assert.match(h.html(), /Address copied/);
+  h.ctx.navigator.clipboard = {writeText: async () => { throw new Error("not allowed"); }};
+  h.click("ipcaddr");
+  await new Promise(r => setImmediate(r));
+  assert.ok(cards(h)[0].includes(`value="https://gi-hub-agenda.lethalnifty.workers.dev/calendar"`));
+});
+
+test("Settings: turned on or off without signal, it says so and changes nothing", async () => {
+  const {c, h} = await tellPhone();
+  c.block = /calendar/;
+  h.click("ipcon"); await settle(h);
+  assert.match(words(cards(h)[0]), /Off [\s\S]*Couldn't reach GI Hub's sender/);
+  c.block = null;
+  h.click("ipcon"); await settle(h);
+  assert.doesNotMatch(words(cards(h)[0]), /Couldn't reach/);
+  c.block = /calendar/;
+  h.click("ipcoff"); await settle(h);
+  assert.match(words(cards(h)[0]), /On [\s\S]*Couldn't reach GI Hub's sender/);
 });

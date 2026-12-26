@@ -1237,7 +1237,7 @@ a.src:active { background: var(--wall-3); }
 .rnote + .tellkey { margin-top: 12px; }
 .tellkey .textbtn { padding: 0 2px; }
 .tellshow { width: 100%; margin: 2px 0 8px; height: 40px; padding: 0 10px; border-radius: 10px; font-size: 13px; color: var(--light);
-  background: var(--field); border: 1px solid var(--fold-2); user-select: all; -webkit-user-select: all; }
+  background: var(--field); border: 1px solid var(--fold-2); user-select: all; -webkit-user-select: all; text-transform: none; letter-spacing: 0; }
 .tellmiss { margin: 8px 0 0; padding: 0; list-style: none; }
 .tellmiss li { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--fold); font-size: 14px; }
 .tellmiss .mono { font-size: 11px; color: var(--faint); }
@@ -1695,6 +1695,20 @@ html.titled .topbar .ag-tod, html.titled .topbar .ag-add { opacity: 1; visibilit
 .ipc-name { display: block; margin: 12px 0 6px; font-size: 21px; font-weight: 540; line-height: 1.25; overflow-wrap: anywhere; }
 .ipcsheet p:not(.ssub) { margin: 2px 0 0; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
 .ipcsheet .ssub { margin-top: 14px; }
+.ipcset + .ipcset { margin-top: 10px; }
+.ipc-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.ipc-h b { font-size: 17px; font-weight: 540; }
+.ipc-h .mono { color: var(--dim); }
+.ipc-h .ok { color: var(--nbi-ink); }
+.ipcset .rnote b { color: var(--light); font-weight: 500; }
+.ipcset .btn.primary { margin-top: 14px; }
+.ipc-h + .tellkey { margin-top: 12px; }
+.ipc-steps { margin: 10px 0 12px; padding-left: 20px; font-size: 14px; line-height: 1.45; color: var(--dim); }
+.ipc-steps li + li { margin-top: 8px; }
+.ipc-steps b { color: var(--light); font-weight: 520; }
+.ipc-sws { margin-top: 12px; }
+.ipc-sws .ag-sw { min-height: 52px; margin: 0; padding: 8px 0; border-top: 1px solid var(--fold); border-radius: 0; background: none; box-shadow: none; }
+.ipc-sws .ag-sw span { min-width: 0; overflow-wrap: anywhere; }
 
 /* Agenda: notes in your words, each with Event, To-do and Delete. */
 .ag-notes { padding: 4px 14px; }

@@ -152,10 +152,62 @@ function cinSheetHTML() {
     `<div class="sactions"><a class="btn primary" href="calshow:${Math.floor((x.d ? agStamp(x.d, "12:00") : x.s) / 1000) - 978307200}">Open Calendar</a></div></div>`;
 }
 
+// ---- Settings ------------------------------------------------------------------------------------------------
+// The iPhone Calendar group: a card for each half, this one and cal-out.js's,
+// and what they share: the card, a switch, and an address by its last letters
+// with Copy. A phone that can't copy shows it whole until Settings closes
+// (setSheet.ipc: which one).
+const ipcCard = (name, on, body, err) => `<div class="card pad remind ipcset"><div class="ipc-h"><b>${name}</b><span class="mono${on ? " ok" : ""}">${on ? "On" : "Off"}</span></div>` +
+  body + (err ? `<div class="err" role="alert">${esc(err)}</div>` : "") + `</div>`;
+const ipcSw = (on, act, data, name, note) => `<button class="ag-sw" role="switch" aria-checked="${on}" data-action="${act}" ${data}><span><b>${name}</b>` +
+  (note ? `<small>${note}</small>` : "") + `</span><i></i></button>`;
+const ipcAddrHTML = (act, end, addr) => `<div class="rrow tellkey"><span class="mono">Address</span><span>ending <b>${esc(end)}</b></span>` +
+  `<button class="textbtn" data-action="${act}">Copy</button></div>` +
+  (setSheet && setSheet.ipc === act ? `<input class="tellshow mono" type="text" readonly value="${esc(addr)}" aria-label="Address">` : "");
+function ipcCopy(act, addr) {
+  const redraw = () => { route.keepScroll = true; render(); }, whole = () => { if (setSheet) setSheet.ipc = act; };
+  try { navigator.clipboard.writeText(addr).then(() => { showToast("Address copied"); redraw(); }, () => { whole(); redraw(); }); }
+  catch (e) { whole(); }
+}
+function ipcGroupHTML() {
+  const st = remindState();
+  if (st === "none" || st === "install") return "";
+  return `<div class="setgrp"><div class="set-h mono"><span>iPhone Calendar</span></div>` + cinSetHTML() + coutSetHTML() + `</div>`;
+}
+// The iPhone's events: what's sent, before it's on; the shortcut to make, until
+// a copy has come; then the last copy, and which calendars show.
+const CIN_WHAT = `<p class="rnote">Email invites and your iPhone's other calendars, in Agenda as white outlines. A shortcut copies them when you close Calendar.</p>` +
+  `<p class="rnote">It sends the next 90 days: names, times and which calendar. Never notes, places or who's invited. The sender keeps a copy until GI Hub opens, 3 days at most.</p>`;
+const CIN_CARDS = `<p class="rnote">Make a shortcut named Calendar to GI Hub from three cards, then run it once.</p>` +
+  `<ol class="ipc-steps"><li><b>Find Calendar Events</b>, with 7 days changed to 90.</li>` +
+  `<li><b>Text</b>, five lines: Current Date, then Calendar Events as Title, Start Date, End Date and Calendar.</li>` +
+  `<li><b>The web card from Tell GI Hub</b>, copied here, with this address in it and its text set to Text.</li></ol>`;
+function cinSetHTML() {
+  const k = cinLoad(), ready = tellOn() && !alertsGone, on = ready && k.on, last = k.items.at(-1);
+  const tried = k.err ? `<div class="err">Tried ${cinWhen(k.err.at)}. ${esc(k.err.why)}</div>` : "";
+  let body;
+  if (!ready) body = `<p class="rnote">It uses Tell GI Hub's key: turn Tell GI Hub on first.</p>`;
+  else if (!on) body = CIN_WHAT + `<button class="btn primary" data-action="ipcon">Turn on iPhone events</button>`;
+  else if (!k.at) body = CIN_CARDS + ipcAddrHTML("ipcaddr", "/calendar", ALERTS_URL + "/calendar") + tried + `<button class="textbtn" data-action="ipcoff">Turn off</button>`;
+  else body = `<p class="rnote">Copied ${cinWhen(k.at)}: ${k.n ? `${k.n} event${k.n === 1 ? "" : "s"}, up to ${tellDay(fmtDate(new Date(cinStart(last))))}` : "nothing there but GI Hub's own events"}.</p>` + tried +
+    `<div class="ipc-sws">${cinCals().map(([c, shown]) => ipcSw(shown, "ipccal", `data-cal="${esc(c)}"`, esc(c), /holiday/i.test(c) ? "Agenda has its own" : "")).join("")}</div>` +
+    `<div class="rbtns"><a class="btn" href="${CIN_RUN}">Copy now</a><button class="btn danger" data-action="ipcoff">Turn off</button></div>`;
+  return ipcCard("iPhone events in Agenda", on, body, ready ? cinErr : null);
+}
+
 // ---- Taps ---------------------------------------------------------------------------------------------------
-// Every ipc* action. Returns false when it redraws by itself.
+// Every ipc* action, cal-out.js's too. Returns false when it redraws by itself.
 function ipcDispatch(act, d) {
   if (act === "ipcopen") { cinSheet = cinLoad().items[+String(d.id).slice(1)] || null; agSheetFresh = !!cinSheet; }
   else if (act === "ipcclose") cinSheet = null;
+  else if (act === "ipcon") cinTurnOn();
+  else if (act === "ipcoff") cinTurnOff();
+  else if (act === "ipccal") cinShow(d.cal, !cinShown(d.cal));
+  else if (act === "ipcaddr") ipcCopy(act, ALERTS_URL + "/calendar");
+  else if (act === "ipcoutpart") coutPart(d.p);
+  else if (act === "ipcouton") coutTurnOn();
+  else if (act === "ipcoutoff") coutTurnOff();
+  else if (act === "ipccopy") ipcCopy(act, coutAddr());
+  else if (act === "ipcnew") { if (confirm("Make a new address? The old one stops, so delete GI Hub in the iPhone's Calendar and add it again with the new one.")) { if (setSheet) setSheet.ipc = null; coutNew(); } }
   return true;
 }
