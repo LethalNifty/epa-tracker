@@ -442,6 +442,27 @@ test("call goes to Call and back; reading goes to Study", () => {
   assert.equal(g.val("route.page"), "study");
 });
 
+// ---- Its styles ----------------------------------------------------------------------------
+// app.css's rules, without its comments: [selector, what it sets].
+const rules = [...fs.readFileSync(path.join(ROOT, "app.css"), "utf8").replace(/\/\*[^]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => [m[1].trim(), m[2]]);
+
+test("nothing in Agenda is set under 12px, on its page, in its sheets or on the bar's tabs", () => {
+  const own = /\.(ag-|agsheet|agusual|agreq|agal|agnote|agu-|rq|kal-)|\.bnav-in\.seven \.nv/;
+  const small = rules.filter(([sel]) => own.test(sel)).flatMap(([sel, sets]) => [...sets.matchAll(/\bfont(?:-size)?:[^;]*?([\d.]+)px/g)].map(m => [sel, +m[1]])).filter(x => x[1] < 12);
+  assert.deepEqual(small, []);
+  // The app's small capitals are 11px: its page has none, and its sheets set them larger.
+  const h = load({today: "2026-10-12", state: state({}, {agenda: {items: [ev("a1", "Conference", "2026-10-12", null, null, {d2: "2026-10-14"})], notes: [{id: "n1", t: "Parking moved", ts: "2026-10-10T15:00:00.000Z"}]}})});
+  h.click("tab", {page: "agenda"});
+  for (const view of ["d", "w", "m"]) { h.click("agview", {view}); assert.doesNotMatch(h.html(), /class="(?:[^"]* )?mono\b/, view); }
+  assert.ok(rules.some(([sel, sets]) => sel === ":is(.agsheet, .agusual, .agreq) .mono" && /font-size: 12px/.test(sets)));
+});
+
+test("no style is left for a name of Agenda's that no screen uses", () => {
+  const code = fs.readdirSync(ROOT).filter(f => /\.js$/.test(f)).map(f => fs.readFileSync(path.join(ROOT, f), "utf8")).join("\n");
+  const names = new Set(rules.flatMap(([sel]) => [...sel.matchAll(/\.((?:ag|kal|rq)[\w-]*)/g)].map(m => m[1])));
+  assert.deepEqual([...names].filter(n => !new RegExp(`(?<![\\w-])${n}(?![\\w-])`).test(code)), []);
+});
+
 // ---- The event sheet --------------------------------------------------------------------------
 test("+ Add: a sheet on the chosen day, 9 to 10; it needs a name and an end after its start; Undo takes it back", () => {
   const h = agenda("2026-10-27");

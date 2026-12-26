@@ -36,7 +36,7 @@ function agListHTML(iso, ctx) {
     h += agRowHTML(r);
   }
   if (!rest.length) h += `<p class="ag-empty">Nothing on.</p>`;
-  return `<div class="card ag-list">${h}</div>`;
+  return `<div class="ag-list">${h}</div>`;
 }
 
 // ---- Day, Week and Month -----------------------------------------------------------------------
