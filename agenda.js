@@ -476,11 +476,17 @@ function agThing(id) {
   const a = agState(), x = a.items.find(y => y.id === id) || a.notes.find(y => y.id === agNoteId(id));
   return x ? JSON.parse(JSON.stringify(x)) : null;
 }
-// Makes it x (null: gone), in its place in the list if it was there.
+// Makes it x (null: gone), in its place in the list if it's still that kind.
+// Only the one the id finds: another whose id differs by the first letter alone
+// is left as it is, and never replaced.
 function agPut(id, x) {
-  const a = agState(), put = (list, key, y) => { const i = list.findIndex(z => z.id === key); if (i >= 0) list.splice(i, 1, ...(y ? [y] : [])); else if (y) list.push(y); };
-  put(a.items, agItemId(id), x && x.d ? x : null);
-  put(a.notes, agNoteId(id), x && !x.d ? x : null);
+  const a = agState(), was = agThing(id) || agThing(agItemId(id)), of = y => y.d ? a.items : a.notes, i = was ? of(was).findIndex(y => y.id === was.id) : -1;
+  if (was && x && of(was) === of(x)) of(x)[i] = x;
+  else {
+    if (was) of(was).splice(i, 1);
+    const taken = x && new Set(of(x).map(y => y.id));
+    if (x) of(x).push(!taken.has(x.id) ? x : {...x, id: x.d ? agNewId(taken) : agNoteNewId(taken)});
+  }
   if (a.notes.length > AG_NOTES_MAX) a.notes.splice(0, a.notes.length - AG_NOTES_MAX);
   Store.save();
 }

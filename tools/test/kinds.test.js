@@ -123,6 +123,32 @@ test("a note becomes an event or a to-do and stays the same thing, but never tak
   assert.equal(new Set(all.map(x => x.id)).size, 3);
 });
 
+test("an event and a note whose ids match after the first letter stay two things when one is changed, turned or taken out, and by Undo", () => {
+  // As said about it out loud (tellSet), with the card's row to take it back.
+  const say = (h, r) => { h.ctx.__r = {m: "x", ...r}; h.run(`tellKept.added = [{...tellSet(__r, {id: "asaid", kind: "change", line: "", at: 1}, callNow())}]`); };
+  const all = h => [items(h).map(x => [x.id, x.t, x.d]), notes(h).map(x => [x.id, x.t])];
+  const two = () => page([ev("a1", "Dentist", "2026-11-13", "09:00", "10:00")], [note("n1", "Parking moved"), note("n2", "Coffee")]);
+  const parking = [["n1", "Parking moved"], ["n2", "Coffee"]];
+  let h = two();
+  say(h, {on: "a1", to: {d: "2026-11-14"}});
+  assert.deepEqual(all(h), [[["a1", "Dentist", "2026-11-14"]], parking], "moved");
+  h.run(`tellUndo("asaid")`);
+  assert.deepEqual(all(h), [[["a1", "Dentist", "2026-11-13"]], parking], "and back");
+  say(h, {on: "a1", cancel: true});
+  assert.deepEqual(all(h), [[], parking], "cancelled");
+  h = two();
+  say(h, {on: "a1", to: {kind: "note"}});
+  const [gone, [a, b, c]] = all(h);
+  assert.deepEqual([gone, a, b, c[1]], [[], ...parking, "Dentist"], "made a note, beside the one there");
+  assert.ok(/^n[a-z0-9]+$/.test(c[0]) && !["n1", "n2"].includes(c[0]));
+  // One that isn't there twice still goes from one kind to the other and back in the same place.
+  h = page([ev("a7", "Dentist", "2026-11-13", "09:00", "10:00")], [note("n2", "Coffee")]);
+  say(h, {on: "a7", to: {kind: "note"}});
+  assert.deepEqual(all(h), [[], [["n2", "Coffee"], ["n7", "Dentist"]]]);
+  h.run(`tellUndo("asaid")`);
+  assert.deepEqual(all(h), [[["a7", "Dentist", "2026-11-13"]], [["n2", "Coffee"]]]);
+});
+
 test("switching back and forth before saving loses nothing", () => {
   const h = page([ev("a1", "Course", "2026-11-13", null, null, {d2: "2026-11-14", n: "Bring the card", al: ["1w@19:00"], c: "trav"})], [note("n2", "Renew the pass\nLevel 3\nAsk for Casey")]);
   const was = h.val("agState()");
