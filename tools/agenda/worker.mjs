@@ -38,7 +38,7 @@
 //                    its events and to-dos (talk.mjs), kept while Tell GI Hub is on
 //   POST   /test     one test reminder, now
 //   GET    /status   {sub, key, kept, next}
-//   DELETE /sub      forget the phone and its reminders (its token stays)
+//   DELETE /sub      forget the phone, its reminders and its calendars (its token stays)
 //   PUT    /tell     {shortcut, claude}: the fingerprints of the keys Settings made
 //   DELETE /tell     Tell GI Hub off: neither key opens anything
 //   PUT    /tell/me  {me}: the owner's name as the call sheets write it, for shift schedules
@@ -53,6 +53,7 @@
 //                    button tapped under answer re, with text when it's one to say
 //                    something (and at, or it's now, where re was said). Or a picture,
 //                    PDF or text as the body, its time in X-At (Add to GI Hub)
+// Calendar sharing has its own list, under /calendar (calendar.mjs).
 // With Claude's key:
 //   GET    /inbox    what waits to be filed
 //   GET    /file/<id>  a shared file while it waits
@@ -62,6 +63,7 @@ import {tellId, FILE_MAX, XLSX} from "./tell.mjs";
 import {messages, SCHEMA} from "./quick.mjs";
 import {ASK_MAX, sentAnswer} from "./reply.mjs";
 import {cardsRoute} from "./cards.mjs";
+import {MISSENT, calendarRoute, isCopy} from "./calendar.mjs";
 export {Tell} from "./tell.mjs";
 
 const ORIGIN = "https://lethalnifty.github.io";
@@ -255,6 +257,7 @@ export async function readBoth(env, text, last, {most = 8000, more = 1500} = {})
 // back to a caller that shows it (there's always one to show, unless what was said
 // is old by now), or to the phone as a notification.
 async function answered(b, env, now, fetchImpl, ask) {
+  if (isCopy(b.text)) return reply(400, {error: MISSENT});
   const spoken = typeof b.text === "string" && b.text.trim() !== "", shown = a => ({id: a.id, say: a.lines.join("\n"), lines: a.lines, pick: a.pick});
   if (typeof b.pick === "string" && !spoken) {
     const r = await ask("pick", {re: b.re, pick: b.pick});
@@ -299,6 +302,7 @@ async function tellRoute(req, env, now, fetchImpl, path, m) {
       let j = null;
       try { j = JSON.parse(text); } catch (e) {}
       if (j && typeof j === "object" && typeof j.text === "string") return answered(j, env, now, fetchImpl, ask);
+      if (isCopy(text)) return reply(400, {error: MISSENT});
       const r = await ask("say", {text, at});
       return reply(r.status, r.status === 200 ? {ok: true, ...(r.data.dup ? {dup: true} : {})} : r.data);
     }
@@ -427,6 +431,11 @@ async function route(req, env, now, fetchImpl) {
   }
   if (["/inbox", "/results", "/tell", "/tell/me", "/tell/test"].includes(path) || path.startsWith("/idea/") || path.startsWith("/file/"))
     return tellRoute(req, env, now, fetchImpl, path, m);
+  if (path === "/calendar" || path.startsWith("/calendar/")) {
+    if (!env.TELL) return reply(404, {error: "not found"});
+    const as = await caller(req, env);
+    return calendarRoute(req, path, m, {ask: (op, body = null) => tellOp(env, op, {...as, now, body}), reply, headers: HEADERS});
+  }
   if (path === "/cards" || path.startsWith("/cards/")) return cardsRoute(req, env, await caller(req, env), path, m, reply, HEADERS, now);
   if (!["/alerts", "/test", "/status", "/sub"].includes(path)) return reply(404, {error: "not found"});
   if (!(await allowed(req, env, false))) return reply(401, {error: "locked"});
@@ -461,6 +470,7 @@ async function route(req, env, now, fetchImpl) {
   // phone can turn them back on (the repo is public, so anyone could otherwise
   // take a freed sender). A new phone: `npx wrangler kv key delete auth`.
   if (path === "/sub" && m === "DELETE") {
+    if (env.TELL) await tellOp(env, "calgone", {who: "phone", now});
     for (const k of ["sub", "alerts"]) await env.AGENDA.delete(k);
     return reply(204);
   }

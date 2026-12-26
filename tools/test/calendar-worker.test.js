@@ -5,7 +5,7 @@
 // and address is made as the test runs.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {mod} = require("./tell-rig");
+const {mod, tellPhone, sha, SENDER} = require("./tell-rig");
 
 // 26 December 2026, 12:07 in Winnipeg (UTC-5) and in Toronto alike.
 const NOW = Date.UTC(2026, 11, 26, 17, 7);
@@ -122,4 +122,129 @@ test("something said is never taken for a calendar, even with a date in it", asy
   assert.equal(isCopy(one("Dec 28, 2026 at 3:00 PM", "Dec 28, 2026 at 4:00 PM")), true);
   // A date alone is what somebody answers "When?" with.
   for (const said of ["December 28, 2026 at 3:30 PM", "Dentist Friday at 9", "Dentist Dec 28, 2026 at 3:00 PM", "Buy milk\nDentist Friday\nCall the vet", "Dec 28 at 3 dentist", "", "Move it to\nDec 28, 2026 at 3:00 PM"]) assert.equal(isCopy(said), false, said);
+});
+
+// ---- Kept until GI Hub takes it --------------------------------------------------------------------
+const MEET = ["Staff meeting", "Dec 28, 2026 at 3:00 PM", "Dec 28, 2026 at 4:00 PM", "Work"], TRIP = ["Ski trip", "Jan 2, 2027 at 12:00 AM", "Jan 4, 2027 at 11:59 PM", "Family"];
+// A sender with a phone and Tell GI Hub on it: tok, the phone's token; on, the iPhone's events turned on.
+async function shared(on = true) {
+  const {c, h} = await tellPhone();
+  c.now = NOW;
+  c.h = h; c.tok = JSON.parse(h.store.get("gi-alerts-v1")).tok;
+  c.box = c.env.TELL.storage;
+  if (on) assert.equal((await c.as(c.tok, "PUT", "/calendar", {on: true})).status, 200);
+  c.copy = (text, key = c.keys.shortcut) => c.as(key, "POST", "/calendar", {text, at: "left over from the copied card", show: 1});
+  c.cal = async () => (await (await c.as(c.tok, "GET", "/results")).json()).cal;
+  return c;
+}
+const HOUR = Date.UTC(2026, 11, 26, 18);
+
+test("nothing is kept until GI Hub has the iPhone's events on, and the shortcut is told where to turn them on", async () => {
+  const c = await shared(false), r = await c.copy(copyText([MEET]));
+  assert.equal(r.status, 409);
+  assert.match(await r.text(), /Settings/);
+  assert.equal(c.box.m.has("calCopy"), false);
+  assert.equal(await c.cal(), undefined);
+});
+
+test("a copy is said back in plain words, waits for GI Hub, and is gone once taken", async () => {
+  const c = await shared(), r = await c.copy(copyText([MEET, TRIP]));
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("Content-Type"), /^text\/plain/);
+  assert.equal(await r.text(), "Copied 2 events, to 2 Jan.");
+  const {id} = await c.cal();
+  assert.match(id, /^c[a-z0-9]{10}$/);
+  const got = await c.as(c.tok, "GET", "/calendar");
+  assert.equal(got.status, 200);
+  assert.deepEqual(await got.json(), {id, at: NOW, off: -300, items: [
+    {t: "Staff meeting", s: "2026-12-28T15:00", e: "2026-12-28T16:00", c: "Work"}, {t: "Ski trip", s: "2027-01-02", e: "2027-01-04", c: "Family"}]});
+  assert.equal((await c.as(c.tok, "DELETE", "/calendar/" + id)).status, 200);
+  assert.deepEqual(await c.cal(), {});
+  assert.equal((await c.as(c.tok, "GET", "/calendar")).status, 404);
+  assert.equal(c.box.m.has("calCopy"), false);
+  assert.equal(await (await c.copy(copyText([[...MEET.slice(0, 3), "GI Hub"]]))).text(), "Copied. Nothing there but GI Hub's own events.");
+  assert.equal(await (await c.copy(copyText([MEET]))).text(), "Copied 1 event, to 28 Dec.");
+});
+
+test("a newer copy replaces the one waiting; taking the old one takes nothing", async () => {
+  const c = await shared();
+  await c.copy(copyText([MEET, TRIP]));
+  const first = (await c.cal()).id;
+  c.now = NOW + 3600000;
+  await c.copy(copyText([TRIP], "Dec 26, 2026 at 1:07 PM"));
+  const {id} = await c.cal();
+  assert.notEqual(id, first);
+  await c.as(c.tok, "DELETE", "/calendar/" + first);
+  assert.deepEqual((await (await c.as(c.tok, "GET", "/calendar")).json()).items.map(x => x.t), ["Ski trip"]);
+});
+
+test("a copy that's no good changes nothing, says why, and GI Hub hears why too, until a good one", async () => {
+  const c = await shared();
+  await c.copy(copyText([MEET]));
+  const {id} = await c.cal();
+  c.now = NOW + 60000;
+  const r = await c.copy("Dec 26, 2026 at 12:08 PM");
+  assert.equal(r.status, 400);
+  const why = await r.text();
+  assert.match(why, /^No events came/);
+  assert.deepEqual(await c.cal(), {id, err: {at: NOW + 60000, why}});
+  assert.equal((await (await c.as(c.tok, "GET", "/calendar")).json()).items.length, 1);
+  await c.copy(copyText([TRIP], "Dec 26, 2026 at 12:08 PM"));
+  assert.deepEqual(Object.keys(await c.cal()), ["id"]);
+  // The card with nothing in it, and no text at all.
+  assert.match(await (await c.as(c.keys.shortcut, "POST", "/calendar", {at: "x"})).text(), /^Nothing came/);
+});
+
+test("turned off, with Tell GI Hub or with reminders, the sender forgets the copy and takes no more", async () => {
+  for (const [m, p] of [["DELETE", "/calendar"], ["DELETE", "/tell"], ["DELETE", "/sub"]]) {
+    const c = await shared();
+    await c.copy(copyText([MEET]));
+    assert.ok([200, 204].includes((await c.as(c.tok, m, p)).status), p);
+    assert.deepEqual([...c.box.m.keys()].filter(k => k.startsWith("cal")), [], p);
+    assert.equal((await c.copy(copyText([MEET]))).status, p === "/tell" ? 401 : 409, p);
+  }
+});
+
+test("a copy GI Hub never takes is gone after 3 days", async () => {
+  const c = await shared();
+  await c.copy(copyText([MEET]));
+  await c.w.tellTick(c.env, HOUR + 2 * 864e5);
+  assert.equal(c.box.m.has("calCopy"), true);
+  await c.w.tellTick(c.env, HOUR + 3 * 864e5);
+  assert.equal(c.box.m.has("calCopy"), false);
+  assert.deepEqual(await c.cal(), {}, "still on");
+});
+
+test("only the shortcut's key puts a copy in and only the phone reads it", async () => {
+  const c = await shared(), text = copyText([MEET]);
+  for (const key of [c.keys.claude, c.tok, "x".repeat(43), "short"]) assert.equal((await c.copy(text, key)).status, 401);
+  assert.equal(c.box.m.has("calCopy"), false);
+  await c.copy(text);
+  const {id} = await c.cal();
+  for (const key of [c.keys.shortcut, c.keys.claude, "x".repeat(43)])
+    for (const [m, p] of [["GET", "/calendar"], ["PUT", "/calendar"], ["DELETE", "/calendar"], ["DELETE", "/calendar/" + id]]) assert.equal((await c.as(key, m, p)).status, 401, m + p);
+  assert.equal(c.box.m.has("calCopy"), true);
+  assert.equal((await c.as(c.tok, "DELETE", "/calendar/nonsense")).status, 404);
+  assert.equal((await c.as(c.tok, "PATCH", "/calendar")).status, 405);
+});
+
+test("more than the sender takes is refused in words", async () => {
+  const c = await shared(), r = await c.copy(copyText([["x".repeat(200001), ...MEET.slice(1)]]));
+  assert.equal(r.status, 413);
+  assert.match(await r.text(), /fewer days/);
+  assert.equal(c.box.m.has("calCopy"), false);
+});
+
+test("a calendar sent where things said go is turned away with the address to use, kept nowhere, asked of nobody", async () => {
+  const c = await shared();
+  let asked = 0;
+  c.env.AI = {run: async () => { asked++; return {response: "{}"}; }};
+  const text = copyText([MEET, TRIP]), box = JSON.stringify([...c.box.m]);
+  const r = await c.as(c.keys.shortcut, "POST", "/inbox", {text, show: 1});
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /\/calendar/);
+  const plain = await c.w.handle(new Request(SENDER + "/inbox", {method: "POST", body: text, headers: {Authorization: "Bearer " + c.keys.shortcut}}), c.env, c.now, c.pushFetch);
+  assert.equal(plain.status, 400);
+  assert.equal(JSON.stringify([...c.box.m]), box);
+  assert.equal(asked, 0);
 });

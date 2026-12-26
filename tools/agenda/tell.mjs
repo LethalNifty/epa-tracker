@@ -26,6 +26,7 @@
 //   tests    {item id: results}, testIds [item id by place in the set], testSheet
 //            {hsc, stb}: the items the made-up sheets went in as: the test run
 //   last     when Claude last filed anything
+//   cal, calCopy  the iPhone's calendar, on its way to GI Hub (calendar.mjs)
 //
 // A request is a POST of {op, who, fp, now, body}: who is "phone" when the
 // Worker matched the phone's token, "worker" for the Worker's own calls; fp is
@@ -34,6 +35,7 @@ import {TELL_TESTS, TELL_SHEET, TELL_SHIFTS, tellScore} from "./tell-tests.mjs";
 import {DAY, ITEM_ID, MINUTE, TEXT_MAX, list, rec, resultClean, saidAt, str, tellId} from "./items.mjs";
 import {alertsNow, haveClean} from "./talk.mjs";
 import {covers, takesBack, whole} from "./quick.mjs";
+import {CAL_OPS, calNews, calTidy} from "./calendar.mjs";
 import {answerOf, filed, heard, holds, lastRec, lastSaid, pushOf, recordOf, tapped} from "./reply.mjs";
 export {resultClean, resultLine, tellId} from "./items.mjs";
 
@@ -120,9 +122,9 @@ const OPS = {
     else await this.storage.delete("me");
     return [200, {ok: true}];
   }},
-  // Turned off: neither key opens anything, and what the phone has and what was said go.
+  // Turned off: neither key opens anything, and what the phone has, what was said and the iPhone's calendar go.
   off: {who: ["phone"], async run() {
-    for (const k of ["keys", "have", "talk"]) await this.storage.delete(k);
+    for (const k of ["keys", "have", "talk", "cal", "calCopy"]) await this.storage.delete(k);
     return [200, {ok: true}];
   }},
   // Something said (the shortcut) or typed (the + box): kept until it's filed.
@@ -290,7 +292,7 @@ const OPS = {
     const inbox = (await this.storage.get("inbox")) || [], run = (await this.storage.get("run")) || {};
     const since = inbox.length ? Math.min(...inbox.map(x => x.got)) : null;
     const wait = inbox.length && (now - since >= WAIT_SHOW || run.err) ? {n: inbox.length, since, err: run.err || null} : null;
-    return [200, {results: results.filter(r => !r.ack).map(({out, ...r}) => r), wait}];
+    return [200, {results: results.filter(r => !r.ack).map(({out, ...r}) => r), wait, ...(await calNews(this.storage))}];
   }},
   // The phone's plan upload confirmed these (the Worker passes them on, with
   // the time that upload was kept), and said what GI Hub has now (have): the two
@@ -348,6 +350,7 @@ const OPS = {
     const at = Number.isFinite(b.at) ? b.at : now;
     const all = (await this.storage.get("results")) || [], results = fresh(all, at);
     if (results.length !== all.length) await this.storage.put("results", results);
+    await calTidy(this.storage, at);
     const inbox = (await this.storage.get("inbox")) || [];
     let run = (await this.storage.get("run")) || {}, fire = false;
     const was = JSON.stringify(run);
@@ -383,6 +386,8 @@ const OPS = {
     await this.storage.put("run", run);
     return [200, {ok: true}];
   }},
+  // The calendars' own (calendar.mjs).
+  ...CAL_OPS,
 };
 
 // What the quick part needs to read something said: the words, what was just

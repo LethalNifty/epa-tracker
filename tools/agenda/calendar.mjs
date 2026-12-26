@@ -6,9 +6,18 @@
 // is a time, the names, the starts, the ends, the calendars; the dates in the
 // middle divide it. Read here rather than on the phone, so the shortcut can say
 // what's wrong while it's being made.
-import {DAY, MINUTE, dayMs, pad, realDay} from "./items.mjs";
+//
+// With the Shortcut key:
+//   POST   /calendar       {text}: a copy. The answer is a sentence, for the shortcut to show
+// With the phone's token:
+//   PUT    /calendar       the iPhone's events on: copies are taken from now
+//   DELETE /calendar       off: none are, and the one waiting goes
+//   GET    /calendar       {id, at, off, items}: the copy waiting
+//   DELETE /calendar/<id>  taken
+// GET /results says when one waits, and why the last one was no good.
+import {DAY, MINUTE, dayMs, pad, realDay, tellId} from "./items.mjs";
 
-export const COPY_BYTES = 200000, COPY_KEEP = 3 * DAY;
+const COPY_BYTES = 200000, COPY_KEEP = 3 * DAY, COPY_ID = /^c[a-z0-9]{10}$/;
 const COPY_MAX = 1000, NAME_MAX = 120, OWN = "gi hub";
 
 // ---- A date as an iPhone writes it in English ----------------------------------------------------
@@ -79,4 +88,89 @@ export function calendarOf(text, now) {
   items.sort((p, q) => (p.s < q.s ? -1 : p.s > q.s ? 1 : 0));
   const off = Math.round((dayMs(at.d) + at.m * MINUTE - now) / MINUTE / 15) * 15;
   return {off: at.m !== 720 && off >= -720 && off <= 840 ? off : null, items};
+}
+
+// ---- Kept ------------------------------------------------------------------------------------------------
+// The Durable Object's part (tell.mjs runs these; this is the object). Storage:
+//   cal      {on, id?, err?: {at, why}}: the iPhone's events are on; id, the copy
+//            waiting; err, why the last one was no good
+//   calCopy  {id, at, off, items}: that copy
+const forget = async (storage, ...keys) => { for (const k of keys) await storage.delete(k); };
+const TOO_LONG = "That's more than GI Hub takes at once. Ask for fewer days in the first card.";
+const shortDay = iso => `${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1].slice(0, 3).replace(/^./, c => c.toUpperCase())}`;
+export const CAL_OPS = {
+  calon: {who: ["phone"], async run() {
+    await this.storage.put("cal", {...(await this.storage.get("cal")), on: true});
+    return [200, {ok: true}];
+  }},
+  caloff: {who: ["phone"], async run() {
+    await forget(this.storage, "cal", "calCopy");
+    return [200, {ok: true}];
+  }},
+  // A copy in place of the one waiting. One that's no good leaves that one as it was.
+  calput: {who: ["shortcut"], async run(b, now) {
+    const cal = await this.storage.get("cal");
+    if (!cal) return [409, {say: "Turn on your iPhone's events in GI Hub first: Settings, iPhone Calendar."}];
+    const {no, off, items} = b.long ? {no: TOO_LONG} : calendarOf(b.text, now);
+    if (no) {
+      await this.storage.put("cal", {...cal, err: {at: now, why: no}});
+      return [b.long ? 413 : 400, {say: no}];
+    }
+    const id = tellId("c");
+    await this.storage.put("calCopy", {id, at: now, off, items});
+    await this.storage.put("cal", {on: true, id});
+    return [200, {say: items.length ? `Copied ${count(items.length, "event")}, to ${shortDay(items.at(-1).s)}.` : "Copied. Nothing there but GI Hub's own events."}];
+  }},
+  calget: {who: ["phone"], async run() {
+    const copy = await this.storage.get("calCopy");
+    return copy ? [200, copy] : [404, {error: "none waiting"}];
+  }},
+  caltook: {who: ["phone"], async run(b) {
+    const {id, ...cal} = (await this.storage.get("cal")) || {};
+    if (id && id === b.id) { await this.storage.put("cal", cal); await this.storage.delete("calCopy"); }
+    return [200, {ok: true}];
+  }},
+  // Reminders turned off: the sender has no phone, so nothing of its calendars.
+  calgone: {who: ["phone"], async run() {
+    await forget(this.storage, "cal", "calCopy");
+    return [200, {ok: true}];
+  }},
+};
+// What GET /results says of it: nothing while it's off.
+export async function calNews(storage) {
+  const cal = await storage.get("cal");
+  if (!cal) return {};
+  const {on, ...news} = cal;
+  return {cal: news};
+}
+// On the hour, from the minute check: a copy nobody took goes.
+export async function calTidy(storage, at) {
+  if (Math.floor(at / MINUTE) % 60) return;
+  const copy = await storage.get("calCopy");
+  if (!copy || copy.at > at - COPY_KEEP) return;
+  const {id, ...cal} = (await storage.get("cal")) || {};
+  if (cal.on) await storage.put("cal", cal);
+  await storage.delete("calCopy");
+}
+
+// ---- Asked for ------------------------------------------------------------------------------------------
+// A calendar sent where things said go.
+export const MISSENT = "That's your calendar. This card's address should end in /calendar: copy it in GI Hub, Settings, iPhone Calendar.";
+// ask(op, body) goes to the Durable Object as whoever is calling.
+export async function calendarRoute(req, path, m, {ask, reply, headers}) {
+  const out = r => reply(r.status, r.data);
+  if (path === "/calendar" && m === "POST") {
+    const raw = await req.text(), long = raw.length > COPY_BYTES;
+    let b = null;
+    if (!long) { try { b = JSON.parse(raw); } catch (e) {} }
+    const r = await ask("calput", long ? {long} : {text: b && typeof b.text === "string" ? b.text : ""});
+    return new Response(r.data.say || r.data.error, {status: r.status, headers: {...headers, "Content-Type": "text/plain; charset=utf-8"}});
+  }
+  if (path === "/calendar") {
+    const op = {PUT: "calon", DELETE: "caloff", GET: "calget"}[m];
+    return op ? out(await ask(op)) : reply(405, {error: "not allowed"});
+  }
+  const id = path.slice(10);
+  if (!COPY_ID.test(id)) return reply(404, {error: "not found"});
+  return m === "DELETE" ? out(await ask("caltook", {id})) : reply(405, {error: "not allowed"});
 }
