@@ -79,9 +79,10 @@ while the user is still there setting it up.
    copied from GI Hub's Settings, `…/calendar`, and its `text` set to Text. The copied card's other
    fields don't matter.
 
-It runs when Calendar is closed, and at 07:00 and 17:00, with Allow Running When Locked. A variable
-with several events in it puts each on its own line. The dates in the middle divide the blocks, so
-no separators are typed.
+It runs when Calendar or the mail app is closed, and at 07:00, with Allow Running When Locked: on
+iOS 27 those are two Automation cards at the top of the same shortcut. So an invite accepted in Mail
+comes over without Calendar being opened. A variable with several events in it puts each on its own
+line. The dates in the middle divide the blocks, so no separators are typed.
 
 ### What the sender does with it
 
@@ -143,8 +144,11 @@ no separators are typed.
 - 30 days without GI Hub being opened, and the sender forgets it. It comes back when GI Hub is opened.
 - The sender's request logs are switched off in its settings, since they'd hold the address.
 
-On the iPhone: Calendar, Calendars, Add Calendar, Add Subscription Calendar, paste. Then its Info
-button, Event Alerts off. It's fetched hourly when the iPhone's Fetch New Data is set to Hourly.
+On the iPhone: Calendar, Calendars, Add Calendar, Add Subscription Calendar, paste, Find. Its name stays
+GI Hub, which keeps it from being copied back in. Then its Info button, Event Alerts off. It's fetched
+hourly when the iPhone's Fetch New Data is set to Hourly; on Automatically, only while it's charging on
+Wi-Fi. The address is pasted rather than tapped as a `webcal` link: that kind may be asked for over
+plain `http` first, with the secret in it.
 
 ## Settings
 
@@ -181,7 +185,7 @@ still answers, and the new one goes in by itself when there is signal.
 
 ## Only the real iPhone can show
 
-1. Whether the copy runs while the iPhone is locked.
+1. Whether the copy runs while the iPhone is locked, and how soon a change in GI Hub reaches Calendar.
 2. Whether an invite not answered yet, or declined, comes across.
 3. Whether anything rings twice with Event Alerts off.
 4. Whether GI Hub's calendar shows in the widget and on the Watch.
@@ -199,6 +203,7 @@ events and no sender.
 ## Read for this
 
 - [Subscribing to a calendar on iPhone](https://support.apple.com/en-us/102301), [a calendar's alerts and Unsubscribe](https://support.apple.com/guide/iphone/set-up-multiple-calendars-iph3d1110d4/ios)
+- [How often the iPhone fetches, and where that's set](https://support.apple.com/en-us/102578), [several Automation cards in one shortcut on iOS 27](https://www.macstories.net/stories/ios-and-ipados-27-review/13/)
 - [Find Calendar Events](https://matthewcassinelli.com/actions/find-calendar-events/), [when a shortcut can run by itself](https://support.apple.com/guide/shortcuts/add-automations-apdfbdbd7123/ios), [iOS 27's changes to Shortcuts](https://support.apple.com/en-us/149045), [what a shortcut may share](https://support.apple.com/guide/shortcuts/apd961a4fc65/ios)
 - [The sender's logs hold request addresses](https://developers.cloudflare.com/workers/observability/logs/workers-logs/), [switching them off](https://developers.cloudflare.com/workers/wrangler/configuration/)
 - Tried on the live sender on 2026-12-26: it answers plain `http` too, so the calendar's address has to refuse it

@@ -337,6 +337,7 @@ test("Settings: on, the address by its last letters with Copy, how to add it, an
   assert.match(words(card(h)), new RegExp(`^GI Hub in the iPhone's Calendar On Address ending ${addr.slice(-8).replace(".", "\\.")} Copy`));
   assert.match(words(card(h)), /Add Subscription Calendar/);
   assert.match(words(card(h)), /Event Alerts off/);
+  assert.match(words(card(h)), /keep the name GI Hub/);
   assert.match(words(card(h)), /Last sent today at 14:00\./);
   assert.equal(h.html().includes(addr.slice(-47, -4)), false);
   const copied = [];

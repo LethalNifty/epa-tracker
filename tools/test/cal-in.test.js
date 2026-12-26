@@ -432,7 +432,7 @@ test("Settings: iPhone Calendar comes after Tell GI Hub, and each half says what
   assert.equal(cards(tab), null);
 });
 
-test("Settings: off, it says what would be sent; on, the shortcut's three cards and its address until something has come", async () => {
+test("Settings: off, it says what would be sent; on, the shortcut's cards and its address until something has come", async () => {
   const {c, h} = await tellPhone();
   const off = words(cards(h)[0]);
   assert.match(off, /the next 90 days: names, times and which calendar/);
@@ -443,7 +443,7 @@ test("Settings: off, it says what would be sent; on, the shortcut's three cards 
   assert.equal(h.val("cinOn()"), true);
   const on = cards(h)[0];
   assert.match(words(on), /^iPhone events in Agenda On Make a shortcut named Calendar to GI Hub/);
-  assert.equal((on.match(/<li>/g) || []).length, 3);
+  assert.deepEqual([...on.matchAll(/<li><b>(.*?)<\/b>/g)].map(m => m[1]), ["Find Calendar Events", "Text", "The web card from Tell GI Hub", "Automation"]);
   assert.match(words(on), /ending \/calendar Copy/);
   assert.deepEqual(acts(on), ["ipcaddr", "ipcoff"]);
   h.click("ipcoff"); await settle(h);

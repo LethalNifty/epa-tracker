@@ -6,11 +6,11 @@ answers on the spot come from Cloudflare's free AI, enough for a few
 hundred things said a day (past that, Claude files them).
 
 Two keys come out of step 1: the Shortcut key and the Claude key. The
-Claude key goes in step 2 only, the Shortcut key in the three shortcuts only
-(steps 4 and 7). Never paste them anywhere else: not in a chat, not in this
-repository. If one gets out, New keys in Settings makes both again (then
-redo the network secret in step 2 and the shortcuts' headers, steps 4 and
-7).
+Claude key goes in step 2 only, the Shortcut key in the four shortcuts only
+(steps 4, 7 and 8). Never paste them anywhere else: not in a chat, not in
+this repository. If one gets out, New keys in Settings makes both again
+(then redo the network secret in step 2 and the shortcuts' headers, steps 4,
+7 and 8).
 
 ## 1. Turn it on in GI Hub
 
@@ -80,28 +80,34 @@ show what came of what you said, so make that one first.
 ### GI Hub Answer
 
 In Shortcuts, a new shortcut called GI Hub Answer (name it before the last
-step, which picks it by name). Where a step says "in" something, tap the
-word that's there and pick that one instead.
+card, which picks it by name). It's ten cards. A new card lands at the
+bottom: drag it up when it belongs inside an If. Where a step says "in"
+something, tap the word that's there and pick that one instead. The first
+three cards all give a Dictionary Value: to see which one another card uses,
+tap it, then Reveal Action.
 
-1. Get Dictionary Value: `pick` in Shortcut Input. Then Set Variable, named
-   Buttons, to the Dictionary Value.
-2. Get Dictionary Value: `say` in Shortcut Input. Then Set Variable, named
-   Answer, to the Dictionary Value.
-3. If Buttons has any value, all of these before End If:
-   1. Choose from List: Buttons. Tap its arrow and set Prompt to Answer.
-   2. If Chosen Item is Good: Stop This Shortcut. End If.
-   3. If Chosen Item begins with Say: Dictate Text. End If. (No "begins
-      with" in the list: tap Chosen Item and set its Type to Text.)
-   4. Get Dictionary Value: `id` in Shortcut Input.
-   5. Get Contents of URL: `https://gi-hub-agenda.lethalnifty.workers.dev/inbox`
-      - Method: POST
-      - Header: `Authorization`, value `Bearer `, a space, then the
-        Shortcut key from step 1
-      - Request Body: JSON, with four fields: `re`, Text, the Dictionary
-        Value from the step before; `pick`, Text, the Chosen Item; `text`,
-        Text, the Dictated Text; and `show`, Number, 1
-   6. Run Shortcut: GI Hub Answer. Tap its arrow and set Input to the
-      Contents of URL. That shows the next answer the same way.
+1. Get Dictionary Value: `id` in Shortcut Input.
+2. Get Dictionary Value: `say` in Shortcut Input.
+3. Get Dictionary Value: `pick` in Shortcut Input.
+4. If the third Dictionary Value does not have any value:
+5. Stop This Shortcut, inside that If.
+6. After its End If, Choose from List: the third Dictionary Value. Tap its
+   arrow and set Prompt to the second one.
+7. If Selected Item contains Say: tap Selected Item and set its Type to Text
+   first, or "contains" isn't in the list.
+8. Dictate Text, inside that If.
+9. After its End If, Get Contents of URL: `https://gi-hub-agenda.lethalnifty.workers.dev/inbox`
+   - Method: POST
+   - Header: `Authorization`, value `Bearer `, a space, then the Shortcut
+     key from step 1
+   - Request Body: JSON, with four fields: `re`, Text, the first Dictionary
+     Value; `pick`, Text, the Selected Item; `text`, Text, the Dictated
+     Text; and `show`, Number, 1
+10. Run Shortcut: GI Hub Answer. Tap its arrow and set Input to the
+    Contents of URL. That shows the next answer the same way.
+
+Good needs no card of its own: the sender's answer to it has no buttons, so
+card 4 stops there.
 
 ### Tell GI Hub
 
@@ -129,8 +135,8 @@ shortcut called Tell GI Hub:
         Formatted Date, and `show`, a Number, 1
    3. Get Dictionary Value: `ok` in the Contents of URL.
    4. If the Dictionary Value has any value: Remove Reminders (the Repeat
-      Item), then Run Shortcut: GI Hub Answer, its Input the Contents of
-      URL.
+      Item), then, right under it, Run Shortcut: GI Hub Answer, its Input
+      the Contents of URL.
 
 ### The shortcut you have
 
@@ -138,7 +144,9 @@ A Tell GI Hub made before GI Hub Answer still works: what it made comes as
 a notification a moment later. For the pop-up, make GI Hub Answer, then
 change two things in Tell GI Hub: add `show`, a Number, 1, to the Request
 Body, and put Run Shortcut: GI Hub Answer, its Input the Contents of URL,
-in place of Show Notification.
+right under Remove Reminders, in place of Show Notification. The web card
+can be copied from here to GI Hub Answer, so the address and the key come
+along: tap its icon, Copy, then paste it there.
 
 ### The first run
 
@@ -240,6 +248,74 @@ sheets' pictures and PDFs at the bottom of Call. A spreadsheet comes back
 as Claude's drawing of it, a PDF, since GI Hub can't show the spreadsheet
 itself.
 
+## 8. Your iPhone's calendar, both ways
+
+Settings (the gear on Week), iPhone Calendar. It has two halves, each with
+its own switch. The names here are iOS 27's.
+
+### Your iPhone's events in Agenda
+
+Email invites and the iPhone's other calendars, shown as white outlines. A
+shortcut copies them over. Tell GI Hub must be on: the copy goes with its
+Shortcut key.
+
+In GI Hub, tap Turn on iPhone events, then Copy beside Address. Then in
+Shortcuts, a new shortcut called Calendar to GI Hub (exactly that: Copy now
+in GI Hub runs it by its name):
+
+1. Find Calendar Events. It starts with the next 7 days: change the 7 to 90.
+   To keep a calendar off the sender altogether, add a filter: Calendar, is
+   not, and its name.
+2. Text, five lines: Current Date, then Calendar Events four times. Tap each
+   of those four and pick what it gives: Title, Start Date, End Date, then
+   Calendar. Leave each Date Format on Medium.
+3. Get Contents of URL, the web card. Open Tell GI Hub, tap that card's
+   icon, Copy, and paste it here: the key comes along. Put the address you
+   copied in place of the one in it, and set its `text` to the Text card.
+   Its other rows don't matter. (With no Copy there, make it by hand: Method
+   POST; Header `Authorization`, value `Bearer `, a space, then the Shortcut
+   key; Request Body JSON with one field, `text`, Text.)
+
+Run it once with the play button, and allow what it asks. It answers
+"Copied 46 events, to 24 Mar.", or says which card to look at.
+
+Then have it run by itself, in the same shortcut: add a card, pick
+Automation, then App, and choose Calendar and the app you read email in,
+for when they're closed. It goes to the top. Add one more, Time of Day, at
+07:00 every day. Then the Info button, Privacy, Allow Running When Locked.
+
+You change these events on the iPhone. GI Hub has the change at the next
+copy.
+
+### GI Hub in the iPhone's Calendar
+
+Needs only reminders. In GI Hub, switch off anything you don't want in it,
+tap Turn on GI Hub's calendar, then Copy beside Address. Then:
+
+1. In Calendar: the Calendars button, Add Calendar, Add Subscription
+   Calendar. Paste, then Find. Keep the name GI Hub: that name is how its
+   events are never copied back into GI Hub. Account: iCloud. Then Done.
+2. Calendars again, the Info button beside GI Hub: Event Alerts off, so
+   nothing rings twice. GI Hub's own alerts stay as they are.
+3. iPhone Settings, Apps, Mail, Mail Accounts, Fetch New Data: Hourly. Left
+   on Automatically, the iPhone looks only while it's charging on Wi-Fi. To
+   see a change at once: Calendars, and pull the list down.
+
+The address works like a key: whoever has it can read that calendar. Never
+paste it anywhere else: not in a chat, not in this repository. If it gets
+out, New address: the old one stops at once. Then on the iPhone, delete the
+old GI Hub calendar (its Info button, Unsubscribe) and add the new address.
+
+### What the sender keeps of it
+
+- Your iPhone's events: the names, times and calendars of the next 90 days,
+  until GI Hub opens, 3 days at most.
+- GI Hub's calendar: the names, days and times of its events from 4 weeks
+  back to a year ahead, On call from start to end, and Reading. Until you
+  turn it off, or until GI Hub hasn't been opened for 30 days.
+- Never notes, places, who's invited, staff names or pager numbers. And of
+  the address, only its fingerprint.
+
 ## Ideas, on the desktop
 
 Ideas for GI Hub or Heidi wait in the sender. From `tools/agenda`:
@@ -270,8 +346,11 @@ npx wrangler kv key delete "idea:<id>" --binding AGENDA --remote
   key, and that it's still on in Settings. What you said waits in To GI Hub.
 - A tap on Undo or Say a change shows nothing: the same key goes in GI Hub
   Answer's header.
+- What you say goes in, but nothing pops up: in Tell GI Hub, Run GI Hub
+  Answer has to be right under Remove Reminders, not at the top of the
+  Repeat, with its Input on Contents of URL; and the web card needs `show`.
 - The pop-up cuts the words short: in GI Hub Answer, put Show Notification,
-  with Answer in it, before Choose from List.
+  with the second Dictionary Value in it, before Choose from List.
 - It always says Sent to Claude: open GI Hub, so the sender hears what's in
   Agenda.
 - It says The quick part didn't answer, again and again: the day's free AI
@@ -291,6 +370,17 @@ npx wrangler kv key delete "idea:<id>" --binding AGENDA --remote
   shortcut sent a picture of the file's icon, not the file. Check that
   only the Match Text branch converts, and that the Otherwise branch sends
   the Repeat Item itself.
+- Agenda says your iPhone's events were last copied yesterday: tap Copy now.
+  If that works, look at the two Automation cards at the top of Calendar to
+  GI Hub, and Allow Running When Locked. If it doesn't, Settings, iPhone
+  Calendar says why.
+- Calendar to GI Hub asks about sharing a lot of data: iPhone Settings, Apps,
+  Shortcuts, Advanced, Allow Sharing Large Amounts of Data.
+- GI Hub's events aren't in the iPhone's Calendar: in Calendar, Calendars,
+  pull the list down. Still none: Settings, iPhone Calendar says when GI Hub
+  last sent it. After New address, the old calendar has to be deleted and the
+  new address added.
+- Something rings twice: Event Alerts is on for GI Hub's calendar (step 8).
 - A call check that's Not right: tap Not right. GI Hub throws that reading
   away and keeps the pictures at the bottom of Call. Send the sheets to
   Claude in chat, and import the file it makes with Call's Import.

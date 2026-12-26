@@ -176,12 +176,13 @@ function ipcGroupHTML() {
 }
 // The iPhone's events: what's sent, before it's on; the shortcut to make, until
 // a copy has come; then the last copy, and which calendars show.
-const CIN_WHAT = `<p class="rnote">Email invites and your iPhone's other calendars, in Agenda as white outlines. A shortcut copies them when you close Calendar.</p>` +
+const CIN_WHAT = `<p class="rnote">Email invites and your iPhone's other calendars, in Agenda as white outlines. A shortcut copies them when you close Calendar or Mail.</p>` +
   `<p class="rnote">It sends the next 90 days: names, times and which calendar. Never notes, places or who's invited. The sender keeps a copy until GI Hub opens, 3 days at most.</p>`;
-const CIN_CARDS = `<p class="rnote">Make a shortcut named Calendar to GI Hub from three cards, then run it once.</p>` +
+const CIN_CARDS = `<p class="rnote">Make a shortcut named Calendar to GI Hub from these cards, and run it once.</p>` +
   `<ol class="ipc-steps"><li><b>Find Calendar Events</b>, with 7 days changed to 90.</li>` +
   `<li><b>Text</b>, five lines: Current Date, then Calendar Events as Title, Start Date, End Date and Calendar.</li>` +
-  `<li><b>The web card from Tell GI Hub</b>, copied here, with this address in it and its text set to Text.</li></ol>`;
+  `<li><b>The web card from Tell GI Hub</b>, copied here, with this address in it and its text set to Text.</li>` +
+  `<li><b>Automation</b>, so it runs by itself: App, for when Calendar or Mail is closed.</li></ol>`;
 function cinSetHTML() {
   const k = cinLoad(), ready = tellOn() && !alertsGone, on = ready && k.on, last = k.items.at(-1);
   const tried = k.err ? `<div class="err">Tried ${cinWhen(k.err.at)}. ${esc(k.err.why)}</div>` : "";

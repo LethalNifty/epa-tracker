@@ -346,3 +346,21 @@ test("neither calendar is ever written to the sender's log, and its log of reque
   const toml = fs.readFileSync(path.join(ROOT, "tools", "agenda", "wrangler.toml"), "utf8");
   assert.match(toml, /^\[observability\]\r?\nenabled = false$/m);
 });
+
+test("the set-up steps make the shortcut the sender reads, under the name GI Hub runs it by, and every fault it names is a card in them", async () => {
+  const fs = require("node:fs"), path = require("node:path"), {ROOT} = require("./harness");
+  const read = f => fs.readFileSync(path.join(ROOT, f), "utf8");
+  const md = read("tools/agenda/TELL-SETUP.md"), at = md.indexOf("## 8. Your iPhone's calendar, both ways"), z = md.indexOf("\n## ", at + 5);
+  assert.ok(at > 0 && z > at);
+  const flat = md.slice(at, z).replace(/\s+/g, " "), step = words => { assert.ok(flat.includes(words), words); return flat.indexOf(words); };
+  // Its three cards, in the order the sender takes them apart.
+  const order = ["called Calendar to GI Hub", "1. Find Calendar Events", "2. Text, five lines: Current Date, then Calendar Events four times", "Title, Start Date, End Date, then Calendar", "3. Get Contents of URL", "`text`"].map(step);
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
+  assert.ok(read("cal-in.js").includes("run-shortcut?name=" + encodeURIComponent("Calendar to GI Hub")));
+  // GI Hub's own calendar: its name keeps it from being copied back in, and only one of the two rings.
+  for (const words of ["Add Subscription Calendar", "Keep the name GI Hub", "Event Alerts", "New address", "Never paste it anywhere else"]) step(words);
+  assert.ok(read("cal-out.js").includes("X-WR-CALNAME:GI Hub"));
+  // What the sender says of a copy that's no good names a card and a line by these words.
+  const says = [...read("tools/agenda/calendar.mjs").matchAll(/no: [`"]([^`"]+)/g)].map(m => m[1]).join(" ");
+  for (const card of ["Text card", "web card", "Title", "Start Date", "End Date", "Current Date", "Date Format"]) { assert.ok(says.includes(card), card); step(card); }
+});

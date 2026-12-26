@@ -148,7 +148,7 @@ async function coutSend() {
 // iPhone, and what's in it.
 const COUT_WHAT = `<p class="rnote">Your events, call and reading nights in the iPhone's own Calendar, so you see them when you answer an invite. A change gets there an hour later at best.</p>` +
   `<p class="rnote">The sender keeps a year of them: names, days and times. Never notes, staff names or pager numbers. Whoever has the address can read it, so it's long and secret, and a new one stops the old.</p>`;
-const COUT_HOW = `<p class="rnote">In the iPhone's Calendar, tap Calendars, Add Calendar, then Add Subscription Calendar, and paste. Then tap the info button beside it and turn Event Alerts off, so nothing rings twice.</p>`;
+const COUT_HOW = `<p class="rnote">In the iPhone's Calendar, tap Calendars, Add Calendar, then Add Subscription Calendar. Paste, tap Find, and keep the name GI Hub. Then tap the info button beside it and turn Event Alerts off, so nothing rings twice.</p>`;
 const COUT_SAYS = {ev: ["Events", "Not to-dos or work hours"], call: ["Call", "As On call, from start to end"], read: ["Reading nights", "As Reading, at 20:00"]};
 function coutSetHTML() {
   const k = coutLoad(), ready = alertsOn() && !alertsGone, on = ready && k.on;

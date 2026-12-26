@@ -716,7 +716,7 @@ function tellPost(s, what) {
 // Every tel* action. Returns false when it redraws by itself.
 function tellDispatch(act, d) {
   if (act === "telon") tellTurnOn();
-  else if (act === "telkeys") { if (confirm("Make new keys? The shortcut and Claude's task stop working until you paste the new ones in.")) tellNewKeys(); }
+  else if (act === "telkeys") { if (confirm("Make new keys? The shortcuts and Claude's task stop working until you paste the new ones in.")) tellNewKeys(); }
   else if (act === "teloff") tellTurnOff();
   else if (act === "telcopy") tellCopy(d.which);
   else if (act === "teltest") tellTestRun();

@@ -779,12 +779,12 @@ test("the setup steps make the shortcuts that show the answer, naming what the s
   const fs = require("node:fs");
   const md = fs.readFileSync(path.join(ROOT, "tools", "agenda", "TELL-SETUP.md"), "utf8");
   const flat = md.replace(/\s+/g, " "), step = words => { assert.ok(flat.includes(words), words); return flat.indexOf(words); };
-  // GI Hub Answer: the buttons, the words, the choice, what's said, and back to the sender, in that order.
-  const at = ["called GI Hub Answer", "Get Dictionary Value: `pick` in Shortcut Input", "Get Dictionary Value: `say` in Shortcut Input", "Choose from List",
-    "If Chosen Item is Good", "If Chosen Item begins with Say", "Dictate Text", "Get Dictionary Value: `id` in Shortcut Input",
+  // GI Hub Answer: what it's given, the choice, what's said, and back to the sender, in that order.
+  const at = ["called GI Hub Answer", "Get Dictionary Value: `id` in Shortcut Input", "Get Dictionary Value: `say` in Shortcut Input", "Get Dictionary Value: `pick` in Shortcut Input",
+    "does not have any value", "Stop This Shortcut", "Choose from List", "If Selected Item contains Say", "Dictate Text",
     "`re`", "Run Shortcut: GI Hub Answer", "called Tell GI Hub"].map(step);
   assert.deepEqual([...at].sort((a, b) => a - b), at);
-  for (const words of ["`show`", "`text`", "`at`", "in the three shortcuts only", "The shortcut you have", "Just added card", "Left for Claude"]) step(words);
+  for (const words of ["`show`", "`text`", "`at`", "in the four shortcuts only", "The shortcut you have", "Just added card", "Left for Claude"]) step(words);
   assert.ok(!/Claude added card|Tap Undo there/.test(md), "no old names");
   // The buttons the steps go by are the sender's own.
   const reply = fs.readFileSync(path.join(ROOT, "tools", "agenda", "reply.mjs"), "utf8");

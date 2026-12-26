@@ -29,7 +29,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 - a list of forms still pending in Entrada after 14+ days, so you can chase them; a spare form (one an EPA no longer needs) is shown but not counted
 - a form that comes back below the mark (3/5 or lower) is marked Not achieved: it stays on its EPA's page, greyed and apart, never counts, and still tells its assessor's turnaround
 - Next: your next event in Agenda this week, one line that opens it
-- a gear for Settings: the version (and whether this phone has the live one, with Update now if not), backup export and import, patient age range for the procedure log (off unless switched on, or turned on by importing a log that has ages), and reminders
+- a gear for Settings: the version (and whether this phone has the live one, with Update now if not), backup export and import, patient age range for the procedure log (off unless switched on, or turned on by importing a log that has ages), reminders, Tell GI Hub and the iPhone's Calendar
 
 **Agenda (calendar):**
 - the title is the day, the days of the week or the month shown, with its block over it; Today is a button only when that's somewhere else; + Add is at the top right, and both move into the bar at the top once the page scrolls
@@ -46,6 +46,8 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 - alerts for your events: 19:00 the evening before (one notification lists the day) and 30 minutes before unless you pick others, up to eight per event: 30 min, 1 hour, Day of, Day before, 1 week, 2 weeks or 1 month before, each one a day or more before at its own time (19:00 unless changed, Day of 07:00); a line under the chips says when each goes; an all-day event gets only those a day or more before; Tell GI Hub hears "remind me two weeks before and the day before"
 - to-dos: a day and time, once or repeating (each time ticked on its own day); at that time one notification asks whether it's done (Done, Tomorrow or Drop it), and Week asks too for the rest of that day; one never answered stays on its day in Agenda, unasked
 - Notes: things to keep that aren't on a day yet, each one tap from becoming an event or a to-do
+- the iPhone's own events (full app only, off until turned on): email invites and shared calendars as white outlines, to look at and never to change; a shortcut copies the next 90 days over when Calendar or Mail is closed and once a morning, and each calendar has a switch in Settings
+- GI Hub's calendar in the iPhone's (full app only, off until turned on): events, call as On call and reading nights as Reading, a year ahead, read-only, at a secret address the iPhone subscribes to; New address stops the old one
 - Tell GI Hub (full app only): say it to a Back Tap shortcut or type it on the + (Tell), and in a second or two it says what it made: events, to-dos, notes, and moves and cancels of what's there, with Good, Say a change and Undo (what else was said goes in its details), or a question when something's missing or two things have that name; pearls, ideas, scope cases, call swaps and anything it can't place go to Claude's cloud task, which files them in a few minutes, as it does a picture, PDF or spreadsheet shared to Add to GI Hub (the call schedule straight from email, a texted swap as a screenshot); a Just added card at the top of Week and Agenda shows each thing, with Fix and Right (Undo on a change); a revised shift schedule changes the hours and names of the shifts it has, and the notification says what's new, changed or the same; a call schedule or swap waits for a check before it changes Call
 
 **EPAs:**
@@ -111,7 +113,10 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
   - it keeps the names, days and times of what's ahead in Agenda (never notes), to know what's meant, until Tell GI Hub is turned off
   - the phone picks up the results, puts each in once, and confirms them with its next plan upload; until then the sender alerts for them itself
   - two keys made on the phone, one for the shortcut and one for Claude's task; the sender keeps only their fingerprints
-- **Tests:** about 1,300, using Node's built-in runner with a small vm harness and no DOM (`node --test tools/test/*.test.js`).
+- **Calendar sharing:**
+  - in: the shortcut gives the same Worker the names, times and calendars of the iPhone's events; it keeps the last good copy until the phone takes it (3 days at most); the phone keeps it apart from GI Hub's own events, so never in the backup, the alerts or what goes out
+  - out: the phone writes a calendar file (`cal-out.js`) and sends it when it changed and once a day; the Worker serves it over https to whoever has the address, of which it keeps only the fingerprint, and forgets it after 30 days without GI Hub
+- **Tests:** about 1,400, using Node's built-in runner with a small vm harness and no DOM (`node --test tools/test/*.test.js`).
 
 **File map:**
 
@@ -130,6 +135,8 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 | `remind.js`, `notify.js` | push reminders on the phone: the brief, the words, Settings |
 | `alerts.js` | the reminder plan the phone gives the sender, and joining it (full app only) |
 | `tell.js` | Tell GI Hub: its keys, telling the sender what Agenda has, picking up what was filed, the Just added card, the + Tell box with its answers (full app only) |
+| `cal-in.js` | the iPhone's events in Agenda: the copy a shortcut sends, its rows, the sheet to look at one, and the iPhone Calendar group in Settings (full app only) |
+| `cal-out.js` | GI Hub's calendar as a file for the iPhone, its secret address, sending it (full app only) |
 | `roster.js` | the call roster from shared sheets: both sites' day and night teams every day, your shifts, swaps, what changed, the kept pictures (full app only) |
 | `roster-view.js` | the call checks, Who's on, Find someone and the sheets on Call (full app only) |
 | `live.js` | page transitions, sheet stacking, per-tab lighting |
@@ -139,6 +146,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 - Names, paging numbers and the call schedule live only on the phone, never in the code, tests or repository.
 - Push messages carry no names.
 - Tell GI Hub's words and shared files pass briefly through the sender and Claude's task (a shared file is deleted there once the phone has it); Claude leaves out patient names, chart numbers and dates of birth, and a scope case's notification says only that it's there.
+- With calendar sharing on, the sender holds the names and times of the iPhone's events until GI Hub opens, and a year of GI Hub's own (names, days, times, On call and Reading; never notes, staff or places) for whoever has its address.
 - The study questions are encrypted in the public repo (`studyq.json`). The password lives only on the phone.
 - The repo holds guideline titles, links and our own notes, never the guideline text.
 
