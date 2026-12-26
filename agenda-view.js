@@ -326,11 +326,11 @@ function agNotesHTML() {
 function agOpen(id, on) {
   const it = id ? agThing(id) : null, day = it && it.rep && agValidIso(on) ? on : null;
   agSheet = {mode: "new", kind: "event", was: null, t: "", words: "", d: (route.page === "agenda" && agSel) || agToday(), d2: null, s: "09:00", e: "10:00", allDay: false, multi: false, rep: null, n: "",
-    uid: null, al: null, c: "pers", err: null, every: 1, until: "", days: null, nth: null, skip: [], on: null, pair: null};
+    uid: null, al: null, c: "pers", err: null, every: 1, until: "", days: null, nth: null, skip: [], on: null, pair: null, away: false};
   if (it) {
     const was = !it.d ? "note" : it.todo ? "todo" : "event";
     Object.assign(agSheet, {mode: "edit", kind: was, was, id: it.id}, !it.d ? {words: it.t} : {t: it.t, d: it.d, d2: it.d2, s: it.s || "09:00", e: it.e || "", allDay: !it.s, multi: !!it.d2,
-      n: it.n, uid: it.uid, al: it.al, c: it.c || "pers", rep: it.rep, every: it.every || 1, until: it.until || "", days: it.days || null, nth: it.nth || null, skip: it.skip || [],
+      n: it.n, uid: it.uid, al: it.al, away: !!it.away, c: it.c || "pers", rep: it.rep, every: it.every || 1, until: it.until || "", days: it.days || null, nth: it.nth || null, skip: it.skip || [],
       on: day || (it.todo && it.rep ? agTodoNext(it, agToday()) : null)});
   }
   agSheetFresh = true;
@@ -423,7 +423,7 @@ function agSheetHTML() {
     `<label class="lbl mono">What<input type="text" value="${esc(s.t)}" data-ag="t" placeholder="Dentist, soccer, a flight" autocapitalize="sentences"></label>` +
     `<label class="lbl mono">${s.multi ? "First day" : "Day"}<input type="date" value="${esc(s.d)}" data-ag="d"></label>` +
     (s.multi ? `<label class="lbl mono">Last day<input type="date" value="${esc(s.d2 || "")}" data-ag="d2"></label>` : "") +
-    `<div class="pickrow">${chip("agallday", s.allDay, "All day")}${chip("agmulti", s.multi, "Ends another day")}</div>` +
+    `<div class="pickrow">${chip("agallday", s.allDay, "All day")}${chip("agmulti", s.multi, "Ends another day")}</div>` + (s.allDay ? agAwayHTML(s) : "") +
     (s.allDay ? "" : `<div class="ag-times"><label class="lbl mono">Starts<input type="time" value="${esc(s.s)}" data-ag="s"></label>` +
       `<label class="lbl mono">Ends<input type="time" value="${esc(s.e)}" data-ag="e"></label></div>`) +
     agRepeatsHTML(s, chip) +
@@ -431,6 +431,9 @@ function agSheetHTML() {
     agColourHTML(s) + agAlertsHTML(s, chip) +
     `<label class="lbl mono">Note<input type="text" value="${esc(s.n)}" data-ag="n" placeholder="Where, who, what to bring"></label>` + agSheetEndHTML(s);
 }
+// An all-day event that has you away: a switch, under All day.
+const agAwayHTML = s => `<button class="ag-sw" role="switch" aria-checked="${!!s.away}" data-action="agaway"><span><b>I'm away</b>` +
+  `<small>Hides work hours, the EPA brief and reading reminders</small></span><i></i></button>`;
 // ---- An event's colour in its sheet ---------------------------------------------------------------
 // Work, Personal (the default, never stored), Social or Travel.
 const AG_COLOUR_CHIPS = [["work", "Work"], ["pers", "Personal"], ["soc", "Social"], ["trav", "Travel"]];
@@ -507,7 +510,7 @@ function agSave() {
   const err = !t ? "Give it a name first." : !agValidIso(s.d) ? "Pick a day." : s.multi && !(agValidIso(s.d2) && s.d2 > s.d) ? "The last day is before the first." :
     timed && !AG_HM.test(s.s) ? "Pick a start time." : timed && !s.multi && s.e && AG_HM.test(s.e) && s.e <= s.s ? "It ends before it starts." : agRepErr(s);
   if (err) { s.err = err; return; }
-  agKeep({t, d: s.d, d2: s.multi ? s.d2 : null, s: timed ? s.s : null, e: timed && AG_HM.test(s.e) ? s.e : null, n: s.n, al: s.al, c: AG_COLOURS.includes(s.c) ? s.c : null, ...agRepOf(s), todo: null});
+  agKeep({t, d: s.d, d2: s.multi ? s.d2 : null, s: timed ? s.s : null, e: timed && AG_HM.test(s.e) ? s.e : null, n: s.n, al: s.al, c: AG_COLOURS.includes(s.c) ? s.c : null, away: s.allDay && !!s.away, ...agRepOf(s), todo: null});
 }
 // What the sheet made: a new one, or the one opened, still the same thing when it's another kind now.
 function agKeep(f) {
@@ -716,6 +719,7 @@ function agDispatch(act, d) {
     agSheet = null;
     showToast((AG_KINDS.find(([k]) => k === was) || AG_KINDS[0])[1] + " deleted", () => agRestore(before)); }
   else if (act === "agallday" && agSheet) agSheet.allDay = !agSheet.allDay;
+  else if (act === "agaway" && agSheet) agSheet.away = !agSheet.away;
   else if (act === "agmulti" && agSheet) { agSheet.multi = !agSheet.multi; if (agSheet.multi && !(agSheet.d2 > agSheet.d)) agSheet.d2 = agAddDays(agSheet.d, 1); }
   // A chip sets a plain repeat; the calendar file's own pattern stays only on its own chip.
   else if (act === "agrep" && agSheet && d.rep !== "keep") {

@@ -140,3 +140,74 @@ test("away for all five weeks of the plan: there's still a reminder to come, and
   assert.equal(h.val("remindNext(callNow()).msg.kind"), "pearls");
   assert.ok(h.val("remindNext(callNow()).notice.title"));
 });
+
+// ---- The switch in the sheet ----------------------------------------------------------------------
+const type = (h, field, value) => h.fire("input", {dataset: {ag: field}, value});
+// Whether it's on, or undefined when it isn't there.
+const sw = h => (/<button class="ag-sw" role="switch" aria-checked="(true|false)" data-action="agaway">/.exec(h.html()) || [])[1];
+const onAgenda = (items, today) => { const h = phone(items, today); h.click("tab", {page: "agenda"}); return h; };
+
+test("I'm away is asked of an all-day event only, off until it's turned on, and saved with it", () => {
+  const h = onAgenda([]);
+  h.click("agnew");
+  assert.equal(sw(h), undefined);
+  h.click("agallday");
+  assert.equal(sw(h), "false");
+  assert.match(h.html(), /<b>I'm away<\/b><small>Hides work hours, the EPA brief and reading reminders<\/small>/);
+  h.click("agaway");
+  assert.equal(sw(h), "true");
+  type(h, "t", "Toronto"); type(h, "d", "2027-01-15"); h.click("agmulti"); type(h, "d2", "2027-01-18");
+  h.click("agsave");
+  assert.deepEqual(h.saved().agenda.items.map(x => [x.t, x.d, x.d2, x.away]), [["Toronto", "2027-01-15", "2027-01-18", true]]);
+  // Opened again it's on; turned off, it goes; Undo brings it back.
+  const id = h.saved().agenda.items[0].id;
+  h.click("agopen", {id});
+  assert.equal(sw(h), "true");
+  h.click("agaway"); h.click("agsave");
+  assert.equal("away" in h.saved().agenda.items[0], false);
+  h.click("undo");
+  assert.equal(h.saved().agenda.items[0].away, true);
+});
+
+test("with a time, as a to-do or as a note, it's no longer a day away", () => {
+  const fields = x => ["away" in x, x.s];
+  const h = onAgenda([trip({d2: null})]);
+  h.click("agopen", {id: "atrip0001"}); h.click("agallday");
+  assert.equal(sw(h), undefined);
+  h.click("agsave");
+  assert.deepEqual(fields(h.saved().agenda.items[0]), [false, "09:00"]);
+  const t = onAgenda([trip({d2: null})]);
+  t.click("agopen", {id: "atrip0001"}); t.click("agkind", {kind: "todo"});
+  assert.equal(sw(t), undefined);
+  t.click("agsave");
+  assert.deepEqual(fields(t.saved().agenda.items[0]), [false, "08:00"]);
+  t.click("undo");
+  assert.equal(t.saved().agenda.items[0].away, true);
+  const n = onAgenda([trip({d2: null})]);
+  n.click("agopen", {id: "atrip0001"}); n.click("agkind", {kind: "note"}); n.click("agsave");
+  assert.deepEqual([n.saved().agenda.items.length, "away" in n.saved().agenda.notes[0]], [0, false]);
+});
+
+test("not saved yet when iOS closes the app: it comes back with its words", () => {
+  const h = onAgenda([]);
+  h.click("agnew"); h.click("agallday"); h.click("agaway"); type(h, "t", "Toronto");
+  const again = load({today: "2027-01-05", store: h.store});
+  assert.equal(again.val("agSheet.t"), "Toronto");
+  assert.equal(sw(again), "true");
+  // Kept by the version before, there's no such answer: off.
+  const kept = JSON.parse(h.store.get("gi-drafts-v1"));
+  delete kept.ag.v.away; delete kept.ag.shown;
+  h.store.set("gi-drafts-v1", JSON.stringify(kept));
+  assert.equal(sw(load({today: "2027-01-05", store: h.store})), "false");
+});
+
+test("changed or undone out loud, it stays a day away; given a time, it isn't", () => {
+  const h = onAgenda([trip()]);
+  const said = (to, more = {}) => h.run(`Store.state.agenda = agClean(Store.state.agenda); __e = tellSet({on: "atrip0001", m: "Toronto", to: ${JSON.stringify(to)}, ...${JSON.stringify(more)}}, {id: "t1", kind: "event"}, callNow())`);
+  said({d2: "2027-01-19"});
+  assert.deepEqual(h.val("agState().items.map(x => [x.d2, x.away])"), [["2027-01-19", true]]);
+  h.run(`tellKept.added = [{...__e, id: "t1"}]; tellUndo("t1")`);
+  assert.deepEqual(h.val("agState().items.map(x => [x.d2, x.away])"), [["2027-01-18", true]]);
+  said({d2: null, s: "09:00"});
+  assert.deepEqual(h.val("agState().items.map(x => [x.s, 'away' in x])"), [["09:00", false]]);
+});
