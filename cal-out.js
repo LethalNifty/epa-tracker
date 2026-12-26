@@ -65,3 +65,80 @@ function coutText(list, now) {
   }
   return out + foot;
 }
+
+// ---- Its address, and the sender ------------------------------------------------------------------------
+// Kept under gi-cal-out-v1, apart from the app's data so it never goes in a
+// backup: {on, key, parts, sig, at, live}. key: the 43 random letters in the
+// address, made here and kept nowhere else (the sender has their fingerprint);
+// parts: what's in it; sig: the fingerprint of the calendar the sender last
+// took, and at, when; live: the last four letters of the address it's at there,
+// which is still the old one until a new one has got through.
+const COUT_STORE = "gi-cal-out-v1", COUT_KEY = /^[A-Za-z0-9_-]{43}$/, COUT_PARTS = ["ev", "call", "read"];
+const COUT_FULL = "This iPhone has no room left to keep the address.";
+// coutErr: why turning it off, or sending it, didn't work, for Settings.
+// coutMade: what the calendar was last made from, so a redraw with nothing new
+// makes nothing. coutWait: when the next try is, after one that failed.
+let coutKept = null, coutErr = null, coutMade = null, coutSyncing = false, coutWait = 0;
+function coutLoad() {
+  if (coutKept) return coutKept;
+  let k = null;
+  try { k = JSON.parse(localStorage.getItem(COUT_STORE) || "null"); } catch (e) {}
+  if (!k || typeof k !== "object") k = {};
+  const key = typeof k.key === "string" && COUT_KEY.test(k.key) ? k.key : null, parts = k.parts && typeof k.parts === "object" ? k.parts : {};
+  coutKept = {on: !!(k.on && key), key, parts: Object.fromEntries(COUT_PARTS.map(p => [p, parts[p] !== false])),
+    sig: typeof k.sig === "string" ? k.sig : null, at: +k.at || 0, live: typeof k.live === "string" ? k.live : null};
+  return coutKept;
+}
+function coutSave() { try { localStorage.setItem(COUT_STORE, JSON.stringify(coutKept)); return true; } catch (e) { return false; } }
+const coutOn = () => alertsOn() && coutLoad().on, coutAddr = () => `${ALERTS_URL}/feed/${coutLoad().key}.ics`;
+// Whether the calendar is at this address yet.
+const coutLive = () => coutOn() && coutKept.live === coutKept.key.slice(-4);
+
+// On, or at another address: made here, and the next redraw sends it.
+function coutTurnOn() { Object.assign(coutLoad(), {on: true, key: alertsToken(), sig: null, live: null}); coutAgain(); }
+function coutNew() { Object.assign(coutLoad(), {key: alertsToken(), sig: null}); coutAgain(); }
+function coutAgain() { coutErr = null; coutMade = null; coutWait = 0; coutSave(); }
+function coutPart(p) { const {parts} = coutLoad(); parts[p] = !parts[p]; coutSave(); }
+// Off once the sender has dropped it, and never at that address again; with no signal it stays on.
+function coutTurnOff() {
+  coutErr = null;
+  return alertsRun(async () => {
+    const r = await alertsAsk("DELETE", "/feed");
+    if (r.status === 200 || r.status === 401) { coutDrop(); showToast("GI Hub's calendar off"); }
+    else coutErr = alertsNoGo(r.status);
+    if (setSheet) quietRedraw(true);
+  });
+}
+// The sender has dropped it: so does the phone, all but what was in it.
+function coutDrop() { Object.assign(coutLoad(), {on: false, key: null, sig: null, at: 0, live: null}); coutErr = null; coutMade = null; coutSave(); }
+
+// After each redraw, as alerts.js does with its plan: a calendar that isn't the
+// one the sender has goes to it, one at a time, with a minute's wait after a
+// failure. Its fingerprint has today in it, so it goes once a day whatever
+// happens: the sender forgets one it hasn't been sent for a month.
+const coutFrom = () => JSON.stringify([fmtDate(new Date(callNow())), coutLoad().key, coutKept.parts, agItems(), CallStore.list(), Store.state.study]);
+function coutSync() {
+  if (coutSyncing || alertsBusy || alertsGone || !coutOn() || callNow() < coutWait || coutFrom() === coutMade) return;
+  coutSyncing = true;
+  alertsRun(async () => {
+    try { await coutSend(); } finally { coutSyncing = false; }
+    coutSync();
+  });
+}
+async function coutSend() {
+  if (!coutOn()) return;
+  const k = coutKept, key = k.key, from = coutFrom(), now = callNow(), list = coutList(now, k.parts), sig = await tellFp(JSON.stringify([fmtDate(new Date(now)), key, list]));
+  if (sig !== k.sig) {
+    // An address the phone couldn't keep would be one nobody can turn off.
+    const kept = coutSave(), r = kept ? await alertsAsk("PUT", "/feed", {h: await tellFp(key), text: coutText(list, now)}) : {status: 0};
+    if (r.status === 200) { Object.assign(k, {sig, at: now, live: key.slice(-4)}); coutSave(); coutErr = null; }
+    else {
+      coutWait = now + ALERTS_RETRY; coutErr = !kept ? COUT_FULL : r.status ? alertsNoGo(r.status) : null;
+      if (r.status === 401) alertsGone = true;
+    }
+    if (setSheet) quietRedraw(true);
+    if (r.status !== 200) return;
+  }
+  coutMade = from;
+}
+if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("online", () => { if (!FELLOWS && coutOn()) { coutWait = 0; coutSync(); } });

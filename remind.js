@@ -104,10 +104,12 @@ function remindOpened() {
   try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) {}
   remindAfterRender();
 }
-// After each redraw: a changed plan goes to the sender (alertsSync), and a
-// changed brief is saved for the service worker.
+// After each redraw: a changed plan goes to the sender (alertsSync), and so does
+// GI Hub's calendar for the iPhone when that's on (coutSync); a changed brief is
+// saved for the service worker.
 function remindAfterRender() {
   if (typeof alertsSync === "function") alertsSync();
+  if (typeof coutSync === "function") coutSync();
   if (!remindSub || typeof caches === "undefined") return;
   let brief;
   try { brief = remindBrief(callNow()); } catch (e) { return; }

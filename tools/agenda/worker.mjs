@@ -425,7 +425,10 @@ async function route(req, env, now, fetchImpl) {
     const body = await readJSON(req);
     if (!body || !subOk(body.sub) || typeof body.key !== "string") return reply(400, {error: "not a push subscription"});
     if (body.key !== (await vapid(env)).pub) return reply(409, {error: "subscribed with another sender's key"});
+    // A phone that takes the sender over starts with nothing shared: the one before may have had calendars here.
+    const taken = await env.AGENDA.get("auth");
     if (!(await allowed(req, env, true))) return reply(401, {error: "connected to another phone"});
+    if (!taken && env.TELL) await tellOp(env, "calgone", {who: "phone", now});
     await env.AGENDA.put("sub", JSON.stringify({endpoint: body.sub.endpoint, keys: {p256dh: body.sub.keys.p256dh, auth: body.sub.keys.auth}}));
     return reply(200, {ok: true});
   }

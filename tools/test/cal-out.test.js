@@ -6,7 +6,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {load, state} = require("./harness");
-const {at, ev} = require("./tell-rig");
+const {at, ev, tellPhone, openApp, sender, settle, pick, kept, iphone, install} = require("./tell-rig");
 
 const HERE = "Etc/GMT+5";
 test.afterEach(() => { process.env.TZ = HERE; });
@@ -128,4 +128,186 @@ test("however much there is it stays under what the sender takes, with the furth
   const last = got.at(-1)[1];
   assert.equal(got.filter(x => x[1] < last && x[0].startsWith("Every day")).length, 5 * h.val(`agDiff("2026-10-12", "${last}")`), "nothing sooner is missing");
   assert.ok(ms < 2000, ms + " ms");
+});
+
+// ---- To the sender ------------------------------------------------------------------------------------------
+const out = h => JSON.parse(h.store.get("gi-cal-out-v1") || "null");
+// What the iPhone gets at an address: [status, the names in the calendar].
+async function visit(c, addr) {
+  const r = await c.w.handle(new Request(addr), c.env, c.now, c.pushFetch), text = await r.text();
+  return r.status === 200 ? [200, [...new Set([...text.matchAll(/\r\nSUMMARY:(.*)\r\n/g)].map(m => m[1]))].sort()] : [r.status];
+}
+const puts = c => c.calls.filter(x => x === "PUT /feed").length;
+const redraw = async h => { h.run("render()"); await settle(h); };
+// A phone with this half on, and the address its calendar is at.
+async function shares(items = [ev("a1", "Dentist", "2026-11-10", "09:30", "10:30")]) {
+  const {c, h} = await tellPhone(items);
+  h.run("coutTurnOn()"); await redraw(h);
+  return {c, h, addr: h.val("coutAddr()")};
+}
+
+test("on, the iPhone gets GI Hub's calendar at the address, and before that nothing had left", async () => {
+  const {c, h} = await tellPhone([ev("a1", "Dentist", "2026-11-10", "09:30", "10:30")]);
+  assert.equal(puts(c), 0);
+  assert.equal(h.val("coutOn()"), false);
+  assert.equal(h.store.has("gi-cal-out-v1"), false);
+  h.run("coutTurnOn()"); await redraw(h);
+  const addr = h.val("coutAddr()");
+  assert.match(addr, /^https:\/\/gi-hub-agenda\.lethalnifty\.workers\.dev\/feed\/[A-Za-z0-9_-]{43}\.ics$/);
+  assert.deepEqual(await visit(c, addr), [200, ["Dentist", "Reading"]]);
+  assert.equal(h.val("coutLive()"), true);
+});
+
+test("a change goes at once, the same thing never twice, and once a day it goes again", async () => {
+  const {c, h, addr} = await shares();
+  assert.equal(puts(c), 1);
+  await redraw(h); await redraw(h);
+  assert.equal(puts(c), 1);
+  h.run(`agAdd({t: "Haircut", d: "2026-11-12", s: "17:00", e: "17:45"})`); await redraw(h);
+  assert.equal(puts(c), 2);
+  assert.deepEqual(await visit(c, addr), [200, ["Dentist", "Haircut", "Reading"]]);
+  // A to-do, or a detail, isn't in it, so nothing goes.
+  h.run(`agAdd({t: "Buy milk", d: "2026-11-12", s: "18:00", todo: {}}); agUpdate("a1", {n: "Bring the form"})`); await redraw(h);
+  assert.equal(puts(c), 2);
+  // GI Hub opened again the same day, then the next.
+  const open = async now => { const x = load({today: now.slice(0, 10), store: h.store, fetch: c.fetch}); x.setNow(now); install(x, h.phone); await redraw(x); return x; };
+  await open("2026-11-09T18:00");
+  assert.equal(puts(c), 2);
+  const next = await open("2026-11-10T07:00");
+  assert.equal(puts(c), 3);
+  assert.equal(next.val("coutAddr()"), addr);
+  assert.equal(c.env.TELL.storage.m.get("feed").at, c.now);
+});
+
+test("a change made while one is on its way goes right after it", async () => {
+  const {c, h, addr} = await shares();
+  h.run(`agAdd({t: "Haircut", d: "2026-11-12", s: "17:00", e: "17:45"}); render(); agAdd({t: "Vet", d: "2026-11-13", s: "17:00", e: "17:45"}); render()`);
+  await settle(h);
+  assert.deepEqual(await visit(c, addr), [200, ["Dentist", "Haircut", "Reading", "Vet"]]);
+});
+
+test("a new address stops the old one that moment", async () => {
+  const {c, h, addr} = await shares();
+  h.run("coutNew()"); await redraw(h);
+  const now = h.val("coutAddr()");
+  assert.notEqual(now, addr);
+  assert.deepEqual(await visit(c, addr), [404]);
+  assert.deepEqual(await visit(c, now), [200, ["Dentist", "Reading"]]);
+});
+
+test("with no signal the old address still works and GI Hub knows it; the new one goes in by itself", async () => {
+  const {c, h, addr} = await shares();
+  c.block = /^PUT \/feed/;
+  h.run("coutNew()"); await redraw(h);
+  const now = h.val("coutAddr()"), tries = puts(c);
+  assert.equal(h.val("coutLive()"), false);
+  assert.equal(out(h).live, addr.slice(-8, -4), "which one still works, by its last letters");
+  assert.deepEqual([await visit(c, addr), await visit(c, now)], [[200, ["Dentist", "Reading"]], [404]]);
+  // Nothing more for a minute, then again.
+  h.setNow("2026-11-09T14:00:30"); await redraw(h);
+  assert.equal(puts(c), tries);
+  c.block = null;
+  h.setNow("2026-11-09T14:02"); await redraw(h);
+  assert.equal(h.val("coutLive()"), true);
+  assert.deepEqual([await visit(c, addr), await visit(c, now)], [[404], [200, ["Dentist", "Reading"]]]);
+});
+
+test("each part is switched by itself, before it's on and after, and what's off is gone from the iPhone", async () => {
+  const {c, h} = await tellPhone([ev("a1", "Dentist", "2026-11-10", "09:30", "10:30")]);
+  h.store.set("gi-call-v1", JSON.stringify({v: 1, shifts: {x0: {uid: "x0", s: at(2026, 11, 20, 17), e: at(2026, 11, 21, 8), ...WHO}}, nums: {}, last: null}));
+  h.run("CallStore.load(); coutPart('read')"); await redraw(h);
+  assert.equal(puts(c), 0);
+  h.run("coutTurnOn()"); await redraw(h);
+  const addr = h.val("coutAddr()");
+  assert.deepEqual(await visit(c, addr), [200, ["Dentist", "On call"]]);
+  h.run("coutPart('call')"); await redraw(h);
+  assert.deepEqual(await visit(c, addr), [200, ["Dentist"]]);
+  h.run("coutPart('read')"); await redraw(h);
+  assert.deepEqual(await visit(c, addr), [200, ["Dentist", "Reading"]]);
+});
+
+test("off, the sender has nothing and the address is dead; without signal it says so and stays on", async () => {
+  const {c, h, addr} = await shares();
+  h.run("coutPart('call')"); await redraw(h);
+  c.block = /^DELETE \/feed/;
+  h.run("coutTurnOff()"); await redraw(h);
+  assert.match(h.val("coutErr"), /signal/);
+  assert.equal(h.val("coutOn()"), true);
+  assert.equal((await visit(c, addr))[0], 200);
+  c.block = null;
+  h.run("coutTurnOff()"); await redraw(h);
+  assert.deepEqual([h.val("coutOn()"), h.val("coutErr"), await visit(c, addr), c.env.TELL.storage.m.has("feed")], [false, null, [404], false]);
+  assert.deepEqual(out(h), {on: false, key: null, parts: {ev: true, call: false, read: true}, sig: null, at: 0, live: null}, "the switches stay as they were set");
+  // On again is a new address: the old one never comes back.
+  h.run("coutTurnOn()"); await redraw(h);
+  assert.notEqual(h.val("coutAddr()"), addr);
+  assert.deepEqual(await visit(c, addr), [404]);
+});
+
+test("reminders turned off take both halves with them; without signal they stay on, and say so", async () => {
+  const {c, h, addr} = await shares();
+  h.run("cinTurnOn()"); await settle(h);
+  c.block = /^DELETE \/sub/;
+  h.click("remindoff"); await settle(h);
+  assert.deepEqual([h.val("alertsOn()"), h.val("coutOn()"), h.val("cinOn()")], [true, true, true]);
+  assert.match(h.html(), /Couldn't reach GI Hub's sender/);
+  assert.equal((await visit(c, addr))[0], 200);
+  c.block = null;
+  h.click("remindoff"); await settle(h);
+  assert.deepEqual([h.val("alertsOn()"), h.val("coutOn()"), h.val("cinLoad().on"), out(h).key], [false, false, false, null]);
+  assert.deepEqual(await visit(c, addr), [404]);
+  assert.deepEqual([...c.env.TELL.storage.m.keys()].filter(k => /^(cal|feed)/.test(k)), []);
+});
+
+test("Tell GI Hub turned off leaves GI Hub's own calendar as it is", async () => {
+  const {c, h, addr} = await shares();
+  h.click("teloff"); await settle(h);
+  assert.equal(kept(h).on, false);
+  assert.equal((await visit(c, addr))[0], 200);
+  assert.equal(h.val("coutOn()"), true);
+});
+
+test("the address is on the phone and nowhere else: not in the backup, another store, or anything sent", async () => {
+  const {c, h, addr} = await shares();
+  h.run(`agAdd({t: "Haircut", d: "2026-11-12", s: "17:00", e: "17:45"})`); await redraw(h);
+  await pick(h, "2026-11-09T14:05");
+  const key = addr.slice(-47, -4);
+  assert.equal(key, out(h).key);
+  assert.deepEqual([...h.store.entries()].filter(([, v]) => String(v).includes(key)).map(([k]) => k), ["gi-cal-out-v1"]);
+  assert.equal(JSON.stringify(h.val("Store.exportJSON()")).includes(key), false);
+  assert.equal(JSON.stringify([c.calls, c.sent]).includes(key), false);
+  assert.equal(JSON.stringify([...c.env.TELL.storage.m, ...c.env.AGENDA.m]).includes(key), false, "nor at the sender, which keeps its fingerprint");
+  assert.equal(h.html().includes(key), false);
+});
+
+test("a sender that belongs to another phone now is asked nothing more", async () => {
+  const {c, h} = await shares();
+  c.env.AGENDA.m.set("auth", "f".repeat(64));
+  h.run(`agAdd({t: "Haircut", d: "2026-11-12", s: "17:00", e: "17:45"})`); await redraw(h);
+  const n = puts(c);
+  h.setNow("2026-11-09T14:05"); await redraw(h);
+  assert.equal(puts(c), n);
+});
+
+test("a phone that takes the sender over starts with nothing shared", async () => {
+  const {c, h, addr} = await shares();
+  h.run("cinTurnOn()"); await settle(h);
+  assert.equal((await visit(c, addr))[0], 200);
+  // Freed for a new phone, as TELL-SETUP says.
+  c.env.AGENDA.m.delete("auth");
+  const other = await openApp(c);
+  other.click("setopen"); other.click("remindon"); await settle(other);
+  assert.equal(other.val("alertsOn()"), true);
+  assert.deepEqual(await visit(c, addr), [404]);
+  assert.deepEqual([...c.env.TELL.storage.m.keys()].filter(k => /^(cal|feed)/.test(k)), []);
+});
+
+test("a kept address with something odd about it never stops GI Hub from opening", () => {
+  for (const bad of ["{", "null", "[]", `{"on":true}`, `{"on":true,"key":7,"parts":5}`, `{"on":true,"key":"short","parts":{"ev":"x"}}`]) {
+    const h = load({today: TODAY, store: new Map([["gi-cal-out-v1", bad]])});
+    h.click("tab", {page: "agenda"});
+    assert.doesNotMatch(h.html(), /Something went wrong/);
+    assert.equal(h.val("coutOn()"), false);
+    assert.deepEqual(h.val("coutLoad().parts"), ALL);
+  }
 });

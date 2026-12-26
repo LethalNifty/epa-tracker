@@ -263,18 +263,21 @@ function alertsTest() {
     route.keepScroll = true; render();
   });
 }
-// Turn off: the sender forgets this phone's subscription and plan, and the
-// subscription goes. The sender keeps holding this phone's token, and the phone
+// Turn off: the sender forgets this phone's subscription and plan, and any
+// calendar shared through it (cal-in.js, cal-out.js), and the subscription goes. The sender keeps holding this phone's token, and the phone
 // keeps it too, so only this phone can turn reminders back on.
 function alertsDisconnect() {
   remindErr = null;
   return alertsRun(async () => {
-    if (alertsOn()) await alertsAsk("DELETE", "/sub");
+    const r = alertsOn() ? await alertsAsk("DELETE", "/sub") : null;
+    // With a calendar shared, the sender holds more than reminders: they stay on until it has let go of it.
+    if (r && r.status !== 204 && r.status !== 401 && (cinLoad().on || coutLoad().on)) { remindErr = alertsNoGo(r.status); route.keepScroll = true; render(); return; }
     try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) {}
     try { await (await caches.open(REMIND_CACHE)).delete("__gi-push.json"); } catch (e) {}
     alertsKept = alertsLoad().tok ? {tok: alertsKept.tok} : {};
     alertsSave();
     remindSub = null; remindLast = null; alertsGone = false;
+    cinDrop(); if (coutLoad().on) coutDrop();
     showToast("Reminders off on this phone");
     route.keepScroll = true; render();
   });
