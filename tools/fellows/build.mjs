@@ -21,9 +21,9 @@ const OUT = path.resolve(process.argv[2] || path.join(ROOT, "dist"));
 const read = f => fs.readFileSync(path.join(ROOT, f), "utf8").replace(/\r\n/g, "\n");
 // The owner's watch on the fellows' codes (watch.js), daily backup to
 // Cloudflare (backup.js), reminder sender (alerts.js), Tell GI Hub (tell.js),
-// the iPhone's calendar (cal-in.js), the call roster from the shared sheets (roster.js, roster-view.js) and the
+// the iPhone's calendar (cal-in.js, cal-out.js), the call roster from the shared sheets (roster.js, roster-view.js) and the
 // new Anki cards (cards.js, cards-view.js) never reach the fellows.
-const OWNER_ONLY = ["watch.js", "backup.js", "alerts.js", "tell.js", "cal-in.js", "roster.js", "roster-view.js", "cards.js", "cards-view.js"];
+const OWNER_ONLY = ["watch.js", "backup.js", "alerts.js", "tell.js", "cal-in.js", "cal-out.js", "roster.js", "roster-view.js", "cards.js", "cards-view.js"];
 const LEFT_OUT = new Set(["./", "studyq.json", ...OWNER_ONLY]);
 const DESCRIPTION = "EPA tracker, procedure log and guideline library for GI fellows.";
 
