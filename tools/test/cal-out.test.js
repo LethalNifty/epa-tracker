@@ -345,7 +345,7 @@ test("Settings: on, the address by its last letters with Copy, how to add it, an
   h.click("ipccopy");
   await new Promise(r => setImmediate(r));
   assert.deepEqual(copied, [addr]);
-  assert.match(h.html(), /Address copied/);
+  assert.match(card(h), /data-action="ipccopy">Copied</);
   // A phone that can't copy shows it whole, until Settings closes.
   h.ctx.navigator.clipboard = {writeText: async () => { throw new Error("not allowed"); }};
   h.click("ipccopy");

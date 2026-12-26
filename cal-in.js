@@ -159,18 +159,20 @@ function cinSheetHTML() {
 // ---- Settings ------------------------------------------------------------------------------------------------
 // The iPhone Calendar group: a card for each half, this one and cal-out.js's,
 // and what they share: the card, a switch, and an address by its last letters
-// with Copy. A phone that can't copy shows it whole until Settings closes
-// (setSheet.ipc: which one).
+// with Copy. The button says so itself once it's copied, for a few seconds
+// (setSheet.ipcOk): a message at the foot of the page is behind Settings. A phone
+// that can't copy shows it whole until Settings closes (setSheet.ipc: which one).
 const ipcCard = (name, on, body, err) => `<div class="card pad remind ipcset"><div class="ipc-h"><b>${name}</b><span class="mono${on ? " ok" : ""}">${on ? "On" : "Off"}</span></div>` +
   body + (err ? `<div class="err" role="alert">${esc(err)}</div>` : "") + `</div>`;
 const ipcSw = (on, act, data, name, note) => `<button class="ag-sw" role="switch" aria-checked="${on}" data-action="${act}" ${data}><span><b>${name}</b>` +
   (note ? `<small>${note}</small>` : "") + `</span><i></i></button>`;
 const ipcAddrHTML = (act, end, addr) => `<div class="rrow tellkey"><span class="mono">Address</span><span>ending <b>${esc(end)}</b></span>` +
-  `<button class="textbtn" data-action="${act}">Copy</button></div>` +
+  `<button class="textbtn" data-action="${act}">${setSheet && setSheet.ipcOk === act ? "Copied" : "Copy"}</button></div>` +
   (setSheet && setSheet.ipc === act ? `<input class="tellshow mono" type="text" readonly value="${esc(addr)}" aria-label="Address">` : "");
 function ipcCopy(act, addr) {
-  const redraw = () => { route.keepScroll = true; render(); }, whole = () => { if (setSheet) setSheet.ipc = act; };
-  try { navigator.clipboard.writeText(addr).then(() => { showToast("Address copied"); redraw(); }, () => { whole(); redraw(); }); }
+  const s = setSheet, redraw = () => { route.keepScroll = true; render(); }, whole = () => { if (setSheet) setSheet.ipc = act; };
+  const done = () => { if (s) { s.ipcOk = act; setTimeout(() => { s.ipcOk = null; if (setSheet === s) quietRedraw(true); }, 4000); } };
+  try { navigator.clipboard.writeText(addr).then(() => { done(); redraw(); }, () => { whole(); redraw(); }); }
   catch (e) { whole(); }
 }
 function ipcGroupHTML() {

@@ -512,13 +512,18 @@ test("Settings: with nothing on the iPhone but GI Hub's own, it says so; a calen
 });
 
 test("Settings: Copy puts the shortcut's address on the clipboard; a phone that can't shows it to copy by hand", async () => {
-  const {h} = await shows(null);
-  const copied = [];
+  const {h} = await shows(null), copied = [], waits = [], button = () => /data-action="ipcaddr">([^<]*)</.exec(cards(h)[0])[1];
+  h.ctx.setTimeout = (fn, ms) => { waits.push([fn, ms]); return waits.length; };
   h.ctx.navigator.clipboard = {writeText: async t => { copied.push(t); }};
+  assert.equal(button(), "Copy");
   h.click("ipcaddr");
   await new Promise(r => setImmediate(r));
   assert.deepEqual(copied, ["https://gi-hub-agenda.lethalnifty.workers.dev/calendar"]);
-  assert.match(h.html(), /Address copied/);
+  // Said on the button: a message at the foot of the page is behind Settings.
+  assert.equal(button(), "Copied");
+  assert.deepEqual(waits.map(([, ms]) => ms), [4000]);
+  waits[0][0]();
+  assert.equal(button(), "Copy");
   h.ctx.navigator.clipboard = {writeText: async () => { throw new Error("not allowed"); }};
   h.click("ipcaddr");
   await new Promise(r => setImmediate(r));
