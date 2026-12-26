@@ -221,7 +221,12 @@ test("a copy GI Hub never takes is gone after 3 days", async () => {
 
 test("only the shortcut's key puts a copy in and only the phone reads it", async () => {
   const c = await shared(), text = copyText([MEET]);
-  for (const key of [c.keys.claude, c.tok, "x".repeat(43), "short"]) assert.equal((await c.copy(text, key)).status, 401);
+  for (const key of [c.keys.claude, c.tok, "x".repeat(43), "short"]) {
+    const r = await c.copy(text, key);
+    assert.equal(r.status, 401);
+    // Said where it shows, in the shortcut: which card, and what goes in it.
+    assert.match(await r.text(), /^That key doesn't open GI Hub\. In the web card, Authorization is Bearer, a space, then the Shortcut key/);
+  }
   assert.equal(c.box.m.has("calCopy"), false);
   await c.copy(text);
   const {id} = await c.cal();

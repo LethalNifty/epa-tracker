@@ -181,6 +181,8 @@ export async function calTidy(storage, at) {
 }
 
 // ---- Asked for ------------------------------------------------------------------------------------------
+// A key that isn't the shortcut's: a sentence too, since the shortcut shows it.
+const NOT_OPEN = "That key doesn't open GI Hub. In the web card, Authorization is Bearer, a space, then the Shortcut key from GI Hub's Settings. Tell GI Hub has to be on.";
 // A calendar sent where things said go.
 export const MISSENT = "That's your calendar. This card's address should end in /calendar: copy it in GI Hub, Settings, iPhone Calendar.";
 // ask(op, body) goes to the Durable Object as whoever is calling.
@@ -200,7 +202,7 @@ export async function calendarRoute(req, path, m, {ask, reply, headers}) {
     let b = null;
     if (!long) { try { b = JSON.parse(raw); } catch (e) {} }
     const r = await ask("calput", long ? {long} : {text: b && typeof b.text === "string" ? b.text : ""});
-    return new Response(r.data.say || r.data.error, {status: r.status, headers: {...headers, "Content-Type": "text/plain; charset=utf-8"}});
+    return new Response(r.status === 401 ? NOT_OPEN : r.data.say || r.data.error, {status: r.status, headers: {...headers, "Content-Type": "text/plain; charset=utf-8"}});
   }
   if (path === "/calendar") {
     const op = {PUT: "calon", DELETE: "caloff", GET: "calget"}[m];

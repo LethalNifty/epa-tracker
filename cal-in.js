@@ -64,17 +64,21 @@ function cinDrop() {
 const cinStart = x => x.d ? agStamp(x.d, "00:00") : x.s, cinEnd = x => x.d ? agStamp(agAddDays(x.d2, 1), "00:00") : x.e;
 // A copy in place of the last: everything from when it was made on is as it says,
 // so what moved has moved and what was deleted is gone. What had started by then
-// isn't in it (the iPhone gives what's to come), so that stays as it was, for a
-// month; today is the copy's too when it has this morning in it. Its times are
-// this phone's, or, copied in another time zone (half an hour off or more: less is
-// a shortcut that took its time), moved to this one.
+// may not be in it (the iPhone is asked for what's to come), so that stays as it
+// was, for a month, unless the copy has another of its kind: whole days or hours,
+// over by then or still going, from today or before. Then it has them all; but for
+// what was over before today, which no copy clears. Its times are this phone's, or,
+// copied in another time zone (half an hour off or more: less is a shortcut that
+// took its time), moved to this one.
 function cinTake(copy) {
   const k = cinLoad(), at = copy.at, here = copy.off === null || Math.abs(copy.off + new Date(at).getTimezoneOffset()) < 30;
   const ms = w => here ? agStamp(w.slice(0, 10), w.slice(11)) : Date.parse(w + ":00Z") - copy.off * 60000;
   const items = copy.items.map(x => String(x.s).length === 10 ? {t: x.t, c: x.c, d: x.s, d2: x.e} : {t: x.t, c: x.c, s: ms(String(x.s)), e: ms(String(x.e))}).filter(cinFine);
-  const midnight = agStamp(fmtDate(new Date(at)), "00:00"), from = items.some(x => cinStart(x) >= midnight && cinStart(x) < at) ? midnight : at;
+  const midnight = agStamp(fmtDate(new Date(at)), "00:00"), over = x => cinEnd(x) <= at, before = x => cinStart(x) < midnight;
+  const kind = x => over(x) && before(x) ? "past" : [!!x.d, over(x), before(x)].join(), gives = new Set(items.filter(x => cinStart(x) < at).map(kind));
+  gives.delete("past");
   const name = x => x.t + "\n" + cinStart(x), had = new Set(items.map(name));
-  k.items = k.items.filter(x => cinStart(x) < from && cinEnd(x) > at - CIN_KEEP && !had.has(name(x))).concat(items).sort((p, q) => cinStart(p) - cinStart(q));
+  k.items = k.items.filter(x => cinStart(x) < at && !gives.has(kind(x)) && cinEnd(x) > at - CIN_KEEP && !had.has(name(x))).concat(items).sort((p, q) => cinStart(p) - cinStart(q));
   k.id = copy.id; k.at = at; k.n = items.length;
 }
 // What the sender said of it (cal in GET /results): a copy waiting is fetched and

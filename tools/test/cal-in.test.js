@@ -95,6 +95,27 @@ test("a copy that has today from midnight on takes today's place too, and one st
   assert.deepEqual(day(h, "2026-11-14"), ["Ski trip all day to 11-15 Family"]);
 });
 
+test("what's over today stays when the copy only has what takes the day or is still going", async () => {
+  const course = ["Course", "2026-11-09 08:00", "2026-11-09 17:00"], lunch = ["Lunch talk", "2026-11-09 12:00", "2026-11-09 13:00"];
+  const {c, h} = await shows([course, lunch, ["Open house", "2026-11-09 10:00", "2026-11-09 18:00"], ["Sam's birthday", "2026-11-09 00:00", "2026-11-09 23:59", "Family"], MEET], [], TODAY + " 14:00");
+  const at15 = at(2026, 11, 9, 15);
+  await copies(c, [["Sam's birthday", "2026-11-09 00:00", "2026-11-09 23:59", "Family"], MEET], TODAY + " 15:00", at15);
+  await pick(h, TODAY + "T15:05");
+  assert.deepEqual(day(h, TODAY), ["Sam's birthday all day Family", "Course 08:00-17:00 Work", "Open house 10:00-18:00 Work", "Lunch talk 12:00-13:00 Work"]);
+  // The copy has one that's still going, so it would have had the other: that one's gone.
+  await copies(c, [course, MEET], TODAY + " 16:00", at(2026, 11, 9, 16));
+  await pick(h, TODAY + "T16:05");
+  assert.deepEqual(day(h, TODAY), ["Sam's birthday all day Family", "Course 08:00-17:00 Work", "Lunch talk 12:00-13:00 Work"]);
+});
+
+test("a copy with a trip under way has them all; what was over before today is never cleared by one", async () => {
+  const {c, h} = await shows([DINNER, TRIP, ["Cottage", "2026-11-12 00:00", "2026-11-16 23:59", "Family"]]);
+  await copies(c, [["Late show", "2026-11-13 22:00", "2026-11-14 00:30", "Family"], TRIP], "2026-11-14 09:00", at(2026, 11, 14, 9));
+  await pick(h, "2026-11-14T09:05");
+  assert.deepEqual(day(h, "2026-11-14"), ["Ski trip all day to 11-15 Family", "Late show <-00:30 Family"]);
+  assert.deepEqual(day(h, "2026-11-12"), ["Group dinner 18:30-21:00 Family"]);
+});
+
 test("a copy that's no good leaves everything as it was, and GI Hub knows why until a good one", async () => {
   const {c, h} = await shows([MEET]);
   assert.equal((await copies(c, [], TODAY + " 15:00", at(2026, 11, 9, 15))).status, 400);

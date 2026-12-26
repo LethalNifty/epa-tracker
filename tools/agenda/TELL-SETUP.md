@@ -272,9 +272,10 @@ in GI Hub runs it by its name):
 3. Get Contents of URL, the web card. Open Tell GI Hub, tap that card's
    icon, Copy, and paste it here: the key comes along. Put the address you
    copied in place of the one in it, and set its `text` to the Text card.
-   Its other rows don't matter. (With no Copy there, make it by hand: Method
-   POST; Header `Authorization`, value `Bearer `, a space, then the Shortcut
-   key; Request Body JSON with one field, `text`, Text.)
+   Its other rows don't matter: if it stops at one, swipe left on that row to
+   delete it. (With no Copy there, make it by hand: Method POST; Header
+   `Authorization`, value `Bearer `, a space, then the Shortcut key; Request
+   Body JSON with one field, `text`, Text.)
 
 Run it once with the play button, and allow what it asks. It answers
 "Copied 46 events, to 24 Mar.", or says which card to look at.
@@ -282,10 +283,12 @@ Run it once with the play button, and allow what it asks. It answers
 Then have it run by itself, in the same shortcut: add a card, pick
 Automation, then App, and choose Calendar and the app you read email in,
 for when they're closed. It goes to the top. Add one more, Time of Day, at
-07:00 every day. Then the Info button, Privacy, Allow Running When Locked.
+07:00 every day. If either asks, Run Immediately. Then the Info button,
+Privacy, Allow Running When Locked.
 
 You change these events on the iPhone. GI Hub has the change at the next
-copy.
+copy. One you had already put in GI Hub too shows twice in the iPhone's
+Calendar: delete it in GI Hub.
 
 ### GI Hub in the iPhone's Calendar
 

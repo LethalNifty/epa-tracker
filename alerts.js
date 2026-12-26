@@ -264,8 +264,9 @@ function alertsTest() {
   });
 }
 // Turn off: the sender forgets this phone's subscription and plan, and any
-// calendar shared through it (cal-in.js, cal-out.js), and the subscription goes. The sender keeps holding this phone's token, and the phone
-// keeps it too, so only this phone can turn reminders back on.
+// calendar shared through it (cal-in.js, cal-out.js), and the subscription goes.
+// The sender keeps holding this phone's token, and the phone keeps it too, so only
+// this phone can turn reminders back on.
 function alertsDisconnect() {
   remindErr = null;
   return alertsRun(async () => {

@@ -8,12 +8,13 @@ calendar sharing". Building and a version to try is all that covers.
 ## In plain words
 
 1. **Your iPhone's events show in Agenda** as white outlines with an iPhone tag: email invites,
-   shared calendars, all of them. A shortcut of three cards copies them over when you close Calendar,
-   at 07:00 and at 17:00.
+   shared calendars, all of them. A shortcut of three cards copies them over when you close Calendar or
+   Mail, and at 07:00.
 2. **GI Hub's events, your calls and reading nights show in the iPhone's Calendar,** and so in its
    widget and on the Watch. The iPhone subscribes to a calendar at a long secret address.
 3. **You change each event where it was made.** An iPhone event opens in GI Hub to look at, and says so.
-4. **Nothing shows twice and nothing rings twice.** The iPhone rings for its own events, GI Hub for its own.
+4. **Nothing is copied back to where it came from, and nothing rings twice.** The iPhone rings for its
+   own events, GI Hub for its own.
 5. **Each half has its own switch** in Settings, off until turned on. Turning one off takes away what
    the sender kept for it.
 
@@ -33,7 +34,8 @@ Events, calls and reading each have a switch, shown before Turn on, so nothing g
 
 - An invite accepted in Mail is in Agenda the same day without typing it again.
 - The iPhone's widget and the Watch know about GI Hub.
-- Setting it up by hand on an iPhone is short: three cards, nothing dragged, one number typed.
+- Setting it up by hand on an iPhone is short: three cards and two for when it runs, nothing dragged, one
+  number typed.
 - Free, like the rest.
 
 ## Not in this
@@ -106,7 +108,8 @@ line. The dates in the middle divide the blocks, so no separators are typed.
 - `GET /results`, asked already whenever GI Hub opens, says a copy is waiting. GI Hub fetches it, keeps
   it in a store of its own (`gi-cal-in-v1`: never the backup), and has the sender delete it.
 - A copy replaces everything from the time it was made on, so a change or a deletion on the iPhone
-  is in GI Hub at the next copy. What had already started stays as it was, for a month.
+  is in GI Hub at the next copy. What had already started stays as it was, for a month, unless the copy
+  has something else like it (still going, say, or over today): then it has all of those.
 - Times become moments: by the phone's own time zone when it's the one the copy was made in, or by
   the copy's distance from UTC when it isn't. So an event copied in Toronto shows at the right hour in
   Winnipeg. All-day events stay on their dates.
@@ -178,7 +181,8 @@ still answers, and the new one goes in by itself when there is signal.
 | Holiday calendars | Hidden until switched on | One tap |
 | Birthdays | Shown, like any calendar | One tap |
 | The switch for a calendar | Hides it in Agenda. To keep one off the sender altogether, it's left out in the shortcut's first card | A hidden one still passes through the sender |
-| Same name, same start | Counts as the same event, and GI Hub's is the one shown | Two different things with one name at one hour show once |
+| Same name, same start | Counts as the same event in Agenda, and GI Hub's is the one shown | Two different things with one name at one hour show once |
+| Something already in both | The iPhone's Calendar shows it twice, its own and GI Hub's: GI Hub's calendar has all that's in GI Hub, whatever is on the iPhone | They'd delete it in GI Hub, where it isn't needed any more |
 | Alerts | The calendar carries none, and the user turns Event Alerts off for it | Something would ring twice |
 | Said by double tap | Reaches the iPhone's Calendar once GI Hub has been opened, since the phone makes the file | Up to a day late for someone who never opens it |
 | The words | "iPhone", never the calendar's account | None seen |
