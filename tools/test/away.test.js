@@ -109,3 +109,34 @@ test("Study, its Nights and Week say you're away; the reminder's words do too", 
   html = g.html();
   assert.doesNotMatch(html, /lg away|You're away/);
 });
+
+// ---- Reminders ------------------------------------------------------------------------------------
+const p2 = n => String(n).padStart(2, "0");
+const wall = t => { const d = new Date(t); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+const plan = (h, kinds) => h.val("alertPlan(callNow())").filter(a => kinds.includes(a.kind)).map(a => [a.kind, wall(a.t)]);
+
+test("no EPA reminder on a Monday or Wednesday you're away; the others stay", () => {
+  const h = reader([trip({d: "2027-01-10", d2: "2027-01-18"})]);
+  assert.deepEqual(plan(h, ["week", "ask"]).map(a => a[1].slice(0, 10)).filter(d => d <= "2027-01-31"),
+    ["2027-01-06", "2027-01-20", "2027-01-25", "2027-01-27"]);
+  assert.deepEqual(plan(reader([]), ["week", "ask"]).map(a => a[1].slice(0, 10)).filter(d => d <= "2027-01-20"),
+    ["2027-01-06", "2027-01-11", "2027-01-13", "2027-01-18", "2027-01-20"]);
+});
+
+test("no 20:00 reading reminder on a night away; pearls, call, events and to-dos still come", () => {
+  const h = reader([trip(), {id: "adinner001", t: "Dinner", d: "2027-01-16", d2: null, s: "18:00", e: "20:00", al: null},
+    {id: "atodo00001", t: "Check in", d: "2027-01-17", d2: null, s: "09:00", e: null, todo: {q: "", tom: 0, done: null}}]);
+  h.run(`CallStore.state.shifts = {a: {uid: "a", s: new Date(2027, 0, 18, 17).getTime(), e: new Date(2027, 0, 19, 8).getTime(), so: null,
+    hsc: {att: "Attending A", res: null}, stb: {att: "Attending B", res: null}}};`);
+  const within = kinds => plan(h, kinds).filter(a => a[1] >= "2027-01-14" && a[1] < "2027-01-20");
+  assert.deepEqual(within(["study"]), [["study", "2027-01-19T20:00"]], "Thursday's soccer, the trip, then the night you're back");
+  assert.deepEqual(within(["pearls", "call", "ev", "todo"]), [["ev", "2027-01-16T17:30"], ["todo", "2027-01-17T09:00"], ["pearls", "2027-01-17T17:00"], ["call", "2027-01-18T16:00"]]);
+  assert.deepEqual(within(["eve"]), [["eve", "2027-01-14T19:00"], ["eve", "2027-01-15T19:00"]], "the trip itself, then dinner");
+});
+
+test("away for all five weeks of the plan: there's still a reminder to come, and what it says", () => {
+  const h = reader([trip({d: "2027-01-01", d2: "2027-03-01"})]);
+  assert.deepEqual(plan(h, ["week", "ask", "study"]), []);
+  assert.equal(h.val("remindNext(callNow()).msg.kind"), "pearls");
+  assert.ok(h.val("remindNext(callNow()).notice.title"));
+});

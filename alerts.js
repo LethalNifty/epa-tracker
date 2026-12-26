@@ -52,10 +52,11 @@ function alertOccurrences(now) {
 }
 
 // Every reminder from local midnight today for ALERT_DAYS days, soonest
-// first: Monday and Wednesday at 08:00, Sunday at 17:00, 20:00 on reading
-// nights until the book is read, an hour before each call, each event's
-// alerts (with ids, the events an evening's reminder is for), and each to-do's
-// one ask at its time. The same all day, so redrawing the app never sends it again.
+// first: Monday and Wednesday at 08:00 except on a day you're away, Sunday at
+// 17:00, 20:00 on reading nights until the book is read, an hour before each
+// call, each event's alerts (with ids, the events an evening's reminder is
+// for), and each to-do's one ask at its time. The same all day, so redrawing
+// the app never sends it again.
 const alertAt = (day, hm) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), +hm.slice(0, 2), +hm.slice(3)).getTime();
 function alertPlan(now) {
   const d0 = alertMidnight(now), from = d0.getTime(), to = alertDay(d0, ALERT_DAYS).getTime(), out = [];
@@ -63,9 +64,8 @@ function alertPlan(now) {
   // Paused and "Not tonight" nights have no reading, so no 20:00 reminder either.
   const sd = Store.state.study || {}, pauses = sd.pauses || [], reading = studyCursorNow(sd.log) < studySeq().total;
   for (let k = 0; k < ALERT_DAYS; k++) {
-    const day = alertDay(d0, k), wd = day.getDay();
-    if (wd === 1) out.push({t: alertDay(d0, k, 8).getTime(), kind: "week"});
-    if (wd === 3) out.push({t: alertDay(d0, k, 8).getTime(), kind: "ask"});
+    const day = alertDay(d0, k), wd = day.getDay(), epa = {1: "week", 3: "ask"}[wd];
+    if (epa && !agAwayOn(fmtDate(day))) out.push({t: alertDay(d0, k, 8).getTime(), kind: epa});
     if (wd === 0) out.push({t: alertDay(d0, k, 17).getTime(), kind: "pearls"});
     if (reading && studyNightKind(day, taken, pauses) === "read") out.push({t: studyEveningMs(day), kind: "study"});
   }
