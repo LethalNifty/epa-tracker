@@ -34,7 +34,7 @@ import {TELL_TESTS, TELL_SHEET, TELL_SHIFTS, tellScore} from "./tell-tests.mjs";
 import {DAY, ITEM_ID, MINUTE, TEXT_MAX, list, rec, resultClean, saidAt, str, tellId} from "./items.mjs";
 import {alertsNow, haveClean} from "./talk.mjs";
 import {covers, takesBack, whole} from "./quick.mjs";
-import {answerOf, filed, heard, lastRec, lastSaid, pushOf, recordOf, tapped} from "./reply.mjs";
+import {answerOf, filed, heard, holds, lastRec, lastSaid, pushOf, recordOf, tapped} from "./reply.mjs";
 export {resultClean, resultLine, tellId} from "./items.mjs";
 
 const INBOX_MAX = 50, SEEN_KEEP = 3 * DAY, UNREAD = "A shared file Claude couldn't read";
@@ -132,14 +132,18 @@ const OPS = {
   say: {who: ["shortcut", "phone"], async run(b, now) {
     const typed = typeof b.text === "string" ? b.text.trim() : "";
     if (!typed || typed.length > TEXT_MAX) return [400, {error: typed ? "too long" : "nothing said"}];
-    const re = ITEM_ID.test(b.re || "") ? b.re : "", st = await this.open(now), {inbox} = st, about = re ? recordOf(st, re) : null;
+    // Its mark, for a resend, before anything is read: while this waits, others can come in.
+    const re = ITEM_ID.test(b.re || "") ? b.re : "", stamp = saidParse(b.at, now), h = await sha256((stamp.noon || stamp.said) + "|" + typed + (re && "|" + re));
+    const st = await this.open(now), {inbox} = st, about = re ? recordOf(st, re) : null;
     // Words that answer something, with no time of their own, are said where that was.
-    const {said, off, noon} = saidParse(b.at, now, about ? about.off : undefined), h = await sha256((noon || said) + "|" + typed + (re && "|" + re));
-    const seen = (await this.storage.get("seen")) || {}, when = k => seen[k].at || seen[k];
+    const {said, off, noon} = saidParse(b.at, now, about ? about.off : undefined);
+    const seen = (await this.storage.get("seen")) || {}, when = k => seen[k].at || seen[k], old = seen[h] ? recordOf(st, seen[h].id) : null;
     // A noon stamp doesn't say when. The same words with one are a resend until
-    // something else has come in that they didn't come again with; then they're new.
-    if (seen[h] && !(noon && Object.keys(seen).some(k => when(k) > when(h) && when(k) < now - MINUTE))) {
-      const {id} = seen[h], old = recordOf(st, id), item = inbox.find(x => x.id === id);
+    // something else has come in that they didn't come again with, or the answer
+    // they had doesn't hold any more (a button tapped, or taken out in GI Hub);
+    // then they're new.
+    if (seen[h] && !(noon && (Object.keys(seen).some(k => when(k) > when(h) && when(k) < now - MINUTE) || old && !holds(st, old)))) {
+      const {id} = seen[h], item = inbox.find(x => x.id === id);
       seen[h] = {id, at: noon ? now : when(h)};
       await this.storage.put("seen", seen);
       return [200, {ok: true, dup: true, ...(old ? answerOf(old) : item && st.have ? toAsk(st, item) : {})}];
@@ -385,7 +389,7 @@ const OPS = {
 // saved that they may be about, and late when they were said a while ago
 // (two minutes): nobody is waiting for the answer then.
 const LATE = 2 * MINUTE;
-const toAsk = (st, x) => ({id: x.id, text: x.text, last: lastSaid(st, x.re ? recordOf(st, x.re) : lastRec(st)), ...(Date.parse(x.said) < st.now - LATE ? {late: true} : {})});
+const toAsk = (st, x) => ({id: x.id, text: x.text, last: lastSaid(st, x), ...(Date.parse(x.said) < st.now - LATE ? {late: true} : {})});
 
 export class Tell {
   constructor(state, env) { this.storage = state.storage; this.env = env; }

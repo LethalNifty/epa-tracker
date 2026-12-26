@@ -310,6 +310,10 @@ test("cancelling the thing just saved by name takes it out; undo takes back what
   assert.deepEqual(await heard([{kind: "cancel", title: "Dentist"}], "Cancel the dentist", DENTIST), {cut: true});
   assert.deepEqual(await heard([{kind: "cancel"}], "Cancel that one", DENTIST), {undo: true});
   assert.deepEqual(await heard([{kind: "undo"}], "Take that back would you", DENTIST), {undo: true});
+  // An undo only in words that take something back: a small AI hears one in the same thing said again.
+  const MILK = {kind: "todo", t: "Buy milk", d: "2027-01-06", s: "08:00", auto: true};
+  for (const t of ["Forget the milk", "Don't buy milk", "No milk after all"]) assert.deepEqual(await heard([{kind: "undo"}], t, MILK), {undo: true}, t);
+  for (const t of ["Buy some milk", "Milk"]) assert.deepEqual(await heard([{kind: "undo"}], t, MILK), {claude: "unsure"}, t);
 });
 
 test("plain words for undo need no AI, and with nothing to undo they never become a note or an event", async () => {

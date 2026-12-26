@@ -129,7 +129,7 @@ export function sayUndone(dids, c) {
   if (dids.every(y => !y.now)) return rows(`${dids.length} things taken out`, dids.map(y => out(y.was, c)));
   return rows("Put back as it was", dids.map(y => y.now ? `Back: ${brief(y.now, c)}` : `Taken out: ${out(y.was, c)}`));
 }
-export const sayHave = (x, c) => told("Already in GI Hub", x, [when(x, c), alertWords(x, c)]);
+export const sayHave = (x, c) => told("Already in GI Hub", x, [...(x.kind === "note" ? [] : [when(x, c)]), alertWords(x, c)]);
 export const sayGone = t => ({lines: ["Nothing changed", `${t || "That"} isn't in GI Hub any more.`]});
 // Something Claude hasn't filed yet, dropped; and something Claude filed that only GI Hub can take back.
 export const sayBin = text => ({lines: ["Taken out", cut(text.trim(), 120)]});

@@ -57,6 +57,10 @@ const file = (b, results, now = NOW) => op(b, "file", {key: CK, body: {results},
 const DENTIST = {kind: "event", title: "Dentist", day: "Friday", time: "9:30", colour: "personal"};
 const ADDED = ["Event added", "Dentist", "Fri 8 Jan, 09:30", "Alerts Thu 19:00 and Fri 09:00"];
 const dentist = (b, o) => tap(b, "Dentist Friday at 9:30", DENTIST, o);
+// The phone takes in the first thing filed, then says it has it, or (taken out in GI Hub since) that it doesn't.
+const taken = async (b, has, now = NOW + MIN) => { const [x] = await phone(b, now); await have(b, [VET, BOOK, ...(has ? [{id: x.id, kind: "event", t: x.t, d: x.d, s: x.s}] : [])], now, [x.id]); };
+// What GI Hub is left with of what was filed: the things added or put back, that the phone hasn't said it has.
+const left = async b => (await pending(b)).filter(r => !r.cancel).map(r => r.x || r).map(r => [r.kind, r.t, r.s]);
 
 // ---- Whether it answers at all --------------------------------------------------------------------------
 
@@ -206,6 +210,57 @@ test("a correction to something just taken out puts it back, corrected", async (
   const e = await tap(b, "no, at 10", {kind: "fix", time: "10"}, {now: NOW + MIN});
   assert.deepEqual(e.lines.slice(0, 3), ["Back in", "Dentist", "Fri 8 Jan, 10:00"]);
   assert.deepEqual((await pending(b)).map(x => [x.t, x.s]), [["Dentist", "10:00"]]);
+});
+
+test("the same words again are that thing again, read on their own: added when it's gone, however it went, or there already", async () => {
+  const again = (b, o) => dentist(b, {now: NOW + 3 * MIN, ...o});
+  const ways = [["a tap", (b, r) => press(b, r.id, "Undo")], ["out loud", b => tap(b, "cancel the dentist", {kind: "cancel", title: "dentist"}, {now: NOW + MIN})],
+    ["a tap, once the phone had it", async (b, r) => { await taken(b, true); await press(b, r.id, "Undo", NOW + 2 * MIN); }], ["in GI Hub", b => taken(b, false)]];
+  for (const [how, out] of ways) {
+    const b = await ready(), r = await dentist(b);
+    await out(b, r);
+    const e = await again(b);
+    // The AI isn't told what was just saved: it would take them for a correction, or an undo.
+    assert.deepEqual([how, e.last, e.lines, e.pick], [how, null, ADDED, r.pick]);
+    assert.deepEqual([how, await left(b)], [how, [["event", "Dentist", "09:30"]]]);
+  }
+  // Still there: one of it, and it says so. Said a little differently, punctuation and all, it's the same.
+  const b = await ready();
+  await dentist(b);
+  const e = await tap(b, "dentist, Friday at 9:30.", DENTIST, {now: NOW + 3 * MIN});
+  assert.deepEqual([e.last, e.lines, e.pick], [null, ["Already in GI Hub", ...ADDED.slice(1)], ["Good", "Say a change"]]);
+  assert.equal((await pending(b)).length, 1);
+});
+
+test("the same words again are still one thing when it's a note, or its time counts from now, or it was made something else", async () => {
+  const twice = async (text, x, n, between = async () => {}) => { const b = await ready(), r = await tap(b, text, x); await between(b, r); return [(await tap(b, text, x, {now: NOW + n * MIN})).lines.slice(0, 3), await left(b)]; };
+  const PARKING = "The clinic parking moved to level 3";
+  assert.deepEqual(await twice(PARKING, {kind: "note", title: PARKING}, 1), [["Already in GI Hub", PARKING, "No day, no alert"], [["note", PARKING, undefined]]]);
+  // The phone has it by then, and never says a note's words.
+  assert.deepEqual((await twice(PARKING, {kind: "note", title: PARKING}, 2, async b => { const [x] = await phone(b); await have(b, [{id: x.id, kind: "note"}], NOW + MIN, [x.id]); })), [["Already in GI Hub", PARKING, "No day, no alert"], []]);
+  assert.deepEqual(await twice("Call the bank in an hour", {kind: "todo", title: "Call the bank", time: "in an hour"}, 5),
+    [["To-do changed", "Call the bank", "Tue 5 Jan, 14:15 (today, was 14:10)"], [["todo", "Call the bank", "14:15"]]]);
+  assert.deepEqual(await twice("Buy milk", {kind: "todo", title: "Buy milk"}, 1), [["Already in GI Hub", "Buy milk", "Wed 6 Jan (tomorrow)"], [["todo", "Buy milk", "08:00"]]]);
+  assert.deepEqual((await twice("Dentist Friday at 9:30", DENTIST, 1, (b, r) => press(b, r.id, "Say a change").then(() => tap(b, "make it a to-do", {kind: "fix", becomes: "todo"}, {re: r.id}))))[1], [["todo", "Dentist", "09:30"]]);
+});
+
+test("words about something that's gone put it back as they have it, however it went", async () => {
+  const about = async (text, x, out) => { const b = await ready(), r = await dentist(b); await out(b, r); const e = await tap(b, text, x, {now: NOW + 3 * MIN}); return [e.last, e.lines.slice(0, 3), e.pick, await left(b)]; };
+  const last = 'event "Dentist", Fri 8 Jan, 09:30', pick = ["Good", "Say a change", "Undo"];
+  for (const out of [(b, r) => press(b, r.id, "Undo"), b => taken(b, false)]) {
+    assert.deepEqual(await about("Dentist Friday at 10", {kind: "fix", time: "10"}, out), [last, ["Back in", "Dentist", "Fri 8 Jan, 10:00"], pick, [["event", "Dentist", "10:00"]]]);
+    // Its own day and time, in other words: back as it was.
+    assert.deepEqual(await about("Dentist on Friday at 9:30", {...DENTIST, kind: "fix"}, out), [last, ["Back in", "Dentist", "Fri 8 Jan, 09:30"], pick, [["event", "Dentist", "09:30"]]]);
+  }
+  // Nothing in them to put back: it's out, and one tap away when Tell GI Hub took it out.
+  const GONE = ["Nothing changed", "Dentist isn't in GI Hub any more."];
+  assert.deepEqual(await about("no, that's wrong", {kind: "fix"}, b => taken(b, false)), [last, GONE, ["Good"], []]);
+  const b = await ready(), r = await dentist(b);
+  await press(b, r.id, "Undo");
+  const e = await tap(b, "no, that's wrong", {kind: "fix"}, {now: NOW + MIN});
+  assert.deepEqual([e.lines, e.pick], [GONE, ["Good", "Put it back"]]);
+  assert.equal((await press(b, e.id, "Put it back", NOW + 2 * MIN)).lines[0], "Back in");
+  assert.deepEqual(await left(b), [["event", "Dentist", "09:30"]]);
 });
 
 test("when a repeat ends or starts can be said after it, and how long someone is away", async () => {
@@ -560,6 +615,38 @@ test("a resend gets the same answer, and files nothing twice", async () => {
   // One that was never answered gets another go.
   const {id} = (await say(b, "Groceries tomorrow")).data, two = (await say(b, "Groceries tomorrow")).data;
   assert.deepEqual([two.dup, two.id, two.text], [true, id, "Groceries tomorrow"]);
+});
+
+test("with a noon stamp, the same words are a resend only while the answer they had still holds", async () => {
+  const at = "2027-01-05T12:00:00-05:00", again = (b, n) => dentist(b, {now: NOW + n * MIN, at}), one = async b => (await pending(b)).filter(r => !r.cancel).length;
+  // Nothing done since: the same answer, and one of it.
+  let b = await ready(), r = await again(b, 0), e = await again(b, 1);
+  assert.deepEqual([e.id, e.lines, await one(b)], [r.id, ADDED, 1]);
+  // A button under it was tapped, so the answer got there: said again, it's new.
+  await press(b, r.id, "Undo", NOW + 2 * MIN);
+  e = await again(b, 3);
+  assert.deepEqual([e.id === r.id, e.lines, await one(b)], [false, ADDED, 1]);
+  // Taken out in GI Hub since.
+  b = await ready(); r = await again(b, 0);
+  const [x] = await phone(b);
+  await have(b, [VET, BOOK], NOW + MIN, [x.id]);
+  e = await again(b, 2);
+  assert.deepEqual([e.id === r.id, e.lines, await one(b)], [false, ADDED, 1]);
+  // Something cancelled is meant to be gone: sent again, that takes no other of its name.
+  b = await ready([HAIR[0]]);
+  const cut = n => tap(b, "Cancel the haircut", {kind: "cancel", title: "haircut"}, {now: NOW + n * MIN, at}), CUT = ["Event cancelled", "Haircut, Thu 7 Jan, 11:00"];
+  assert.deepEqual((await cut(0)).lines, CUT);
+  await have(b, [HAIR[1]], NOW + MIN, (await phone(b)).map(y => y.id));
+  assert.deepEqual([(await cut(2)).lines, await pending(b)], [CUT, []]);
+});
+
+test("two things said at the same moment are both kept", async () => {
+  // While one waits for its mark (not for storage), others can come in: here a second one, whole.
+  const b = await ready(), {subtle} = globalThis.crypto, real = subtle.digest.bind(subtle);
+  let first = true;
+  subtle.digest = async (...x) => { if (first) { first = false; await say(b, "Call the bank tomorrow"); } return real(...x); };
+  try { await say(b, "Dentist Friday at 9:30"); } finally { delete subtle.digest; }
+  assert.deepEqual((await b.storage.get("inbox")).map(x => x.text).sort(), ["Call the bank tomorrow", "Dentist Friday at 9:30"]);
 });
 
 test("a button that isn't there any more does nothing twice, and Good says nothing", async () => {

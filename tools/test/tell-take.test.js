@@ -139,6 +139,23 @@ test("something you had is changed, cancelled and put back by its id, with one r
   assert.deepEqual(rows(h), []);
 });
 
+test("taken out with Undo on the card and said again, it's back in GI Hub: the same words, or another time", async () => {
+  for (const [text, x, s] of [["Dentist Friday at 9", DENTIST, "09:00"], ["Dentist Friday at 10", {kind: "fix", time: "10"}, "10:00"]]) {
+    const {c, h} = await tellPhone();
+    await says(c, "Dentist Friday at 9", DENTIST);
+    await pick(h, "2026-11-09T14:05");
+    h.click("telundo", {id: rows(h)[0].id}); await settle(h);
+    assert.deepEqual([items(h), rows(h)], [[], []]);
+    await says(c, text, x, {at: "2026-11-09T14:06:00-05:00"});
+    await pick(h, "2026-11-09T14:10");
+    assert.deepEqual(items(h).map(y => [y.t, y.d, y.s]), [["Dentist", "2026-11-13", s]]);
+    // One row for it, and Undo takes it out again.
+    assert.equal(rows(h).length, 1);
+    h.click("telundo", {id: rows(h)[0].id}); await settle(h);
+    assert.deepEqual([items(h), rows(h)], [[], []]);
+  }
+});
+
 test("an undo long after its row was put away still brings the thing back with its note", async () => {
   const {c, h} = await tellPhone([ev("a1", "Vet", "2026-11-11", "16:00", null, {n: "Side door", rep: "w", skip: ["2026-11-04"]})]), was = h.val("agState().items[0]");
   c.env.AI = null;

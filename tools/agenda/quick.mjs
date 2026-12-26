@@ -97,6 +97,8 @@ const CLAUDES = /^(?:pearl|teaching point|(?:gi hub|heidi|app) idea|idea for|sco
 // "Undo that", "never mind", "put it back": all there is to say, so the AI isn't needed for it.
 const UNDO = /^(?:(?:oh|no|wait|actually|sorry|okay|ok|please|just|can you|could you) )*(?:(?:undo|scratch|cancel|delete|remove|forget|scrap|bin)(?: (?:that|it|this|that one|this one|the last one|the change))?|never ?mind(?: that)?|(?:put|take|change) (?:it|that)(?: (?:back|out|off|away)){1,2}|go back)(?: please| again)?$/;
 export const takesBack = text => UNDO.test(plain(text));
+// Any word that could: without one, an undo the AI heard isn't one ("buy some milk", right after "buy milk").
+const TAKES = /\b(?:undo|never ?mind|forget|scratch|scrap|bin|delete|remove|cancel\w*|drop|skip|ignore|take|took|get rid|no|not|nope|\w+n't|without|wrong|mistake|stop|out|off|away|back)\b/;
 // "Just once", "don't repeat it": the repeat goes.
 const ONCE = /\b(?:just|only) (?:the )?once\b|\b(?:doesn't|does not|don't|do not|shouldn't|should not|not) repeat(?:ing)?\b|\bno repeats?\b|\bstop repeating\b/;
 const ALLDAY = /\ball[- ]day\b/, HALF = /\b\d{1,2}(?::\d\d)? ([ap]m)\b/;
@@ -277,7 +279,7 @@ const fits = (d, rep) => rep.nth ? d === rep.d : rep.days ? rep.days.includes(we
 //   {fix: {...}}        changes to what was just saved: t, d, s (null: all day), e, rep (null: none any more), al, becomes, chk
 //   {undo: true}        take back what was just done; {cut: true}: take the thing itself out
 //   {ask: "what"}       too little to go on ("7 AM"); "when": no day or time for title;
-//                       "fix": a correction that changes nothing; "undo": nothing to take back
+//                       "fix": a correction that changes nothing (same: it says its day or time again); "undo": nothing to take back
 //   {claude: why}       Claude's kind of thing, more than this can place, or no answer ("down")
 // items: the AI's, or null. last: what was just saved, {kind, t, d, s, e, rep}; told: this was said back to "Say a change".
 export function understand(items, text, said, {last = null, told = false} = {}) {
@@ -298,7 +300,7 @@ export function understand(items, text, said, {last = null, told = false} = {}) 
       if (noAlerts(text)) return fixOf({kind: "fix"}, text, said, last, false);
       if (cuts && /\b(?:remind\w*|alerts?|notif\w*)\b/.test(p)) return {claude: "unsure"};
     }
-    if (x.kind === "undo") return {undo: true};
+    if (x.kind === "undo") return TAKES.test(p) ? {undo: true} : {claude: "unsure"};
     // A fact about it: "it's in room 3", or anything told to it.
     if (x.kind === "note" && (told || ABOUT.test(p))) return fixOf({kind: "fix", details: noteWords(x, text, alone, last)}, text, said, last, false);
     const same = str(x.title) && tokens(x.title).every(w => tokens(last.t).includes(w));
@@ -426,7 +428,8 @@ function fixOf(x, text, said, last, same) {
     if (!becomes) out.becomes = out.becomes || (question(last.t) ? "todo" : "event");
     if (!out.d) { out.d = out.s && out.s > said.slice(11, 16) ? said.slice(0, 10) : addDays(said.slice(0, 10), 1); m.chk = true; }
   }
-  if (!Object.keys(out).length) return {ask: "fix"};
+  // Its own day or time again changes nothing, but it's that thing they mean (same).
+  if (!Object.keys(out).length) return {ask: "fix", ...(m.d || m.s !== null || m.rep ? {same: true} : {})};
   if (m.chk) out.chk = true;
   return {fix: out};
 }

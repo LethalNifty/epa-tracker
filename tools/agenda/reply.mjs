@@ -7,15 +7,16 @@
 // filed() keeps the record of that. Pure: tell.mjs keeps the state.
 //
 // st is {have, results, inbox, talk, now, item}: item is what was said. A record
-// is {id, at, said, off, text, out, pick, did, q?, wait?, bin?}: out, the words
+// is {id, at, said, off, text, out, pick, did, own?, tap?, q?, wait?, bin?}: out, the words
 // back (say.mjs); pick, the buttons; did, what was done, each {id, was, now,
-// r?, chk?} (talk.mjs); q {ask, note, r?, ids?}, a question, its words kept as
+// r?, chk?} (talk.mjs); own, that they made something new; tap, that a button under
+// it was tapped; q {ask, note, r?, ids?}, a question, its words kept as
 // that note until it's answered; wait, the inbox item it left to Claude; bin,
 // that item when it was binned instead.
 import {DAY, MINUTE, resultClean, saidAt} from "./items.mjs";
 import {addResult, back, calls, cutItem, fixed, known, match, put, setItem, still, twin} from "./talk.mjs";
 import {agree, lastWords, noNames, readAnswer, understand} from "./quick.mjs";
-import {addDays} from "./words.mjs";
+import {addDays, plain} from "./words.mjs";
 import {pushWords, sayAdded, sayAsk, sayBin, sayClaude, sayDone, sayGone, sayNone, sayOld, sayOne, sayRepeats, saySent, sayThere, sayUndone, sayWhich} from "./say.mjs";
 
 const TALK_MAX = 20, RECENT = 10 * MINUTE, CHOICES = 6;
@@ -47,8 +48,16 @@ function about(st, rec) {
   // The phone never says a note's words; the record has them.
   return {rec, did, gone: !cur, x: cur ? {...cur, t: cur.t || was.t} : was};
 }
+// The same words as made something new in the last ten minutes: that thing again.
+const sameWords = (st, item) => item.re ? null : st.talk.findLast(r => r.own && r.at > st.now - RECENT && plain(r.text) === plain(item.text)) || null;
+// The record that words are about: the one they're told to, or the last. The same
+// words again are about none: they say it all.
+const saidTo = (st, item) => item.re ? recordOf(st, item.re) : sameWords(st, item) ? null : lastRec(st);
 // What the AI is told was just saved, for the words that answer a record (null: nothing).
-export const lastSaid = (st, rec) => { const a = about(st, rec); return a && lastWords(a.x); };
+export const lastSaid = (st, item) => { const a = about(st, saidTo(st, item)); return a && lastWords(a.x); };
+// Whether what a record says still holds: no button under it was tapped since, and
+// what it put in GI Hub is still there. While it does, its words sent again are a resend.
+export const holds = (st, rec) => !rec.tap && (!st.have || rec.did.every(d => !d.now || known(st.have, st.results).has(d.id)));
 
 // ---- What can be tapped next ------------------------------------------------------------------------------
 function picks(dids) {
@@ -64,10 +73,10 @@ const gone = x => ({out: sayGone(x && x.t), pick: [GOOD]});
 // ---- Doing it ------------------------------------------------------------------------------------------------
 const marked = (did, chk) => chk ? {...did, chk: true} : did;
 // One filed thing: added, or when it's one GI Hub has, only what's new about it;
-// a change goes to x.
-function apply(st, r, x) {
+// a change goes to x. id: what the same words made a moment ago.
+function apply(st, r, x, id = null) {
   if (r.kind === "change") return marked(r.cancel ? cutItem(st, x) : setItem(st, x, fixed(x, r.to, {said: st.item.said}), r.chk), r.chk);
-  const two = twin(known(st.have, st.results), r);
+  const two = twin(known(st.have, st.results), r, id);
   if (!two) return marked(addResult(st, r), r.chk);
   return two.more ? marked(setItem(st, two.x, put(two.x, two.more), r.chk), r.chk) : {id: two.x.id, was: two.x, now: two.x};
 }
@@ -123,13 +132,14 @@ function bin(st, rec) {
 // a and b: what the two models answered. The first is used; when the second
 // differs, or it's all there is, what's filed is marked to check.
 export function heard(st, a, b) {
-  const {item} = st, prev = item.re ? recordOf(st, item.re) : lastRec(st), on = about(st, prev);
+  const {item} = st, prev = saidTo(st, item), on = about(st, prev);
   const [one, two] = [a, b].map(readAnswer).map(x => x && x.length ? x : null);
   const read = items => understand(items, item.text, item.said, {last: on && on.x, told: !!item.re});
   const u = read(one || two), chk = one ? !!two && !agree(u, read(two)) : !!two;
   st.inbox = st.inbox.filter(x => x.id !== item.id);
   if (item.re && u.ask !== "undo") answered(st, prev);
   const r = act(st, u, chk, prev, on);
+  if (r && u.file && !r.wait && !r.q && u.file.every(x => x.kind !== "change")) r.own = true;
   return r ? record(st, item.id, r) : {id: item.id, out: sayAsk("undo"), pick: [GOOD]};
 }
 // What the words come to, for the record; null when there's nothing to undo.
@@ -143,7 +153,16 @@ function act(st, u, chk, prev, on) {
   if (u.claude) return leave(u.claude === "down" && item.text.length > ASK_MAX ? "long" : u.claude);
   if (u.undo) return undo(st, prev);
   if (u.ask === "undo") return !prev ? null : prev.q || prev.wait ? bin(st, prev) : undo(st, prev);
-  if (u.ask === "fix") return {did: on.rec.did, out: sayAsk("fix", {x: on.x, c}), pick: [SAY, UNDO, GOOD]};
+  // The thing as a correction has it. One that had gone is back in, however it went.
+  const set = (x, look) => {
+    if (on.gone) back(st, on.did);
+    const did = marked({...setItem(st, on.x, x, look), was: on.gone ? null : on.x}, look);
+    return on.gone ? {did: [did], out: sayUndone([did], c), pick: picks([did])} : done(st, [did]);
+  };
+  const nothing = () => !on.gone ? {did: on.rec.did, out: sayAsk("fix", {x: on.x, c}), pick: [SAY, UNDO, GOOD]}
+    // Out of GI Hub: one tap puts back what was taken out here, not there.
+    : on.did.now ? {did: [], ...gone(on.x)} : {did: on.rec.did, ...gone(on.x), pick: [GOOD, BACK]};
+  if (u.ask === "fix") return on.gone && u.same ? set(on.x) : nothing();
   // Too thin alone, right after something Claude has: it goes with it.
   if (u.ask === "what" && prev && prev.wait) return leave("mixed");
   if (u.ask === "when") return ask(st, {ask: "when"}, sayAsk("when", {title: u.title}), [WHEN, KEEP, BIN]);
@@ -151,11 +170,7 @@ function act(st, u, chk, prev, on) {
   if (u.cut) return on.gone ? {did: [], ...gone(on.x)} : done(st, [{...cutItem(st, on.x), was: on.x}]);
   if (u.fix) {
     const first = st.talk.find(r => r.did.some(d => d.id === on.x.id && !d.was)), x = fixed(on.x, u.fix, {said: item.said, words: first && first.text});
-    if (!x || still({was: on.x, now: x})) return {did: on.rec.did, out: sayAsk("fix", {x: on.x, c}), pick: [SAY, UNDO, GOOD]};
-    // One that was just taken out comes back, corrected.
-    if (on.gone && !back(st, on.did)) return {did: [], ...gone(on.x)};
-    const look = chk || !!u.fix.chk, did = marked({...setItem(st, on.x, x, look), was: on.gone ? null : on.x}, look);
-    return on.gone ? {did: [did], out: sayUndone([did], c), pick: picks([did])} : done(st, [did]);
+    return !x || still({was: on.x, now: x}) ? nothing() : set(x, chk || !!u.fix.chk);
   }
   const rs = u.file.map(raw => resultClean(raw, item));
   if (rs.includes(null)) return leave("unsure");
@@ -164,7 +179,8 @@ function act(st, u, chk, prev, on) {
   // Several at once: all of them here, or all of them Claude's.
   const map = known(st.have, st.results), which = rs.map(r => r.kind === "change" ? match(map, r.m, today(st)).one : [true]);
   if (which.some(w => w.length !== 1)) return leave("mixed");
-  return done(st, rs.map((r, i) => apply(st, r, which[i][0])));
+  const again = rs.length === 1 && about(st, sameWords(st, item));
+  return done(st, rs.map((r, i) => apply(st, r, which[i][0], again && !again.gone ? again.did.id : null)));
 }
 
 // ---- Something tapped ----------------------------------------------------------------------------------------------
@@ -177,7 +193,7 @@ export function tapped(st, id, label) {
   if (!rec) return {id, out: sayOld(), pick: [GOOD]};
   if (!rec.pick.includes(label) || label.startsWith("Say ")) return rec;
   st.item = {id, said: saidAt(st.now, rec.off), off: rec.off, text: rec.text};
-  return record(st, id, {...rec, ...press(st, rec, label), at: st.now, said: rec.said});
+  return record(st, id, {...rec, ...press(st, rec, label), at: st.now, said: rec.said, tap: true});
 }
 function press(st, rec, label) {
   const c = clock(st), q = rec.q;
@@ -219,7 +235,8 @@ export function filed(st, rs) {
   }
   if (!st.have || !item.text) return open;
   const what = dids.length === rs.length ? done(st, dids) : {did: dids, out: {lines: rs.map(r => r.line)}, pick: dids.length ? [GOOD, SAY, UNDO] : [GOOD]};
-  for (const r of st.talk.filter(r => r.wait === item.id && r.id !== item.id)) Object.assign(r, what, {wait: undefined});
+  if (dids.length === rs.length && rs.every(r => r.kind !== "change")) what.own = true;
+  for (const r of st.talk.filter(r => r.wait === item.id && r.id !== item.id)) Object.assign(r, what, {wait: undefined, own: undefined});
   record(st, item.id, what);
   return open;
 }

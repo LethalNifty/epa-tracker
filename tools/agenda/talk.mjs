@@ -104,8 +104,16 @@ export function match(map, words, today) {
 // The one GI Hub has already that a filed thing is (the same name, day and
 // start), and what this one adds to it (more, null for nothing); or null. A
 // time of something that repeats is one it has, and nothing is added to it.
-export function twin(map, r) {
-  const name = x => String(x.t || "").trim().toLowerCase();
+// id: what the same words made a moment ago. That's the one, at the time they
+// come to now ("in an hour"), whatever was made of it since.
+export function twin(map, r, id = null) {
+  const name = x => String(x.t || "").trim().toLowerCase(), was = id && map.get(id);
+  if (was) {
+    const more = {};
+    if (was.kind === r.kind && r.kind !== "note" && name(was) === name(r)) for (const k of ["d", "s", "e", "d2"]) if (r[k] && !same(r[k], was[k])) more[k] = r[k];
+    // The phone never says a note's words; these are its.
+    return {x: was.t ? was : {...was, t: r.t}, more: Object.keys(more).length ? more : null};
+  }
   for (const x of map.values()) {
     if (x.kind !== r.kind || r.kind === "note" || name(x) !== name(r) || (x.s || null) !== (r.s || null)) continue;
     if (x.rep && !r.rep && startsOn(x, r.d)) return {x, more: null};
