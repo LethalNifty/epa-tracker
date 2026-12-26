@@ -3,7 +3,7 @@
 Asked for 2026-12-24 with the double tap ("redo the Agenda tab"). The user picked direction A, Side
 by side. The double tap went live on 2026-12-25 (epa-v95). This is the screen. They tried a clickable
 draft of it on their phone and answered on 2026-12-25: "This looks nice, build it". No changes asked.
-The draft is the design: https://claude.ai/artifact/DBE8fRVwsqZto3M7XJWAsP (private to the user).
+The draft is the design.
 Nothing goes live until they have tried the built version and said yes to that.
 
 ## In plain words

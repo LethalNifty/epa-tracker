@@ -114,7 +114,9 @@ function liveLift(p, ease) {
 // ---- The title bar ----------------------------------------------------------------------
 // Glass appears under the clock once the page scrolls, and the page's title
 // settles into it when the big title has scrolled away. Tap it to go to the top.
-let liveBar = null, liveTitleEnd = 0, liveScrollQueued = false;
+let liveBar = null, liveTitleEnd = 0, liveScrollQueued = false, liveTools = "";
+// On Agenda the bar carries Today and + Add as well, so both stay in reach down the page.
+const liveBarTools = page => page === "agenda" ? agTodayBtn(agShown().here) + agAddBtn() : "";
 function liveTopbar() {
   if (liveBar || !LIVE_DOC || !document.body) return liveBar;
   // The imaging light sits behind everything; it cross-fades between tabs.
@@ -125,6 +127,11 @@ function liveTopbar() {
   liveBar.className = "topbar";
   liveBar.innerHTML = `<button type="button" tabindex="-1" aria-hidden="true"><b></b></button>`;
   liveBar.firstChild.addEventListener("click", () => window.scrollTo({top: 0, behavior: liveCalm() ? "auto" : "smooth"}));
+  // The bar is outside the app's own element, so its buttons are heard here.
+  liveBar.addEventListener("click", ev => {
+    const t = ev.target.closest("[data-action]");
+    if (t) { liveTap(t.dataset.action, t); dispatch(t.dataset.action, t.dataset); }
+  });
   document.body.appendChild(liveBar);
   window.addEventListener("scroll", () => {
     if (liveScrollQueued) return;
@@ -211,7 +218,11 @@ function liveAfterRender(page) {
   root.dataset.mode = LIVE_MODE[page] || "nbi";
   // The bar shows the page's title, or a short name the page offers (an EPA).
   const bar = liveTopbar(), title = document.querySelector(".page [data-bar]") || document.querySelector(".page .title");
-  if (bar) bar.querySelector("b").textContent = title ? title.dataset.bar || title.textContent : "";
+  if (bar) {
+    bar.querySelector("b").textContent = title ? title.dataset.bar || title.textContent : "";
+    const tools = liveBarTools(page);
+    if (tools !== liveTools) { bar.querySelectorAll("[data-action]").forEach(b => b.remove()); bar.insertAdjacentHTML("beforeend", tools); liveTools = tools; }
+  }
   liveTitleEnd = title ? title.getBoundingClientRect().bottom + (window.scrollY || 0) - (bar ? bar.offsetHeight : 0) : 0;
   liveScrolled();
   liveClock();

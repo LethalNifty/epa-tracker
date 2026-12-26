@@ -80,6 +80,15 @@ test("Today is there only when today isn't, and goes back to it", () => {
   assert.deepEqual([h.val("agView"), h.val("agSel"), title(h.html()), today(h.html())], ["m", "2026-10-27", "October 2026", false]);
 });
 
+test("the bar over the page carries Today and + Add on Agenda, as the page's head does, and nothing on another tab", () => {
+  const h = agenda("2026-10-27"), bar = page => h.val(`liveBarTools("${page}")`), add = `<button class="ag-add" data-action="agnew"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Add</button>`;
+  assert.equal(bar("agenda"), add);
+  h.click("agstep", {step: "1"});
+  assert.equal(bar("agenda"), `<button class="ag-tod" data-action="agtoday">Today</button>` + add);
+  assert.ok(h.html().includes(`<div class="ag-tops">${bar("agenda")}</div>`));
+  assert.deepEqual(["week", "study", "call"].map(bar), ["", "", ""]);
+});
+
 test("the arrows sit at the two ends of the row and go a week, 3 days or a month", () => {
   const h = agenda("2026-10-27"), row = () => /<div class="ag-nav[^"]*">.*?<\/div>/.exec(h.html())[0];
   const go = step => { h.click("agstep", {step}); return h.val("agSel"); };
