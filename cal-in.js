@@ -184,9 +184,10 @@ function ipcGroupHTML() {
 // The iPhone's events: what's sent, before it's on; the shortcut to make, until
 // a copy has come; then the last copy, and which calendars show.
 const CIN_WHAT = `<p class="rnote">Email invites and your iPhone's other calendars, in Agenda as white outlines. A shortcut copies them when you open or close Calendar or Mail.</p>` +
-  `<p class="rnote">It sends the next 90 days: names, times and which calendar. Never notes, places or who's invited. The sender keeps a copy until GI Hub opens, 3 days at most.</p>`;
+  `<p class="rnote">It sends the next 90 days: names, times and which calendar. Never notes, places or who's invited. The sender keeps a copy until GI Hub opens, 3 days at most.</p>` +
+  `<p class="rnote"><b>No patient names or numbers.</b> Event names go exactly as written, so leave out a calendar that has any.</p>`;
 const CIN_CARDS = `<p class="rnote">Make a shortcut named Calendar to GI Hub from these cards, and run it once.</p>` +
-  `<ol class="ipc-steps"><li><b>Find Calendar Events</b>, with 7 days changed to 90.</li>` +
+  `<ol class="ipc-steps"><li><b>Find Calendar Events</b>, with 7 days changed to 90. To leave a calendar out, add a filter: Calendar, is not, its name. Keep it on All, not Any.</li>` +
   `<li><b>Text</b>, five lines: Current Date, then Calendar Events as Title, Start Date, End Date and Calendar.</li>` +
   `<li><b>The web card from Tell GI Hub</b>, copied here. At the end of its address, change inbox to calendar, and set its text to Text.</li>` +
   `<li><b>Automation</b>, so it runs by itself: App, for when Calendar or Mail is opened or closed.</li></ol>`;

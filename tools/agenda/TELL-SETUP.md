@@ -264,8 +264,11 @@ called Calendar to GI Hub (exactly that: Copy now in GI Hub runs it by its
 name):
 
 1. Find Calendar Events. It starts with the next 7 days: change the 7 to 90.
-   To keep a calendar off the sender altogether, add a filter: Calendar, is
-   not, and its name.
+   Names go exactly as they're written, many times a day, so leave out any
+   calendar with patient names or numbers in it: add a filter, Calendar, is
+   not, and its name. One filter for each, before the first run. The card
+   then offers All or Any: it has to be All, or that calendar goes too. After
+   the run, GI Hub's Settings lists the calendars that came over.
 2. Text, five lines: Current Date, then Calendar Events four times. Tap each
    of those four and pick what it gives: Title, Start Date, End Date, then
    Calendar. Leave each Date Format on Medium.
@@ -294,8 +297,10 @@ Calendar: delete it in GI Hub.
 
 ### GI Hub in the iPhone's Calendar
 
-Needs only reminders. In GI Hub, switch off anything you don't want in it,
-tap Turn on GI Hub's calendar, then Copy beside Address. Then:
+Needs only reminders. No patient names or numbers in GI Hub's events either:
+their names go out exactly as you wrote them. In GI Hub, switch off anything
+you don't want in it, tap Turn on GI Hub's calendar, then Copy beside
+Address. Then:
 
 1. In Calendar: the Calendars button, Add Calendar, Add Subscription
    Calendar. Paste, then Find. Keep the name GI Hub: that name is how its
@@ -319,7 +324,8 @@ old GI Hub calendar (its Info button, Unsubscribe) and add the new address.
   back to a year ahead, On call from start to end, and Reading. Until you
   turn it off, or until GI Hub hasn't been opened for 30 days.
 - Never notes, places, who's invited, staff names or pager numbers. And of
-  the address, only its fingerprint.
+  the address, only its fingerprint. But a name is kept as it's written, so
+  whatever is in an event's name is in there too.
 
 ## Ideas, on the desktop
 

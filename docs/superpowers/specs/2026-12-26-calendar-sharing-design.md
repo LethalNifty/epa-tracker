@@ -30,6 +30,12 @@ calendar sharing". Building and a version to try is all that covers.
 
 Events, calls and reading each have a switch, shown before Turn on, so nothing goes out unseen.
 
+Names go exactly as they're written, and a hospital's calendar can have patients in it. So both cards say
+"No patient names or numbers" before Turn on, and the shortcut's first card says how a calendar is left
+out: a filter, Calendar, is not, its name, with the card on All (on Any that calendar would go too).
+Settings lists the calendars that came over, so a slip shows. (Added after the main session's review,
+2026-12-26.)
+
 ## Goals
 
 - An invite accepted in Mail is in Agenda the same day without typing it again.
@@ -183,6 +189,7 @@ still answers, and the new one goes in by itself when there is signal.
 | Holiday calendars | Hidden until switched on | One tap |
 | Birthdays | Shown, like any calendar | One tap |
 | The switch for a calendar | Hides it in Agenda. To keep one off the sender altogether, it's left out in the shortcut's first card | A hidden one still passes through the sender |
+| Patient names | Said in words, before each half is on. Nothing in the code looks for them | One in an event's name passes through the sender, or sits in GI Hub's calendar there, until the event or the half is gone |
 | Same name, same start | Counts as the same event in Agenda, and GI Hub's is the one shown | Two different things with one name at one hour show once |
 | Something already in both | The iPhone's Calendar shows it twice, its own and GI Hub's: GI Hub's calendar has all that's in GI Hub, whatever is on the iPhone | They'd delete it in GI Hub, where it isn't needed any more |
 | Alerts | The calendar carries none, and the user turns Event Alerts off for it | Something would ring twice |
@@ -210,6 +217,6 @@ events and no sender.
 
 - [Subscribing to a calendar on iPhone](https://support.apple.com/en-us/102301), [a calendar's alerts and Unsubscribe](https://support.apple.com/guide/iphone/set-up-multiple-calendars-iph3d1110d4/ios)
 - [How often the iPhone fetches, and where that's set](https://support.apple.com/en-us/102578), [several Automation cards in one shortcut on iOS 27](https://www.macstories.net/stories/ios-and-ipados-27-review/13/), [App Is Closed missed when the iPhone is locked](https://developer.apple.com/forums/thread/865131) (one person's report; only its title and a search summary read, the page didn't load)
-- [Find Calendar Events](https://matthewcassinelli.com/actions/find-calendar-events/), [when a shortcut can run by itself](https://support.apple.com/guide/shortcuts/add-automations-apdfbdbd7123/ios), [iOS 27's changes to Shortcuts](https://support.apple.com/en-us/149045), [what a shortcut may share](https://support.apple.com/guide/shortcuts/apd961a4fc65/ios)
+- [Find Calendar Events](https://matthewcassinelli.com/actions/find-calendar-events/), [its filters, All or Any](https://support.apple.com/guide/shortcuts/add-filter-parameters-apdbdab3433f/ios), [when a shortcut can run by itself](https://support.apple.com/guide/shortcuts/add-automations-apdfbdbd7123/ios), [iOS 27's changes to Shortcuts](https://support.apple.com/en-us/149045), [what a shortcut may share](https://support.apple.com/guide/shortcuts/apd961a4fc65/ios)
 - [The sender's logs hold request addresses](https://developers.cloudflare.com/workers/observability/logs/workers-logs/), [switching them off](https://developers.cloudflare.com/workers/wrangler/configuration/)
 - Tried on the live sender on 2026-12-26: it answers plain `http` too, so the calendar's address has to refuse it

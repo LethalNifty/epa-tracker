@@ -321,7 +321,7 @@ const switches = h => [...card(h).matchAll(/aria-checked="(\w+)" data-action="ip
 test("Settings: off, it says what the sender would keep and who could read it, with a switch for each part before it's on", async () => {
   const {c, h} = await tellPhone();
   assert.match(words(card(h)), /^GI Hub in the iPhone's Calendar Off /);
-  for (const said of [/The sender keeps a year of them: names, days and times/, /Never notes, staff names or pager numbers/, /Whoever has the address can read it/]) assert.match(words(card(h)), said);
+  for (const said of [/The sender keeps a year of them: names, days and times/, /Never notes, staff names or pager numbers/, /Whoever has the address can read it/, /No patient names or numbers\. Event names go exactly as you wrote them\./]) assert.match(words(card(h)), said);
   assert.deepEqual(switches(h), [["ev", "true"], ["call", "true"], ["read", "true"]]);
   h.click("ipcoutpart", {p: "call"});
   assert.deepEqual(switches(h), [["ev", "true"], ["call", "false"], ["read", "true"]]);

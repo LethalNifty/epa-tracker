@@ -146,6 +146,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 - Names, paging numbers and the call schedule live only on the phone, never in the code, tests or repository.
 - Push messages carry no names.
 - Tell GI Hub's words and shared files pass briefly through the sender and Claude's task (a shared file is deleted there once the phone has it); Claude leaves out patient names, chart numbers and dates of birth, and a scope case's notification says only that it's there.
+- Calendar sharing sends event names exactly as they're written, both ways, so both of its cards in Settings say no patient names or numbers before anything is turned on, and the shortcut's first card can leave a calendar out.
 - With calendar sharing on, the sender holds the names and times of the iPhone's events until GI Hub opens, and a year of GI Hub's own (names, days, times, On call and Reading; never notes, staff or places) for whoever has its address.
 - The study questions are encrypted in the public repo (`studyq.json`). The password lives only on the phone.
 - The repo holds guideline titles, links and our own notes, never the guideline text.
