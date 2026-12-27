@@ -154,8 +154,9 @@ const quizShell = (u, label, bar, body, foot) => `<section class="qzup${u.fresh 
   `<div class="qzscroll"><div class="qzin${u.turn ? " turn" : ""}">${body}</div></div><div class="qzfoot">${foot}</div></section>`;
 function quizAskHTML(u) {
   const x = quizById(u.ids[u.at]), n = u.ids.length, it = STUDY_BY_ID[x.item], of = x.marks || 1, m = of > 1;
-  // Long ones get smaller type, and the answer coming up steps it down once more, so both fit.
-  const len = x.q.length, qs = +quizFit(len, [90, 160, 260])[1] + (u.shown ? 1 : 0), alen = x.a.join("").length;
+  // Long ones get smaller type. The answer coming up steps it down once more,
+  // unless there's plenty of room for both.
+  const len = x.q.length, alen = x.a.join("").length, qs = +quizFit(len, [90, 160, 260])[1] + (u.shown && len + alen > 240 ? 1 : 0);
   const bar = `<span class="qztrack"><i style="width:${Math.round((u.at + (u.shown ? .5 : 0)) / n * 100)}%"></i></span><span class="qzof">${u.at + 1} of ${n}</span>`;
   let body = u.before && !u.marked.length && !u.shown ? `<p class="qzsaved">${ic("check")}<span>Saved through ${studyThrough(studyCursorNow(Store.state.study.log))}</span>` +
     `<button class="textbtn" data-action="quizunread">Undo</button></p>` : "";
@@ -187,7 +188,7 @@ function quizFinHTML(u) {
   else rows += li(false, `${five ? "Answers" : "Quiz"} saved`, left ? `${sc.n} of ${qs.length} answered` : quizGotText(sc, qs), "quizall");
   if (!five) rows += quizFinishRow(st, li) + (step && step.done ? li(false, "Anki", "Reviews done") : "");
   const again = sc.missed.slice(0, 3), look = !again.length ? "" : `<button class="card qzagain" data-action="quizall"><b>Worth another look</b>` +
-    again.map(x => `<span><i>p. ${x.page}</i> <span>${esc(quizAsk(x.q))}</span></span>`).join("") + `</button>`;
+    again.map(x => `<span><i>${studyBook(STUDY_BY_ID[x.item])}<br>p. ${x.page}</i> <span>${esc(quizAsk(x.q))}</span></span>`).join("") + `</button>`;
   const close = cls => `<button class="btn${cls}" data-action="quizclose">Close</button>`, anki = step && !step.done;
   const foot = !good ? `<button class="btn flu" data-action="quizretry">Try again</button>${close("")}` :
     (anki ? quizAnkiHTML(step, "btn flu") + quizStuckHTML() + close("") : close(" flu")) + (t.next ? `<p class="qznx">${quizNextHTML(t, five ? "Next pages" : "Next")}</p>` : "");
@@ -231,10 +232,12 @@ function quizRead(c) {
   studyMove(c);
   if (!quizOpenNight(before)) showToast(`Saved through ${studyThrough(c)}`, () => Store.restoreStudy(before));
 }
-function quizClose() { quizUp = null; }
+// Closed: Study again, from the top, where the next step is.
+function quizClose() { if (quizUp && route.page === "study") route.restoreY = 0; quizUp = null; }
 function quizDispatch(act, d) {
   const u = quizUp, today = getToday(), s = Store.state.study;
-  // The same finger still tapping as the next question comes up answers nothing.
+  // The same finger still tapping as the answer or the next question comes up
+  // marks nothing.
   if (LIVE_DOC && (act === "quizshow" || act === "quizmark") && Date.now() - quizTurned < 350) return false;
   if (act === "quizfull" || act === "quizshort") Store.setShort(act === "quizshort");
   else if (act === "quizfold") quizFolds.has(d.k) ? quizFolds.delete(d.k) : quizFolds.add(d.k);
@@ -262,7 +265,7 @@ function quizDispatch(act, d) {
     Store.setAnki(done ? null : true); quizAnkiStuck = false; quizAnkiAt = 0;
   }
   else if (!u) return false;
-  else if (act === "quizshow") u.shown = true;
+  else if (act === "quizshow") { u.shown = true; quizTurned = Date.now(); }
   else if (act === "quizmark") {
     const x = quizById(u.ids[u.at]);
     if (!x || u.fin || d.id !== x.id) return false;

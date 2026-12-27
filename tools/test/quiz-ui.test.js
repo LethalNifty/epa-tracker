@@ -103,6 +103,12 @@ test("Stopped somewhere else on fewer pages ends the reading there", () => {
   assert.match(page(h), /<b>Read<\/b><em>pp\. 35–39, Esophageal Motility<\/em>/);
 });
 
+test("the quiz as a list says which book each page is in", () => {
+  const h = phone("2026-10-05", {log: {"2026-10-02": 9, "2026-10-05": 12}, short: {"2026-10-05": false}});
+  h.click("quizall");
+  assert.match(words(h.html()), /Tonight's quiz[\s\S]*2 marks Yamada p\. 463/);
+});
+
 test("guidelines, pearls and the block's nights fold into rows under the steps", () => {
   const h = phone(WED);
   let html = page(h);
@@ -217,11 +223,12 @@ test("nothing redraws under the quiz, and a tapped reminder closes it", () => {
   assert.equal(up(h), null);
 });
 
-test("long questions step down in size, and again once the answer is up", () => {
+test("long questions step down in size, and again once the answer is up; a short one keeps its size", () => {
   const size = (q, a) => { const h = phone(WED, {}, [{id: "l", item: "c3", page: 35, q, a, marks: 2}]);
     h.click("studydone"); const before = /class="qzq (s\d)"/.exec(up(h))[1]; h.click("quizshow");
     return [before, /class="qzq (s\d)"/.exec(up(h))[1], /class="qza (s\d)"/.exec(up(h))[1]]; };
-  assert.deepEqual(size("Short?", ["Yes"]), ["s1", "s2", "s1"]);
+  assert.deepEqual(size("Short?", ["Yes"]), ["s1", "s1", "s1"]);
+  assert.deepEqual(size("Short?", Array(5).fill("y".repeat(60))), ["s1", "s2", "s2"]);
   assert.deepEqual(size("x".repeat(200) + "?", Array(5).fill("y".repeat(60))), ["s3", "s4", "s2"]);
   assert.deepEqual(size("x".repeat(440) + "?", Array(8).fill("y".repeat(80))), ["s4", "s5", "s3"]);
 });
@@ -235,7 +242,8 @@ test("the last mark opens a finish screen that says what was saved and what's ne
   assert.match(f, /<b>Pages saved<\/b><em>Read through Mayo p\. 37<\/em>/);
   assert.match(f, /<b>Quiz saved<\/b><em>2\.5 of 4 marks<\/em>/);
   assert.match(f, /<b>Finish date<\/b><em>Still [A-Z][a-z]{2} \d+<\/em>/);
-  assert.match(w, /Worth another look p\. 36 What is next for p\. 36\?/);
+  // Which book, too: p. 466 could be Mayo's or Yamada's.
+  assert.match(w, /Worth another look Mayo p\. 36 What is next for p\. 36\?/);
   assert.doesNotMatch(w, /The patient/);   // just the ask
   assert.match(f, /<a class="btn flu" href="anki:\/\/" data-action="quizanki">Open Anki<\/a>/);
   assert.match(f, /data-action="quizclose">Close<\/button>/);
@@ -252,6 +260,17 @@ test("nothing missed: no list to look at again", () => {
   const h = phone(WED);
   h.click("studydone"); h.click("quizmark", {id: "a1", ok: "1"}); h.click("quizmark", {id: "a2", ok: "1"});
   assert.doesNotMatch(up(h), /Worth another look/);
+});
+
+test("closing it goes back to the top of Study, where the next step is", () => {
+  const h = phone(WED);
+  h.click("studydone"); h.click("quizmark", {id: "a1", ok: "1"}); h.click("quizmark", {id: "a2", ok: "1"});
+  h.run("var went = []; window.scrollTo = (x, y) => went.push(y);");
+  h.click("quizclose");
+  assert.deepEqual(h.val("went"), [0]);
+  // A tap on the page itself leaves it where it is.
+  h.click("quizfold", {k: "nights"});
+  assert.deepEqual(h.val("went"), [0]);
 });
 
 test("if the phone didn't keep something, the finish says which, and tries again", () => {
