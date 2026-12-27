@@ -25,6 +25,7 @@ const Store = {
       q: sd && typeof sd.q === "object" && sd.q ? sd.q : {}, pauses: sd && Array.isArray(sd.pauses) ? sd.pauses : [],
       qa: sd && typeof sd.qa === "object" && sd.qa ? sd.qa : {}};
     if (sd && STUDY_PERS.includes(sd.per)) this.state.study.per = sd.per;
+    Object.assign(this.state.study, studyExtras(sd));
     for (const k in this.state.obs) for (const o of this.state.obs[k]) if (!o.status) o.status = "approved";
     // Forms that came back not achieved, kept apart so no count sees them.
     const ms = this.state.missed;
@@ -187,6 +188,8 @@ const Store = {
   setStudyScore(id, r, of) { this.state.study.q[id] = {r, of, d: fmtDate(getToday())}; this.save(); },
   // Pages a night, 2 to 5.
   setStudyPer(n) { if (STUDY_PERS.includes(n)) { this.state.study.per = n; this.save(); } },
+  // Tonight short (true) or full (false).
+  setShort(on) { (this.state.study.short ||= {})[fmtDate(getToday())] = !!on; this.save(); },
   addPause(a, b, skip) {
     if (b < a) [a, b] = [b, a];
     this.state.study.pauses.push(skip ? {a, b, skip: true} : {a, b});

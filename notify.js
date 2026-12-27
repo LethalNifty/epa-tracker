@@ -71,6 +71,7 @@ function noteAsk(w) {
 }
 // 20:00 on a reading night: tonight's Mayo pages, or that they're done.
 // The brief carries tonight and the next 13 days, written out by study.js.
+const notePp = n => (n.n === 1 ? "p. " : "pp. ") + n.pp;
 const NOTE_STUDY_GENERIC = {title: "Tonight's reading", body: "Open GI Hub for tonight's pages.", tag: "gi-study", url: "./#study"};
 function noteStudy(brief, now) {
   const nights = brief && brief.study && brief.study.nights || [];
@@ -79,10 +80,10 @@ function noteStudy(brief, now) {
   if (!n) return NOTE_STUDY_GENERIC;
   const tag = "gi-study-" + key, url = "./#study";
   const nx = nights.slice(i + 1).find(x => x.kind === "read" && x.pp);
-  const next = nx ? `Next: ${NOTE_DAYS[new Date(nx.d).getDay()]}, pp. ${nx.pp}.` : "";
+  const next = nx ? `Next: ${NOTE_DAYS[new Date(nx.d).getDay()]}, ${notePp(nx)}.` : "";
   if (n.kind === "complete") return {title: "Mayo pass 1 is read", body: "All the pages are done. Questions next.", tag, url};
   if (n.kind === "read" && n.done) return {title: "Reading done for tonight", body: next || "Nothing more tonight.", tag, url};
-  if (n.kind === "read" && n.pp) return {title: `Tonight: ${n.book ? n.book + " " : ""}pp. ${n.pp}`,
+  if (n.kind === "read" && n.pp) return {title: `Tonight: ${n.book ? n.book + " " : ""}${notePp(n)}`,
     body: `${n.what}. ${n.n} page${n.n === 1 ? "" : "s"}` + (n.qn ? `, then ${n.qn} question${n.qn === 1 ? "" : "s"}.` : "."), tag, url};
   if (n.kind === "skip") return {title: "Skipped tonight", body: next || "The pages move to the next reading night.", tag, url};
   if (n.kind === "pause") return {title: "Reading paused", body: "No pages tonight.", tag, url};

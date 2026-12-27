@@ -158,8 +158,8 @@ test("Settings: once connected, status On, the next reminder and the last one", 
   h.click("setopen");
   const html = h.html();
   assert.match(html, /<span>Reminders<\/span><span class="ok">On<\/span>/);
-  // Tuesday evening: tonight's reading comes first.
-  assert.match(html, /<span class="mono">Next<\/span><span><b>Tue 27 Oct, 20:00<\/b> · Tonight: pp\. 35–37<\/span>/);
+  // Tuesday evening: tonight's reading comes first (a short night, after weeks with nothing read).
+  assert.match(html, /<span class="mono">Next<\/span><span><b>Tue 27 Oct, 20:00<\/b> · Tonight: p\. 35<\/span>/);
   assert.match(html, /<span class="mono">Last<\/span><span>Thu 22 Oct, 08:00<\/span>/);
   assert.match(html, /data-action="remindtest">Send a test<\/button><button class="btn danger" data-action="remindoff">Turn off/);
   // Wednesday noon: the call reminder at 16:00 beats tonight's reading.

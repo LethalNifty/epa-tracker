@@ -155,15 +155,17 @@ test("a range ends on the chapter when the chapter ends a page away", () => {
   assert.deepEqual(v("studySnap(12, 4)"), {from: 12, to: 16});
 });
 
-test("after a break, tonight is still 3 pages from the bookmark", () => {
-  const t = tonight("2026-12-02", {"2026-10-19": 39});
+// A night after three missed starts short (study-short.test.js); these are full nights.
+const FULL = {short: {"2026-12-02": false}};
+test("after a break, a full night is still 3 pages from the bookmark", () => {
+  const t = tonight("2026-12-02", {"2026-10-19": 39}, FULL);
   assert.deepEqual([t.from, t.to, t.n], [39, 42, 3]);
   assert.equal(v("studyPP(39, 42)"), "83–85");
   assert.equal("ahead" in t, false);
 });
 
 test("tonight is the saved pages a night", () => {
-  const t5 = tonight("2026-12-02", {"2026-10-19": 39}, {per: 5}), t2 = tonight("2026-12-02", {"2026-10-19": 39}, {per: 2});
+  const t5 = tonight("2026-12-02", {"2026-10-19": 39}, {...FULL, per: 5}), t2 = tonight("2026-12-02", {"2026-10-19": 39}, {...FULL, per: 2});
   assert.deepEqual([t5.from, t5.to], [39, 44]);
   assert.deepEqual([t2.from, t2.to], [39, 41]);
 });
@@ -284,12 +286,12 @@ const DEC8 = `[{s: ${H("2026-12-08", 17)}, e: ${H("2026-12-09", 8)}}]`;
 const aheadKeys = a => a.map(n => [v(`fmtDate(new Date(${JSON.stringify(n.day)}))`), n.from, n.to]);
 
 test("the nights ahead: tonight unless it's read, then each reading night, call nights skipped", () => {
-  const a = v(`studyAhead(${D("2026-12-02")}, ${st({"2026-10-19": 39})}, ${DEC8}, {until: ${D("2026-12-09")}})`);
+  const a = v(`studyAhead(${D("2026-12-02")}, ${st({"2026-10-19": 39}, FULL)}, ${DEC8}, {until: ${D("2026-12-09")}})`);
   assert.deepEqual(aheadKeys(a), [["2026-12-02", 39, 42], ["2026-12-04", 42, 45], ["2026-12-05", 45, 48], ["2026-12-06", 48, 52],
     ["2026-12-07", 52, 55], ["2026-12-09", 55, 58]]);
-  const read = v(`studyAhead(${D("2026-12-02")}, ${st({"2026-10-19": 39, "2026-12-02": 42})}, ${DEC8}, {until: ${D("2026-12-04")}})`);
+  const read = v(`studyAhead(${D("2026-12-02")}, ${st({"2026-10-19": 39, "2026-12-02": 42}, FULL)}, ${DEC8}, {until: ${D("2026-12-04")}})`);
   assert.deepEqual(aheadKeys(read), [["2026-12-04", 42, 45]]);
-  const part = v(`studyAhead(${D("2026-12-02")}, ${st({"2026-10-19": 39, "2026-12-02": 40})}, ${DEC8}, {until: ${D("2026-12-04")}})`);
+  const part = v(`studyAhead(${D("2026-12-02")}, ${st({"2026-10-19": 39, "2026-12-02": 40}, FULL)}, ${DEC8}, {until: ${D("2026-12-04")}})`);
   assert.deepEqual(aheadKeys(part), [["2026-12-02", 39, 42], ["2026-12-04", 42, 45]]);
 });
 

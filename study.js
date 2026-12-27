@@ -264,6 +264,28 @@ function studyBlockOf(day) {
 
 // ---- The bookmark ------------------------------------------------------------------
 const studyBlank = () => ({log: {}, q: {}, pauses: []});
+// The fields saved only once they're used, as they should be; anything else in
+// them is dropped. short: nights picked short (true) or full (false); qr: the
+// marks of questions asked again on later days, oldest first (the first mark
+// stays in qa); five: the quick questions started that day; anki: that day's
+// Anki step, opened or ticked.
+function studyExtras(sd) {
+  const out = {}, obj = v => v && typeof v === "object" && !Array.isArray(v) ? v : {}, isDay = d => typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d);
+  const keep = (k, from, good) => {
+    const o = {};
+    for (const id in obj(from)) { const x = good(from[id], id); if (x !== undefined) o[id] = x; }
+    if (Object.keys(o).length) out[k] = o;
+  };
+  const s = obj(sd);
+  keep("short", s.short, (x, d) => isDay(d) && typeof x === "boolean" ? x : undefined);
+  keep("qr", s.qr, x => {
+    const a = (Array.isArray(x) ? x : []).filter(m => m && typeof m.ok === "boolean" && isDay(m.d));
+    return a.length ? a : undefined;
+  });
+  if (isDay(obj(s.five).d) && Array.isArray(s.five.ids) && s.five.ids.length) out.five = {d: s.five.d, ids: s.five.ids.filter(x => typeof x === "string")};
+  if (isDay(obj(s.anki).d)) out.anki = {d: s.anki.d, done: !!s.anki.done};
+  return out;
+}
 // How far through the run you were at the end of the last day before `day`.
 function studyCursorBefore(log, day) {
   const k = fmtDate(day);
@@ -300,6 +322,31 @@ function studyShare(cursor, per) {
   if (cursor >= S.total) return null;
   return studySnap(cursor, Math.min(per, S.total - cursor));
 }
+// A short night: one page (and one question, quiz.js), counted like any other.
+// Picked for a day (st.short: {day: true or false}), or, with nothing picked,
+// offered first once STUDY_SHORT_AFTER reading nights in a row went by with
+// nothing read. Nights off are passed over: they neither count nor start the
+// count again. A night marked "Not tonight" counts.
+const STUDY_SHORT_AFTER = 3;
+function studyMissed(day, st, stretches) {
+  const s = st || studyBlank();
+  let n = 0;
+  for (let k = 1; k <= 120 && n < STUDY_SHORT_AFTER; k++) {
+    const d = studyAddDays(day, -k), key = fmtDate(d), kind = studyNightKind(d, stretches, s.pauses);
+    if (kind === "before") break;
+    if (s.log && key in s.log && s.log[key] > studyCursorBefore(s.log, d)) break;
+    if (kind === "read" || kind === "skip") n++;
+  }
+  return n;
+}
+function studyIsShort(day, st, stretches) {
+  const s = st || studyBlank(), pick = s.short && s.short[fmtDate(day)];
+  if (studyNightKind(day, stretches, s.pauses) !== "read") return false;
+  return typeof pick === "boolean" ? pick : studyMissed(day, s, stretches) >= STUDY_SHORT_AFTER;
+}
+// A night's pages, short or full. A short night is a page, wherever a chapter ends.
+const studyNightShare = (cursor, per, short) => !short ? studyShare(cursor, per) :
+  cursor >= studySeq().total ? null : {from: cursor, to: cursor + 1};
 // The first reading night after `day`, within the next 60 days, or null.
 function studyNextNight(day, stretches, pauses) {
   for (let k = 1; k <= 60; k++) {
@@ -315,19 +362,21 @@ function studyTonight(day, st, stretches) {
   const now = studyCursorNow(s.log), c0 = Math.min(studyCursorBefore(s.log, day), now);
   const kind = studyNightKind(day, stretches, pauses);
   const out = {kind, day: studyMidnight(day), block: studyBlockOf(day), now, total: S.total,
-    from: c0, to: c0, n: 0, done: false, partial: false, keep: null, next: null};
+    from: c0, to: c0, n: 0, short: false, done: false, partial: false, keep: null, next: null};
   if (now >= S.total) { out.kind = "complete"; out.done = true; return out; }
   if (kind === "read") {
-    const sh = studyShare(c0, per);
+    out.short = studyIsShort(day, s, stretches);
+    const sh = studyNightShare(c0, per, out.short);
     Object.assign(out, sh, {n: sh.to - sh.from});
     out.done = now >= sh.to;
     out.partial = now > sh.from && now < sh.to;
   }
-  // The next reading night, as if tonight goes to plan.
+  // The next reading night, as if tonight goes to plan (on a night off nothing
+  // is read, so the next may be offered short).
   const after = kind === "before" ? studyAddDays(STUDY_START, -1) : day;
   const nd = studyNextNight(after, stretches, pauses);
   if (nd) {
-    const sh = studyShare(Math.max(now, kind === "read" ? out.to : now), per);
+    const sh = studyNightShare(Math.max(now, kind === "read" ? out.to : now), per, kind !== "read" && studyIsShort(nd, s, stretches));
     if (sh) out.next = {day: nd, from: sh.from, to: sh.to};
   }
   // Off nights offer the next pages to read anyway.
@@ -348,7 +397,7 @@ function studyAhead(day, st, stretches, opts = {}) {
   if (now >= S.total) return out;
   let c = now;
   if (studyNightKind(today, stretches, s.pauses) === "read") {
-    const c0 = Math.min(studyCursorBefore(s.log, today), now), to = studyShare(c0, per).to;
+    const c0 = Math.min(studyCursorBefore(s.log, today), now), to = studyNightShare(c0, per, studyIsShort(today, s, stretches)).to;
     if (now < to) { out.push({day: today, from: c0, to}); c = to; }
   }
   const hz = opts.thin ? studyCallHorizon(stretches) : null, until = opts.until ? fmtDate(opts.until) : null;
@@ -360,7 +409,7 @@ function studyAhead(day, st, stretches, opts = {}) {
     // Past the call schedule, a night counts as 1 - rate of one: about 5 in
     // 24 are lost to call nights nobody has scheduled yet.
     if (hz && (!hz.end || d > hz.end)) { credit += 1 - hz.rate; if (credit < 1 - 1e-9) continue; credit -= 1; }
-    const sh = studyShare(c, per);
+    const sh = studyNightShare(c, per, !out.length && studyIsShort(d, s, stretches));
     out.push({day: d, from: sh.from, to: sh.to});
     c = sh.to;
   }
@@ -453,11 +502,15 @@ function studyNeedsScore(st) {
   return STUDY_ITEMS.find(it => it.q && done.includes(it.id) && !(s.q && s.q[it.id])) || null;
 }
 // The Monday-to-Sunday week from `mon`: pages read, and pages planned: your
-// pages a night times its reading nights, no more than the book had left.
+// pages a night times its reading nights (one on a short night), no more than
+// the book had left.
 function studyWeekRead(mon, st, stretches) {
   const s = st || studyBlank(), sun = studyAddDays(mon, 6), before = studyCursorBefore(s.log, mon);
   const read = Math.max(0, studyCursorBefore(s.log, studyAddDays(sun, 1)) - before);
-  const planned = Math.max(0, Math.min(studyPer(s) * studyCountNights(mon, sun, stretches, s.pauses), studySeq().total - before));
+  let plan = 0;
+  for (let d = studyMidnight(mon); d <= sun; d = studyAddDays(d, 1))
+    if (studyNightKind(d, stretches, s.pauses) === "read") plan += s.short && s.short[fmtDate(d)] === true ? 1 : studyPer(s);
+  const planned = Math.max(0, Math.min(plan, studySeq().total - before));
   return {start: mon.getTime(), read, planned};
 }
 // Last week and this week, for the brief: the Monday notification takes the
@@ -473,15 +526,18 @@ function studyBriefNights(day, st, stretches) {
   for (let k = 0; k < 14; k++) {
     const d = studyAddDays(studyMidnight(day), k);
     const t = k === 0 ? studyTonight(d, s, stretches) : null;
-    let kind = t ? t.kind : studyNightKind(d, stretches, s.pauses), from = now, to = now, done = false;
+    let kind = t ? t.kind : studyNightKind(d, stretches, s.pauses), from = now, to = now, done = false, short = !!t && t.short;
     if (t) { from = t.from; to = t.to; done = t.done; }
     else if (kind === "read") {
-      // Until tonight's pages are read, later nights offer the same pages.
-      const sh = studyShare(now, per);
+      // Until tonight's pages are read, later nights offer the same pages, and
+      // a short night first once enough of them have gone by.
+      short = studyIsShort(d, s, stretches);
+      const sh = studyNightShare(now, per, short);
       if (sh) { from = sh.from; to = sh.to; } else kind = "complete";
     }
     if (now >= studySeq().total) kind = "complete";
     const e = {d: d.getTime(), kind, done, from, to};
+    if (short) e.short = true;
     if (to > from) {
       const pc = studyPieces(from, to);
       e.pp = studyPP(from, to); e.n = to - from;

@@ -317,7 +317,7 @@ test("a night not read is just past in the grid", () => {
 const plan = (today, st) => { const h = study(today, st); h.click("studytab", {tab: "p"}); return h; };
 
 test("Plan: Up next lists the next chapters in book order, with the night each starts", () => {
-  const html = plan("2026-12-02", withStudy({"2026-10-19": 39})).html();
+  const html = plan("2026-12-02", withStudy({"2026-10-19": 39}, {short: {"2026-12-02": false}})).html();
   const rows = [...html.matchAll(/<button class="chrow[^"]*" data-action="studystop" data-id="([^"]+)">.*?<span class="chp mono">([^<]*)<\/span><\/button>/g)].map(m => [m[1], m[2]]);
   assert.equal(rows.length, 8);
   assert.deepEqual(rows.slice(0, 2), [["c7", "Tonight"], ["c8", "Mon 7 Dec"]]);

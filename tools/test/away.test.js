@@ -102,7 +102,7 @@ test("Study, its Nights and Week say you're away; the reminder's words do too", 
   assert.match(h.html(), /<span class="mono">Tonight<\/span><b>Night off<\/b>/);
   const brief = h.val("remindBrief(callNow())");
   assert.equal(brief.study.nights[0].kind, "away");
-  assert.deepEqual(h.val(`(n => [n.title, n.body.slice(0, 14)])(noticeFor({kind: "study"}, ${JSON.stringify(brief)}, callNow()))`), ["No reading tonight", "Next: Tue, pp."]);
+  assert.deepEqual(h.val(`(n => [n.title, n.body.slice(0, 14)])(noticeFor({kind: "study"}, ${JSON.stringify(brief)}, callNow()))`), ["No reading tonight", "Next: Tue, p. "]);
   // Nobody away, no key for it.
   const g = reader([], "2027-01-16");
   g.click("tab", {page: "study"});
