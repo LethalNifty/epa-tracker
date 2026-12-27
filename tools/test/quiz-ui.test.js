@@ -26,11 +26,11 @@ const WED = "2026-09-30";
 test("Study opens on three steps, with one big button for the one you're on", () => {
   const h = phone(WED), html = h.html();
   assert.match(html, /<span>Tonight · Wed 30 Sep<\/span><span>Step 1 of 3<\/span>/);
-  assert.match(html, /<li class="qs cur">[\s\S]*?<b>Read<\/b>[\s\S]*?35–37/);
-  assert.match(html, /<li class="qs todo">[\s\S]*?<b>Quiz<\/b><em>2 questions on those pages<\/em>/);
-  assert.match(html, /<li class="qs todo">[\s\S]*?<b>Anki<\/b><em>Your reviews, in the Anki app<\/em>/);
-  assert.equal((html.match(/class="btn flu qsgo"/g) || []).length, 1);
-  assert.match(html, /<button class="btn flu qsgo" data-action="studydone"><span>Done, then the quiz<small>Saves through Mayo p\. 37<\/small><\/span><\/button>/);
+  assert.match(html, /<li class="qzst cur">[\s\S]*?<b>Read<\/b>[\s\S]*?35–37/);
+  assert.match(html, /<li class="qzst todo">[\s\S]*?<b>Quiz<\/b><em>2 questions on those pages<\/em>/);
+  assert.match(html, /<li class="qzst todo">[\s\S]*?<b>Anki<\/b><em>Your reviews, in the Anki app<\/em>/);
+  assert.equal((html.match(/class="btn flu qzgo"/g) || []).length, 1);
+  assert.match(html, /<button class="btn flu qzgo" data-action="studydone"><span>Done, then the quiz<small>Saves through Mayo p\. 37<\/small><\/span><\/button>/);
   // Not a word of the questions before the pages are read.
   assert.doesNotMatch(html, /The patient on p\./);
 });
@@ -40,8 +40,8 @@ test("each step folds to a line once it's done, and the button moves on", () => 
   h.click("studydone"); h.click("quizclose");
   let html = page(h);
   assert.match(html, /<span>Step 2 of 3<\/span>/);
-  assert.match(html, /<li class="qs done">[\s\S]*?<b>Read<\/b><em>pp\. 35–37, Esophageal Motility<\/em>/);
-  assert.match(html, /<button class="btn flu qsgo" data-action="quizstart">Start the quiz<\/button>/);
+  assert.match(html, /<li class="qzst done">[\s\S]*?<b>Read<\/b><em>pp\. 35–37, Esophageal Motility<\/em>/);
+  assert.match(html, /<button class="btn flu qzgo" data-action="quizstart">Start the quiz<\/button>/);
   h.run(`Store.setQMark("a1", true); render()`);
   html = page(h);
   assert.match(html, /<b>Quiz<\/b><em>1 of 2 answered<\/em>/);
@@ -50,7 +50,7 @@ test("each step folds to a line once it's done, and the button moves on", () => 
   html = page(h);
   assert.match(html, /<span>Step 3 of 3<\/span>/);
   assert.match(html, /<b>Quiz<\/b><em>2\.5 of 4 marks<\/em>/);
-  assert.match(html, /<a class="btn flu qsgo" href="anki:\/\/" data-action="quizanki">Open Anki<\/a>/);
+  assert.match(html, /<a class="btn flu qzgo" href="anki:\/\/" data-action="quizanki">Open Anki<\/a>/);
 });
 
 test("the Anki step is your own tick, whether or not the app opened", () => {
@@ -59,13 +59,13 @@ test("the Anki step is your own tick, whether or not the app opened", () => {
   h.click("quizanki");
   assert.deepEqual(h.saved().study.anki, {d: WED, done: false});
   h.run("render()");
-  assert.match(page(h), /<button class="btn flu qsgo" data-action="quizankidone">[\s\S]*?Done with Anki<\/button>/);
+  assert.match(page(h), /<button class="btn flu qzgo" data-action="quizankidone">[\s\S]*?Done with Anki<\/button>/);
   assert.match(page(h), /<a class="textbtn" href="anki:\/\/" data-action="quizanki">Open Anki again<\/a>/);
   h.click("quizankidone");
   assert.deepEqual(h.saved().study.anki, {d: WED, done: true});
   const html = page(h);
   assert.match(html, /<span>Tonight · Wed 30 Sep<\/span><span>Done<\/span>/);
-  assert.doesNotMatch(html, /qsgo/);
+  assert.doesNotMatch(html, /qzgo/);
   assert.match(html, /Next: <b>Fri 2 Oct, pp\. 38–40<\/b>/);
   // Ticked by mistake: tapping its line takes the tick off.
   h.click("quizankidone");
@@ -122,7 +122,7 @@ test("the week shows ticks and nights off, and never a night missed", () => {
   const h = phone("2026-10-10", {log: {"2026-10-04": 5, "2026-10-05": 8, "2026-10-07": 9}, short: {"2026-10-07": true}});
   const wk = /<section class="sec qzwk">[\s\S]*?<\/section>/.exec(page(h))[0];
   assert.match(wk, /2 nights read/);
-  assert.equal((wk.match(/class="wd read"/g) || []).length, 2);   // a short night's tick is the same
+  assert.equal((wk.match(/class="qzd read"/g) || []).length, 2);   // a short night's tick is the same
   assert.match(words(wk), /T Off/);
   assert.doesNotMatch(wk, /miss|short|behind/i);
   // Nothing read yet this week: no count.
@@ -328,7 +328,7 @@ test("one page and one question finish a short night with the same screen and ti
   assert.match(up(h), /Tonight's done/);
   assert.doesNotMatch(words(up(h)), /short/i);
   h.click("quizclose");
-  assert.match(page(h), /class="wd read today"/);
+  assert.match(page(h), /class="qzd read today"/);
 });
 
 test("after three missed nights Short is picked for you, kindly, and saved with Done", () => {
@@ -360,7 +360,7 @@ test("a night off offers five quick questions, and says why each is there", () =
   assert.match(w, /A few minutes, from pages you've already read\. No book needed\./);
   assert.match(html, /<li class="missed"><i>2<\/i><span><b>You missed these<\/b><em>Esophageal Motility<\/em>/);
   assert.match(html, /<b>Not asked yet<\/b>/);
-  assert.match(html, /<button class="btn flu qsgo" data-action="quizfive">Start<\/button>/);
+  assert.match(html, /<button class="btn flu qzgo" data-action="quizfive">Start<\/button>/);
   assert.match(w, /Thursday: soccer night\. Next pages: Fri 9 Oct, /);
   assert.doesNotMatch(w, /waiting|behind|overdue|due\b/i);
   h.click("tab", {page: "week"});
@@ -433,7 +433,7 @@ test("the bank follows the newest mark: right the second time is no longer misse
 test("locked questions ask for the password in the quiz step, once the pages are read", () => {
   const h = phone(WED, {log: {[WED]: 3}});
   h.run(`StudyQ.status = "locked"; StudyQ.list = []; render()`);
-  assert.match(page(h), /<li class="qs cur">[\s\S]*?<b>Quiz<\/b>[\s\S]*?id="studyqpw"[\s\S]*?data-action="studyunlock"/);
+  assert.match(page(h), /<li class="qzst cur">[\s\S]*?<b>Quiz<\/b>[\s\S]*?id="studyqpw"[\s\S]*?data-action="studyunlock"/);
   // Done with the questions locked saves, and stays on the steps.
   const g = phone(WED);
   g.run(`StudyQ.status = "locked"; StudyQ.list = []; render()`);

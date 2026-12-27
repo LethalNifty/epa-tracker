@@ -35,14 +35,14 @@ function quizNightHTML(st, n) {
   const to = reading ? t.to : Math.max(n.night.to, t.now), pages = studyPps(t.from, to);
   const fin = t.kind === "complete" ? null : studyFinish(today, s, st.str), note = reading && t.short ? quizShortNote(st) : "";
   const row = (x, i, b, em, act) => x.done
-    ? `<li class="qs done"><button data-action="${act}"><i>${ic("check")}</i><span><b>${b}</b><em>${em}</em></span>${ic("chev", "chev")}</button></li>`
-    : `<li class="qs ${i === cur ? "cur" : "todo"}"><i>${i + 1}</i><span><b>${b}</b><em>${em}</em></span></li>`;
+    ? `<li class="qzst done"><button data-action="${act}"><i>${ic("check")}</i><span><b>${b}</b><em>${em}</em></span>${ic("chev", "chev")}</button></li>`
+    : `<li class="qzst ${i === cur ? "cur" : "todo"}"><i>${i + 1}</i><span><b>${b}</b><em>${em}</em></span></li>`;
   const items = list.map((x, i) => {
     if (x.k === "read") return i === cur
-      ? `<li class="qs cur"><i>1</i><div><b>Read</b>${studyStopHTML(t)}</div>${studyStopListHTML(t)}</li>`
+      ? `<li class="qzst cur"><i>1</i><div><b>Read</b>${studyStopHTML(t)}</div>${studyStopListHTML(t)}</li>`
       : row(x, i, "Read", `${pages}, ${esc(studyWhat(t.from, to).title.replace(/ \(Yamada\)$/, ""))}`, "studystop");
     if (x.k === "quiz") {
-      if (x.locked) return `<li class="qs ${i === cur ? "cur" : "todo"}"><i>${i + 1}</i><span><b>Quiz</b></span>${quizLockHTML()}</li>`;
+      if (x.locked) return `<li class="qzst ${i === cur ? "cur" : "todo"}"><i>${i + 1}</i><span><b>Quiz</b></span>${quizLockHTML()}</li>`;
       const k = x.qs.length, em = x.done ? quizGotText(quizScore(x.qs, s), x.qs) : x.left < k ? `${k - x.left} of ${k} answered` :
         quizCount(k) + (x.qs[0].i < t.from ? " from before" : n.night.to - n.night.from === 1 ? " on that page" : " on those pages");
       return row(x, i, "Quiz", em, "quizall");
@@ -52,20 +52,20 @@ function quizNightHTML(st, n) {
   let go = "", more = "";
   if (!step) more = `<button class="textbtn" data-action="studystop">I read more</button><button class="textbtn" data-action="quizfin">What was saved</button>`;
   else if (step.k === "read") {
-    go = `<button class="btn flu qsgo" data-action="studydone"><span>Done${!quiz ? "" : quiz.qs.length === 1 ? ", then the question" : ", then the quiz"}` +
+    go = `<button class="btn flu qzgo" data-action="studydone"><span>Done${!quiz ? "" : quiz.qs.length === 1 ? ", then the question" : ", then the quiz"}` +
       `<small>Saves through ${studyThrough(t.to)}</small></span></button>`;
     more = `<button class="textbtn" data-action="studystop">Stopped somewhere else</button><button class="textbtn" data-action="studyskip">Not tonight</button>`;
   } else if (step.k === "quiz") go = step.locked ? "" :
-    `<button class="btn flu qsgo" data-action="quizstart">${step.left < step.qs.length ? "Carry on with the quiz" : step.qs.length === 1 ? "Answer the question" : "Start the quiz"}</button>`;
+    `<button class="btn flu qzgo" data-action="quizstart">${step.left < step.qs.length ? "Carry on with the quiz" : step.qs.length === 1 ? "Answer the question" : "Start the quiz"}</button>`;
   else {
-    go = quizAnkiHTML(step, "btn flu qsgo");
+    go = quizAnkiHTML(step, "btn flu qzgo");
     more = step.open ? `<a class="textbtn" href="anki://" data-action="quizanki">Open Anki again</a>` : `<button class="textbtn" data-action="quizankidone">Already done</button>`;
   }
   return `<section class="monitor studymon qzmon${step ? "" : " is-done"}" aria-label="Tonight, step by step"><div class="monitor-in">` +
     `<div class="ov mono"><span>Tonight · ${studyDay(today)}</span><span>${step ? `Step ${cur + 1} of ${list.length}` : "Done"}</span></div>` +
     (reading ? quizSwitchHTML(st) : "") + (note ? `<p class="qznote">${note}</p>` : "") +
     `<ol class="qzsteps">${items}</ol>${go}${step && step.k === "anki" ? quizStuckHTML() : ""}` +
-    (!step && t.next ? `<p class="qsnext">${quizNextHTML(t)}</p>` : "") + (more ? `<div class="qsmore">${more}</div>` : "") +
+    (!step && t.next ? `<p class="qznx">${quizNextHTML(t)}</p>` : "") + (more ? `<div class="qzmore">${more}</div>` : "") +
     `<div class="ov mono sm-foot"><span>${t.now} of ${S.total} pages</span>${fin && !note ? `<span class="ok">Finish ${quizMd(fin.date)}</span>` : ""}</div></div></section>`;
 }
 // Full night or Short night, while there are pages to read.
@@ -103,7 +103,7 @@ function quizWeekHTML(st) {
   if (i < 0) return "";
   const wk = all.slice(i - i % 7, i - i % 7 + 7), got = x => x.state === "done" || x.state === "extra" || (x.state === "today" && (t.kind === "read" ? t.done : x.moved));
   const off = {call: "Call", shift: "Shift", away: "Away", thu: "Off", weekend: "Off", pause: "Off", skip: "Off"}, n = wk.filter(got).length;
-  const cells = wk.map(x => `<div class="wd${got(x) ? " read" : ""}${x.state === "today" ? " today" : ""}"><span>${DAYS[x.date.getDay()][0]}</span>` +
+  const cells = wk.map(x => `<div class="qzd${got(x) ? " read" : ""}${x.state === "today" ? " today" : ""}"><span>${DAYS[x.date.getDay()][0]}</span>` +
     (got(x) ? ic("check") : off[x.kind] ? `<small>${off[x.kind]}</small>` : "") + `</div>`).join("");
   return `<section class="sec qzwk"><div class="sec-head"><h2>This week</h2>${n ? `<span class="mono">${n} night${n === 1 ? "" : "s"} read</span>` : ""}</div>` +
     `<div class="card qzweek">${cells}</div></section>`;
@@ -136,9 +136,9 @@ function quizOffHTML(st) {
     `<div class="ov mono"><span>Tonight · ${studyDay(today)}</span><span>${QUIZ_OFF[t.kind] || (t.kind === "complete" ? "" : "Night off")}</span></div>` +
     `<h2 class="qzbig">${over ? `${word} done` : `${word} quick question${n === 1 ? "" : "s"}`}</h2>` +
     `<p class="qzsub">${over ? quizGotText(quizScore(f.qs, s), f.qs) : f.started ? `${f.done} of ${n} answered.` : "A few minutes, from pages you've already read. No book needed."}</p>${mix}` +
-    (over ? `<div class="qsmore"><button class="textbtn" data-action="quizall">See the questions</button>${quizPick(today, s).length ? `<button class="textbtn" data-action="quizmore">More questions</button>` : ""}</div>`
-      : `<button class="btn flu qsgo" data-action="quizfive">${f.started ? "Carry on" : "Start"}</button>`) +
-    `</div></section>` + (why ? `<p class="qzwhy">${ic("moon")}<span>${why}</span></p>` : "") + (more ? `<div class="qsmore out">${more}</div>` : "");
+    (over ? `<div class="qzmore"><button class="textbtn" data-action="quizall">See the questions</button>${quizPick(today, s).length ? `<button class="textbtn" data-action="quizmore">More questions</button>` : ""}</div>`
+      : `<button class="btn flu qzgo" data-action="quizfive">${f.started ? "Carry on" : "Start"}</button>`) +
+    `</div></section>` + (why ? `<p class="qzwhy">${ic("moon")}<span>${why}</span></p>` : "") + (more ? `<div class="qzmore out">${more}</div>` : "");
 }
 
 // ---- Full screen: one question ---------------------------------------------------------------------
@@ -190,7 +190,7 @@ function quizFinHTML(u) {
     again.map(x => `<span><i>p. ${x.page}</i> <span>${esc(quizAsk(x.q))}</span></span>`).join("") + `</button>`;
   const close = cls => `<button class="btn${cls}" data-action="quizclose">Close</button>`, anki = step && !step.done;
   const foot = !good ? `<button class="btn flu" data-action="quizretry">Try again</button>${close("")}` :
-    (anki ? quizAnkiHTML(step, "btn flu") + quizStuckHTML() + close("") : close(" flu")) + (t.next ? `<p class="qsnext">${quizNextHTML(t, five ? "Next pages" : "Next")}</p>` : "");
+    (anki ? quizAnkiHTML(step, "btn flu") + quizStuckHTML() + close("") : close(" flu")) + (t.next ? `<p class="qznx">${quizNextHTML(t, five ? "Next pages" : "Next")}</p>` : "");
   const title = !good ? "Not all of it saved" : five ? `${QUIZ_WORDS[qs.length] || qs.length} done` : "Tonight's done";
   return quizShell(u, title, `<span class="qzgrow"></span>`, `<div class="qztick${good ? "" : " bad"}">${ic(good ? "check" : "alert")}</div><h2 class="qzh">${title}</h2>` +
     `<ul class="card qzrcpt">${rows}</ul>${look}`, foot);
