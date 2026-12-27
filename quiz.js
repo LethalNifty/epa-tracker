@@ -12,7 +12,7 @@ const quizLost = (x, mk) => { const of = x.marks || 1; return Math.max(0, of - s
 // before `from` (asked again) needs a mark made today.
 function quizAnswered(x, s, day, from = Infinity) {
   const mk = studyQMarks(s)[x.id];
-  return !!mk && (x.i >= from || mk.d === fmtDate(day));
+  return !!mk && (x.i >= from || mk.d >= fmtDate(day));
 }
 
 // ---- Which questions ----------------------------------------------------------------
@@ -83,15 +83,15 @@ function quizScore(qs, s) {
     got: done.reduce((a, x) => a + studyGot(marks[x.id], x), 0), of: done.reduce((a, x) => a + (x.marks || 1), 0),
     missed: done.filter(x => !marks[x.id].ok).sort((a, b) => quizLost(b, marks[b.id]) - quizLost(a, marks[a.id]) || a.i - b.i)};
 }
-// Read back from the phone's storage: whether the bookmark and these
-// questions' marks are really in it.
+// Read back from the phone's storage: whether the bookmark is really in it, and
+// which of these questions' marks aren't (lost).
 function quizSaved(ids) {
   const s = Store.state.study, same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
   let kept = null;
   try { kept = JSON.parse(localStorage.getItem(KEY)).study; } catch (e) {}
-  if (!kept) return {pages: false, marks: false};
+  if (!kept) return {pages: false, lost: ids};
   return {pages: same(kept.log, s.log),
-    marks: ids.every(id => same((kept.qa || {})[id], s.qa[id]) && same((kept.qr || {})[id], (s.qr || {})[id]))};
+    lost: ids.filter(id => !same((kept.qa || {})[id], s.qa[id]) || !same((kept.qr || {})[id], (s.qr || {})[id]))};
 }
 
 // ---- The night in steps ------------------------------------------------------------------

@@ -22,9 +22,9 @@ const read = f => fs.readFileSync(path.join(ROOT, f), "utf8").replace(/\r\n/g, "
 // The owner's watch on the fellows' codes (watch.js), daily backup to
 // Cloudflare (backup.js), reminder sender (alerts.js), Tell GI Hub (tell.js),
 // calendar sharing with the iPhone (cal-in.js, cal-out.js), the call roster from
-// the shared sheets (roster.js, roster-view.js) and the new Anki cards (cards.js,
-// cards-view.js) never reach the fellows.
-const OWNER_ONLY = ["watch.js", "backup.js", "alerts.js", "tell.js", "cal-in.js", "cal-out.js", "roster.js", "roster-view.js", "cards.js", "cards-view.js"];
+// the shared sheets (roster.js, roster-view.js), the new Anki cards (cards.js,
+// cards-view.js) and the study quiz (quiz.js, quiz-view.js) never reach the fellows.
+const OWNER_ONLY = ["watch.js", "backup.js", "alerts.js", "tell.js", "cal-in.js", "cal-out.js", "roster.js", "roster-view.js", "cards.js", "cards-view.js", "quiz.js", "quiz-view.js"];
 const LEFT_OUT = new Set(["./", "studyq.json", ...OWNER_ONLY]);
 const DESCRIPTION = "EPA tracker, procedure log and guideline library for GI fellows.";
 
@@ -56,7 +56,7 @@ fs.writeFileSync(path.join(OUT, "index.html"), html);
 // Nothing of the owner's list of codes, backup card, Tell GI Hub, iPhone calendar or call roster reaches the
 // fellows, not even its styles: each block from its heading comment to the next blank line.
 let css = read("app.css");
-for (const head of ["Fellows' codes", "Cloud backup", "Tell GI Hub", "iPhone Calendar", "Call roster", "Cards in Study"]) {
+for (const head of ["Fellows' codes", "Cloud backup", "Tell GI Hub", "iPhone Calendar", "Call roster", "Cards in Study", "Quiz in Study"]) {
   const block = new RegExp(`/\\* ${head} [^*]*\\*/\\n[\\s\\S]*?\\n\\n`).exec(css);
   css = must(css, block ? block[0] : "/* " + head, "", `the ${head} styles in app.css`);
 }

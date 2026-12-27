@@ -6,6 +6,8 @@ const {load, state} = require("./harness");
 
 const withStudy = (log = {}, extra = {}) => state({}, {study: {log, q: {}, pauses: [], ...extra}});
 const study = (today, st) => { const h = load({today, state: st}); h.click("tab", {page: "study"}); return h; };
+// The block's nights are folded away under the steps until they're asked for.
+const unfold = h => { h.click("quizfold", {k: "nights"}); return h; };
 
 test("Study renders tonight's pages on the first reading night", () => {
   const h = study("2026-09-30");
@@ -15,7 +17,8 @@ test("Study renders tonight's pages on the first reading night", () => {
   assert.match(html, /<b>35–37<\/b>/);
   assert.match(html, /Esophageal Motility/);
   assert.match(html, /data-action="studydone"/);
-  assert.equal((html.match(/class="ng /g) || []).length, 35);
+  assert.equal((html.match(/class="ng /g) || []).length, 0);
+  assert.equal((unfold(h).html().match(/class="ng /g) || []).length, 35);
   // The book and the question scores are on Plan.
   assert.doesNotMatch(html, /class="qrow"/);
   h.click("studytab", {tab: "p"});
@@ -26,7 +29,7 @@ test("Study renders tonight's pages on the first reading night", () => {
 });
 
 test("the nights grid starts on Monday: rows named for their Monday, the days outside the block faint", () => {
-  const html = study("2026-10-20").html();
+  const html = unfold(study("2026-10-20")).html();
   assert.match(html, /<div class="ng-days mono"><span><\/span><span>Mon<\/span><span>Tue<\/span><span>Wed<\/span><span>Thu<\/span><span>Fri<\/span><span>Sat<\/span><span>Sun<\/span><\/div>/);
   assert.deepEqual([...html.matchAll(/<span class="ng-wk mono">([^<]*)<\/span>/g)].map(m => m[1]), ["Sep 21", "Sep 28", "Oct 5", "Oct 12", "Oct 19"]);
   // This week's row stands out.
@@ -67,9 +70,8 @@ test("Done moves the bookmark to the end of tonight, with undo", () => {
   const h = study("2026-09-30");
   h.click("studydone");
   assert.deepEqual(h.saved().study.log, {"2026-09-30": 3});
-  assert.match(h.html(), /Done for tonight/);
-  assert.match(h.html(), /Done · through Mayo p\. 37/);   // the toast
-  h.click("undo");
+  assert.match(h.html(), /<b>Pages saved<\/b><em>Read through Mayo p\. 37<\/em>/);
+  h.click("quizundo");
   assert.deepEqual(h.saved().study.log, {});
 });
 
@@ -117,7 +119,7 @@ const NIGHT = {id: "n1", t: "ICU night shift", d: "2027-01-02", d2: "2027-01-03"
 const phoneWith = (today, items) => load({today, state: state({}, {study: {log: {"2026-12-30": 74}, q: {}, pauses: []}, agenda: {items}})});
 test("a night shift in Agenda is a night off: Study, its Nights, the day in Agenda, and the finish date", () => {
   const h = phoneWith("2027-01-02", [NIGHT]);
-  h.click("tab", {page: "study"});
+  h.click("tab", {page: "study"}); unfold(h);
   assert.match(h.html(), /You're on shift tonight\./);
   assert.match(h.html(), /<div class="ng k-shift s-today" title="Sat 2 Jan"><span class="ng-d">2<\/span><span class="ng-call"><\/span><\/div>/);
   assert.match(h.html(), /<span><i class="lg shift"><\/i>Shift<\/span>/);
@@ -178,7 +180,9 @@ test("Week shows the Tonight card, linking to Study", () => {
   assert.match(html, /class="card studycard" data-action="studyopen"/);
   assert.match(html, /pp\. 35–37/);
   h.run(`Store.setStudyCursor(4, getToday()); render();`);
-  assert.match(h.html(), /Reading done/);
+  assert.match(h.html(), /<b>Anki next<\/b><span class="sc-sub">Tonight's reading is done/);
+  h.run(`Store.setAnki(true); render();`);
+  assert.match(h.html(), /<b>Tonight's done<\/b><span class="sc-sub">Next Fri 2 Oct · pp\. 39–41/);
 });
 
 // The pits of tonight's stop, by class.
@@ -260,7 +264,7 @@ test("a night across three readings leads with the stop still to read, and ticks
   assert.deepEqual(stops(html), ["done | Yamada 59 | Short Bowel Syndrome | 1181", "done | Yamada 123 | PEG: Selection and Preparation | 2462–2463",
     "cur | Yamada 123 | PEG: Complications | 2471–2473"]);
   assert.doesNotMatch(hero(html), /Starts with|Ends with/);
-  assert.match(html, /Done · through Yamada p\. 2473<\/button>/);
+  assert.match(html, /<small>Saves through Yamada p\. 2473<\/small>/);
   // Week's card says the same stop.
   h.click("tab", {page: "week"});
   assert.match(h.html(), /<b>pp\. 2471–2473<\/b><span class="sc-sub">Stop 3 of 3 · Yamada 123 · PEG: Complications<\/span>/);
@@ -274,7 +278,7 @@ test("a night across two books, nothing read yet: the first stop leads, the next
   assert.match(hero(html), /<div class="sm-sub">1 page · Mayo PDF 59<\/div>/);
   assert.deepEqual(stops(html), ["cur | Mayo 3 | Esophageal Motility | 44", "todo | Yamada 23 | Nutrition Support | 463–464"]);
   assert.match(hero(html), /<span>3 pages<\/span>/);
-  assert.match(html, /Done · through Yamada p\. 464<\/button>/);
+  assert.match(html, /<small>Saves through Yamada p\. 464<\/small>/);
 });
 
 test("a Yamada night names the book and where to find the pages in its PDF", () => {
@@ -302,14 +306,14 @@ test("halfway through a stop: its read pages are lit and the card says where you
 });
 
 test("Tonight's footer gives the book and the finish date, never ahead or behind", () => {
-  const html = study("2026-12-02", withStudy({"2026-10-19": 39})).html();
+  const html = study("2026-12-02", withStudy({"2026-10-19": 39}, {short: {"2026-12-02": false}})).html();
   assert.match(html, /<div class="ov mono sm-foot"><span>39 of 460 pages<\/span><span class="ok">Finish [A-Z][a-z]{2} \d{1,2}<\/span><\/div>/);
   assert.doesNotMatch(html, /behind|ahead|On plan/);
   assert.match(html, /Reading nights are every night but Thursday; call nights, night shifts and days away are skipped\. Reading extra on any night moves the finish date up\./);
 });
 
 test("a night not read is just past in the grid", () => {
-  const html = study("2026-10-05", withStudy({"2026-09-30": 3})).html();
+  const html = unfold(study("2026-10-05", withStudy({"2026-09-30": 3}))).html();
   assert.doesNotMatch(html, /s-missed/);
   assert.match(html, /<div class="ng k-read s-past[^"]*" title="Fri 2 Oct">/);
 });
@@ -373,7 +377,7 @@ test("the book read: the Finish line says Done, with no switch", () => {
 });
 
 test("past Year 1 the nights grid is named by its dates", () => {
-  const html = study("2027-07-02", withStudy({"2027-06-30": 400})).html();
+  const html = unfold(study("2027-07-02", withStudy({"2027-06-30": 400}))).html();
   assert.match(html, /<h2>Nights<\/h2><span class="mono">Jul 1 – Jul 28<\/span>/);
   assert.doesNotMatch(html, /Block 1[34]|Year 1/);
   assert.equal((html.match(/class="ng /g) || []).length, 35);

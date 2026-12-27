@@ -41,9 +41,12 @@ test("the fellows' build: every cached file, the switch before any script, no st
     // Nor the new Anki cards (cards.js) or their screens (cards-view.js).
     for (const f of ["cards.js", "cards-view.js"]) assert.ok(!assets.includes(f) && !fs.existsSync(path.join(out, f)), f);
     assert.doesNotMatch(html, /cards(-view)?\.js/);
+    // Nor the study quiz (quiz.js) or its screens (quiz-view.js).
+    for (const f of ["quiz.js", "quiz-view.js"]) assert.ok(!assets.includes(f) && !fs.existsSync(path.join(out, f)), f);
+    assert.doesNotMatch(html, /quiz(-view)?\.js/);
     // Not even the styles for the owner's list of codes.
     const css = fs.readFileSync(path.join(out, "app.css"), "utf8");
-    assert.doesNotMatch(css, /Fellows' codes|\.watch|Cloud backup|\.cbk|Tell GI Hub|\.tell|iPhone Calendar|\.c-ph|\.ag-tag|\.ipc|Call roster|\.rost-|\.rostview|Cards in Study|\.cdup|\.cdcard/);
+    assert.doesNotMatch(css, /Fellows' codes|\.watch|Cloud backup|\.cbk|Tell GI Hub|\.tell|iPhone Calendar|\.c-ph|\.ag-tag|\.ipc|Call roster|\.rost-|\.rostview|Cards in Study|\.cdup|\.cdcard|Quiz in Study|\.qz|\.qs\b|\.wd\b/);
     assert.match(css, /\.pick \.pn/, "the rest of the stylesheet is still there");
     // No file in the build carries the owner's admin: the fellows' site address it
     // asks, the saved key, the hidden owner path, the key field or the codes list.

@@ -91,7 +91,7 @@ test("days away move the finish date, never the pages of a night, and never pass
 
 test("Study, its Nights and Week say you're away; the reminder's words do too", () => {
   const h = reader([trip()], "2027-01-16");
-  h.click("tab", {page: "study"});
+  h.click("tab", {page: "study"}); h.click("quizfold", {k: "nights"});
   let html = h.html();
   assert.match(html, /<div class="sm-title">You're away tonight\.<\/div>/);
   assert.match(html, /Next reading night · Tue 19 Jan/);

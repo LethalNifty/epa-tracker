@@ -195,6 +195,8 @@ const studyItemName = it => studyBook(it) + " " + (it.y ? "Ch " + it.y : studyIt
 const studyShort = it => studyBook(it) + " " + (it.y || it.ch || "Q " + STUDY_ROMAN[it.sec]);
 // A title where the book is already named beside it: no "(Yamada)".
 const studyTitle = it => it.title.replace(/ \(Yamada\)$/, "");
+// Pages of the run [from, to) with their p. or pp.: "p. 427", "pp. 427–429".
+const studyPps = (from, to) => (to - from === 1 ? "p. " : "pp. ") + studyPP(from, to);
 // Tonight's stops: each reading the run [from, to) touches, with its own run
 // indices and whether it is read (done) by the bookmark now.
 function studyStops(from, to, now) {

@@ -168,12 +168,12 @@ test("the score adds up the marks, halves too, and names what was missed", () =>
 test("saved means read back from the phone's storage", () => {
   const h = phone("2026-09-30");
   h.run(`Store.setStudyCursor(3, getToday()); Store.setQMark("a1", true, 2)`);
-  assert.deepEqual(h.val(`quizSaved(["a1", "a2"])`), {pages: true, marks: true});
+  assert.deepEqual(h.val(`quizSaved(["a1", "a2"])`), {pages: true, lost: []});
   // The storage is full: nothing written since then is there.
   h.run(`localStorage.setItem = () => { throw new Error("full"); }`);
   h.run(`Store.setQMark("a2", false, 0)`);
-  assert.deepEqual(h.val(`quizSaved(["a1", "a2"])`), {pages: true, marks: false});
-  assert.deepEqual(h.val(`quizSaved(["a1"])`), {pages: true, marks: true});
+  assert.deepEqual(h.val(`quizSaved(["a1", "a2"])`), {pages: true, lost: ["a2"]});
+  assert.deepEqual(h.val(`quizSaved(["a1"])`), {pages: true, lost: []});
   h.run(`Store.setStudyCursor(4, getToday())`);
   assert.equal(h.val(`quizSaved([]).pages`), false);
 });

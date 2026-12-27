@@ -188,9 +188,9 @@ const three = () => withPearls([P("pa", "2026-10-09", "Biopsy the bulb in celiac
   P("pb", "2026-10-11", "Ceftriaxone for a variceal bleed", {topic: "variceal-bleeding", who: "Alfa"}),
   P("pc", "2026-10-12", "Check ferritin before iron")]);
 
-test("Study shows how many pearls wait to be sent; the card opens the Pearls page, and Back returns", () => {
+test("Study shows how many pearls wait to be sent; the row opens the Pearls page, and Back returns", () => {
   const h = phone("2026-10-12", three(), "study");
-  assert.match(h.html(), /<h2>Pearls<\/h2><span class="mono"><b>2<\/b> to send<\/span>/);
+  assert.match(h.html(), /<span>Pearls<\/span><em>2 to send<\/em>/);
   h.click("pearlsopen");
   assert.equal(h.val("route.page"), "pearls");
   const html = h.html();

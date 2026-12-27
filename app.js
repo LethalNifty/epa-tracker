@@ -1203,7 +1203,7 @@ function render() {
       (sheet && plusShows("e") ? sheetHTML() : "") + (studySheet ? studySheetHTML() : "") + (scopeSheet && plusShows("c") ? scopeSheetHTML() : "") +
       (scopePick ? scopePickHTML() : "") + (pearlSheet && plusShows("p") ? pearlSheetHTML() : "") + (!FELLOWS && tellSheet && plusShows("t") ? tellSheetHTML() : "") + (setSheet ? setSheetHTML() : "") +
       (reviewSheet ? reviewSheetHTML() : "") + (workSheet ? workSheetHTML() : "") + (agSheet ? agSheetHTML() : "") + (agUsual ? agUsualHTML() : "") + (agReq ? agReqHTML() : "") + (!FELLOWS && cinSheet ? cinSheetHTML() : "") +
-      (!FELLOWS && route.rostPic ? rosterPicHTML() : "") + (!FELLOWS && cardsUp ? cardsUpHTML() : "") + (toast ? toastHTML() : "");
+      (!FELLOWS && route.rostPic ? rosterPicHTML() : "") + (!FELLOWS && cardsUp ? cardsUpHTML() : "") + (!FELLOWS && quizUp ? quizUpHTML() : "") + (toast ? toastHTML() : "");
   } catch (err) {
     console.error(err);
     html = `<main class="page">${crashHTML()}</main>`;
@@ -1228,7 +1228,7 @@ function render() {
   remindAfterRender();
   guidesAfterRender();
   pearlsAfterRender();
-  if (!FELLOWS) { tellAfterRender(); rosterAfterRender(); cardsAfterRender(); }
+  if (!FELLOWS) { tellAfterRender(); rosterAfterRender(); cardsAfterRender(); quizAfterRender(); }
   setAfterRender();
   reviewAfterRender();
   liveAfterRender(p);
@@ -1249,7 +1249,7 @@ function holdPage(on) {
 // the app, the library or the questions arriving, the call clock) while one is
 // open: see quietRedraw.
 const sheetsUp = () => [sheet, studySheet, scopeSheet, scopePick, pearlSheet, setSheet, reviewSheet, workSheet, agSheet, agUsual, agReq,
-  !FELLOWS && tellSheet, !FELLOWS && cinSheet, !FELLOWS && route.rostPic, !FELLOWS && cardsUp, !FELLOWS && cardsForm].filter(Boolean).length;
+  !FELLOWS && tellSheet, !FELLOWS && cinSheet, !FELLOWS && route.rostPic, !FELLOWS && cardsUp, !FELLOWS && cardsForm, !FELLOWS && quizUp].filter(Boolean).length;
 const anySheet = () => sheetsUp() > 0;
 // A field has the keyboard: a redraw rebuilds the field, which drops the
 // keyboard and stops dictation mid-sentence.
@@ -1265,7 +1265,7 @@ function quietRedraw(setOk) {
 function closeSheets() {
   sheet = null; sheetError = null; studySheet = null; scopeSheet = null; scopePick = null; pearlSheet = null; setSheet = null; reviewSheet = null; workSheet = null;
   agSheet = null; agUsual = null; agReq = null;
-  if (!FELLOWS) { tellSheet = null; cinSheet = null; route.rostPic = null; cardsClose(); }
+  if (!FELLOWS) { tellSheet = null; cinSheet = null; route.rostPic = null; cardsClose(); quizClose(); }
 }
 // Redrawing replaces every sheet, so each keeps where it was scrolled to; one
 // just opened (fresh) starts at its top, and a different sheet in the same
@@ -1324,6 +1324,7 @@ function dispatch(act, d) {
   if (act.startsWith("ipc")) { if (!FELLOWS && ipcDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
   if (act.startsWith("rost")) { if (!FELLOWS && rosterDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
   if (act.startsWith("cards")) { if (!FELLOWS && cardsDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
+  if (act.startsWith("quiz")) { if (!FELLOWS && quizDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
   if (act.startsWith("bk")) { if (!FELLOWS && bkDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
   if (act.startsWith("watch")) { if (watchDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
   if (act.startsWith("review")) { if (reviewDispatch(act, d || {}) !== false) { route.keepScroll = true; render(); } return; }
@@ -1535,7 +1536,7 @@ if (window.visualViewport && window.visualViewport.addEventListener) {
 // iOS keeps the app alive in the background, so this is what opening it looks like.
 let hiddenAt = 0;
 if (document.addEventListener) document.addEventListener("visibilitychange", () => {
-  if (!FELLOWS) remindOpened();
+  if (!FELLOWS) { remindOpened(); quizLeft(document.visibilityState === "hidden"); }
   if (document.visibilityState === "hidden") { hiddenAt = Date.now(); if (!FELLOWS) cardsLetGo(); return; }
   const a = document.activeElement;
   if (document.visibilityState === "visible") { updateCheck(); if (!FELLOWS) { watchCheck(); backupDaily(); tellPick(); cardsPick(); } }

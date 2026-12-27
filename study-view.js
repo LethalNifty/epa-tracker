@@ -10,7 +10,6 @@ let studySheet = null, studySheetFresh = false, studyStain = null, studyIntroDon
 const STUDY_WHY = {thu: "Thursday: soccer night.", weekend: "The weekend.", call: "You're on call tonight.", shift: "You're on shift tonight.", away: "You're away tonight.",
   pause: "Reading is paused.", skip: "Skipped tonight.", before: "The plan starts Wednesday."};
 let studyRevealed = new Set();
-let studyQuizOpen = null;   // "from-to" of a quiz started before the pages were marked read
 
 const studyDay = d => `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
 // Tonight is a reading night and its pages aren't read yet (Week leads with them in the evening).
@@ -53,53 +52,52 @@ function studyPitsHTML(it, cur, tn, opts = {}) {
     `<div class="pits-in">${h}</div><span class="pr-r mono">${it.p[0]}–${it.p[1]}</span></div>`;
 }
 
-// ---- Tonight: the hero ---------------------------------------------------------------
-// A reading night leads with the stop you're on (the first reading not yet
-// read): its book and chapter, title, pages, PDF pages, and a pit for each of
-// tonight's pages there (filled once read, an outline for the one you're on).
-// A night across readings lists every stop below, those read ticked, so the
-// order through the books is plain.
-function studyStopsHTML(t) {
-  const stops = studyStops(t.from, t.to, t.now), k = Math.max(0, stops.findIndex(x => !x.done)), x = stops[k];
+// ---- Tonight: the pages ---------------------------------------------------------------
+// The stop you're on (the first reading not yet read): its book and chapter,
+// title, pages, PDF pages, and a pit for each of tonight's pages there (filled
+// once read, an outline for the one you're on). A night across readings lists
+// every stop below, those read ticked, so the order through the books is plain.
+const studyStopNow = stops => Math.max(0, stops.findIndex(x => !x.done));
+function studyStopHTML(t) {
+  const stops = studyStops(t.from, t.to, t.now), k = studyStopNow(stops), x = stops[k];
   const one = x.a === x.z, pp = one ? String(x.a) : x.a + "–" + x.z;
   let pits = "";
   for (let i = x.from; i < x.to; i++) pits += `<i class="pit${i < t.now ? " lit" : i === Math.max(t.now, x.from) ? " cur" : ""}"></i>`;
-  let h = `<div class="sm-ch mono">${stops.length > 1 ? `Stop ${k + 1} of ${stops.length} · ` : ""}${studyShort(x.item)}</div>` +
+  return `<div class="sm-ch mono">${stops.length > 1 ? `Stop ${k + 1} of ${stops.length} · ` : ""}${studyShort(x.item)}</div>` +
     `<div class="sm-title">${esc(studyTitle(x.item))}</div>` +
     `<div class="sm-pp${pp.length > 9 ? " long" : ""}"><span class="mono">${one ? "p." : "pp."}</span><b>${pp}</b></div>` +
     `<div class="sm-sub">${studyPages(x.n)} · ${studyPdfNote(x.from, x.to)}` +
     (t.now > x.from ? ` · <span class="flu">read to p. ${studyAt(t.now - 1).page}</span>` : "") + `</div>` +
     `<div class="pits-in sm-tonight">${pits}</div>`;
-  if (stops.length > 1) h += `<ol class="sm-stops"><li class="st-h mono"><span>Tonight</span><span>${studyPages(t.n)}</span></li>` +
+}
+function studyStopListHTML(t) {
+  const stops = studyStops(t.from, t.to, t.now), k = studyStopNow(stops);
+  return stops.length < 2 ? "" : `<ol class="sm-stops"><li class="st-h mono"><span>Tonight</span><span>${studyPages(t.n)}</span></li>` +
     stops.map((s, j) => `<li class="${s.done ? "done" : j === k ? "cur" : "todo"}"><span class="st-m">${s.done ? ic("check") : ""}</span>` +
       `<span class="st-l">${studyShort(s.item)}</span><span class="st-t">${esc(studyTitle(s.item))}</span>` +
       `<span class="st-p mono">${s.a === s.z ? s.a : s.a + "–" + s.z}</span></li>`).join("") + `</ol>`;
-  return h;
 }
-const studyDoneLabel = t => { const last = studyAt(t.to - 1); return `Done · through ${studyBook(last.item)} p. ${last.page}`; };
+// Where a bookmark is: "Mayo p. 37".
+const studyThrough = c => { const x = studyAt(c - 1); return `${studyBook(x.item)} p. ${x.page}`; };
+
+// ---- Tonight with nothing to read ----------------------------------------------------------
+// Before the plan starts, a night off with nothing to ask (quizOffHTML has the
+// rest), and the book read. Reading nights are steps: quizNightHTML.
 function studyHeroHTML(st) {
   const {today, s, str, t} = st, S = studySeq(), blk = blockFor(today);
-  const top = t.kind === "before" ? `Starts ${studyDay(STUDY_START)}` : (t.kind === "read" ? "Tonight · " : "") + studyDay(today);
+  const top = t.kind === "before" ? `Starts ${studyDay(STUDY_START)}` : studyDay(today);
   const wk = blk ? `Blk ${blk.num} · Wk ${blk.week}` : "";
   let body = "", strip = null, tn = null;
   const range = (from, to) => { const pp = studyPP(from, to);
-    return `<div class="sm-pp${pp.length > 7 ? " long" : ""}"><span class="mono">pp.</span><b>${pp}</b></div>`; };
+    return `<div class="sm-pp${pp.length > 7 ? " long" : ""}"><span class="mono">${to - from === 1 ? "p." : "pp."}</span><b>${pp}</b></div>`; };
   if (t.kind === "complete") {
     body = `<div class="sm-done">${ic("check")}</div><div class="sm-title">Mayo, pass 1: read</div>` +
       `<div class="sm-sub">All ${S.total} pages. Questions next: DDSEP round 1.</div>`;
-  } else if (t.kind === "read" && !t.done) {
-    body = studyStopsHTML(t);
-  } else if (t.kind === "read" && t.done) {
-    const last = studyAt(Math.max(0, t.now - 1));
-    body = `<div class="sm-done">${ic("check")}</div><div class="sm-title">Done for tonight</div>` +
-      `<div class="sm-sub">Read through p. ${last.page}, ${studyShort(last.item)}.</div>` +
-      (t.next ? `<div class="sm-next mono">Next · ${studyDay(t.next.day)} · pp. ${studyPP(t.next.from, t.next.to)}</div>` : "");
-    strip = studyWhat(t.from, t.to).items;
   } else {
     const why = t.kind === "pause" ? studyPauseWhy(s, today) : STUDY_WHY[t.kind] || "";
     if (t.kind === "skip") body = `<div class="sm-ch mono">${ic("moon", "sm")}Not tonight</div><div class="sm-title">Skipped tonight.</div>` +
       `<div class="sm-sub">Tonight's pages and questions move to the next reading night.</div>` +
-      (t.next ? `<div class="sm-next mono">Next reading night · ${studyDay(t.next.day)} · pp. ${studyPP(t.next.from, t.next.to)}</div>` : "");
+      (t.next ? `<div class="sm-next mono">Next reading night · ${studyDay(t.next.day)} · ${studyPps(t.next.from, t.next.to)}</div>` : "");
     else
     body = t.kind === "before"
       ? `<div class="sm-ch mono">First night · ${studyDay(STUDY_START)}</div><div class="sm-title">${esc(studyWhat(t.keep.from, t.keep.to).title)}</div>` +
@@ -116,7 +114,7 @@ function studyHeroHTML(st) {
   const fin = t.kind === "complete" ? null : studyFinish(today, s, str);
   const foot = t.kind === "complete" ? `<span>${S.total} of ${S.total}</span><span class="ok">Done</span>` :
     `<span>${t.now} of ${S.total} pages</span>` + (fin ? `<span class="ok">Finish ${MONTHS[fin.date.getMonth()]} ${fin.date.getDate()}</span>` : "");
-  return `<section class="monitor studymon${t.done || t.kind === "complete" ? " is-done" : ""}" aria-label="Tonight's reading">` +
+  return `<section class="monitor studymon${t.kind === "complete" ? " is-done" : ""}" aria-label="Tonight's reading">` +
     `<div class="monitor-in"><div class="ov mono"><span>${top}</span><span>${wk}</span></div>` +
     `<div class="sm-body">${body}</div>${strips}<div class="ov mono sm-foot">${foot}</div></div></section>` + studyActionsHTML(t);
 }
@@ -129,15 +127,10 @@ function studyPauseWhy(s, today) {
 function studyActionsHTML(t) {
   if (t.kind === "complete") return "";
   const stop = `<button class="btn" data-action="studystop">${ic("more")}Stopped somewhere else</button>`;
-  if (t.kind === "read" && !t.done)
-    return `<div class="sm-acts"><button class="btn flu" data-action="studydone">${ic("check")}${studyDoneLabel(t)}</button>${stop}` +
-      `<button class="textbtn sm-skip" data-action="studyskip">${ic("moon", "sm")}Not tonight</button></div>`;
   if (t.kind === "skip")
     return `<div class="sm-acts"><button class="btn fluline" data-action="studyunskip">${ic("undo")}Read tonight after all</button></div>`;
-  if (t.kind === "read" && t.done)
-    return `<div class="sm-acts"><button class="btn" data-action="studystop">${ic("plus")}I read more</button></div>`;
   if (t.keep)
-    return `<div class="sm-acts"><button class="btn fluline" data-action="studyread" data-to="${t.keep.to}">${ic("check")}I read pp. ${studyPP(t.keep.from, t.keep.to)}</button>${stop}</div>`;
+    return `<div class="sm-acts"><button class="btn fluline" data-action="studyread" data-to="${t.keep.to}">${ic("check")}I read ${studyPps(t.keep.from, t.keep.to)}</button>${stop}</div>`;
   return `<div class="sm-acts">${stop}</div>`;
 }
 
@@ -149,10 +142,11 @@ function studyTipHTML(t) {
     `For a whole table or figure, highlight its title. Aim for 3 to 6 marks a page.</p>`;
 }
 
-// ---- Questions: a quiz after you read, and the bank ----------------------------------------
-// One question: its text and marks; Show answer; then Got it or Missed.
+// ---- Questions: the bank, and tonight's as a list ----------------------------------------
+// One question: its text and marks; Show answer; then Got it or Missed. The
+// newest mark is the one that shows.
 function studyQiHTML(x, n, s) {
-  const mk = s.qa && s.qa[x.id], open = studyRevealed.has(x.id) || !!mk;
+  const mk = studyQMarks(s)[x.id], open = studyRevealed.has(x.id) || !!mk;
   const marks = x.marks ? `<span class="qi-m mono">${x.marks} mark${x.marks === 1 ? "" : "s"}</span>` : "";
   let h = `<li class="qi${mk ? (mk.ok ? " ok" : " miss") : ""}"><div class="qi-q"><span class="qi-n mono">${n}</span>` +
     `<p>${esc(x.q)}</p></div><div class="qi-meta">${marks}<span class="qi-p mono">p. ${x.page}</span></div>`;
@@ -203,42 +197,12 @@ function studyMarksHTML(rows) {
     (rows.length > 1 ? row("All sections", all) : "") +
     rows.map(r => row((STUDY_SECTIONS[r.sec - 1] || {name: "Section " + r.sec}).name, r)).join("") + `</div>`;
 }
-// The range tonight's questions come from, and what to call them.
-function studyQRange(t) {
-  if (t.kind === "complete") return null;
-  if (t.kind === "read") return {from: t.from, to: t.to, done: t.done, head: t.done ? "Tonight's quiz" : "After you read"};
-  const r = t.keep || t.next;
-  if (!r) return null;
-  return {from: r.from, to: r.to, done: false, head: t.kind === "before" ? "First night's quiz" : "If you read tonight"};
-}
-function studyQCardHTML(st) {
-  const {s, t} = st, r = studyQRange(t);
-  if (!r || StudyQ.status === "none" || StudyQ.status === "idle") return "";
-  if (StudyQ.status !== "ready") {
-    return `<section class="card qcard lock"><div class="qc-head"><span class="mono">${esc(r.head)}</span>${ic("lock", "sm")}</div>` +
-      `<p class="qc-note">Tonight's questions are locked. Type the study password once; this phone remembers it.</p>` +
-      `<div class="qc-pw"><input id="studyqpw" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Study password" aria-label="Study password">` +
-      `<button class="btn flu" data-action="studyunlock">Unlock</button></div>` +
-      (StudyQ.err ? `<div class="err" role="alert">${esc(StudyQ.err)}</div>` : "") + `</section>`;
-  }
-  const qs = studyqFor(r.from, r.to);
-  if (!qs.length) return "";
-  const marks = qs.reduce((a, x) => a + (x.marks || 0), 0), key = r.from + "-" + r.to, qa = s.qa || {};
-  const head = `<section class="card qcard"><div class="qc-head"><span class="mono">${esc(r.head)}</span>` +
-    `<span class="mono">${qs.length} question${qs.length === 1 ? "" : "s"}${marks ? " · " + marks + " marks" : ""}</span></div>`;
-  // The questions stay out of sight until the pages are read: Done opens the
-  // quiz, or Start the quiz does; one already answered keeps it open.
-  const open = r.done || studyQuizOpen === key || qs.some(x => qa[x.id] || studyRevealed.has(x.id));
-  if (!open) return head + `<p class="qc-note">Read pp. ${studyPP(r.from, r.to)} first, then answer each question from memory before you show its answer.</p>` +
-    `<button class="btn fluline qc-start" data-action="studyquiz" data-key="${key}">${ic("target")}Start the quiz</button></section>`;
-  return head + `<ol class="qc-list">${qs.map((x, k) => studyQiHTML(x, k + 1, s)).join("")}</ol></section>`;
-}
 function studyBankHTML(st) {
   const {s, t} = st;
   if (StudyQ.status !== "ready") return "";
   const bank = studyqBank(t.now);
   if (!bank.length) return "";
-  const qa = s.qa || {}, all = bank.flatMap(b => b.qs);
+  const qa = studyQMarks(s), all = bank.flatMap(b => b.qs);
   const done = all.filter(x => qa[x.id]).length, miss = all.filter(x => qa[x.id] && !qa[x.id].ok).length;
   const rows = bank.map(({item, qs}) => {
     const m = qs.filter(x => qa[x.id] && !qa[x.id].ok).length;
@@ -416,10 +380,10 @@ function studyPauseHTML(st) {
 }
 
 // ---- The tab --------------------------------------------------------------------------------------------
-// Two views under one switch, like EPAs' Checklist | Year plan: Tonight is what
-// to read now (pages, questions, pearls, this week's nights); Plan is the block,
-// the whole book, the finish, question scores and pausing. The full
-// app has a third, Cards, once there are any to check.
+// Two views under one switch, like EPAs' Checklist | Year plan: Tonight is one
+// step at a time (read, quiz, Anki; quiz-view.js), the week, and rows for the
+// rest; Plan is the block, the whole book, the finish, question scores and
+// pausing. The full app has a third, Cards, once there are any to check.
 let studyTab = "t";
 function studySwitchHTML() {
   const cards = !FELLOWS && cardsShown(), n = cards ? cardsCount() : 0;
@@ -439,9 +403,11 @@ function viewStudy() {
     h += studyBookHTML(st) + studyFinishHTML(st) + studyQuestionsHTML(st) + studyBankHTML(st);
     return going ? h + studyPauseHTML(st) : h;
   }
-  h += studyHeroHTML(st) + (t.kind === "read" ? guidesStudyHTML(studyAt(t.from).item) : "") +
-    studyTipHTML(t) + studyQCardHTML(st) + studyScoreAskHTML(st.s) + pearlsStudyHTML();
-  if (going) h += studyNightsHTML(st);
+  // Tonight: its steps; on a night off, the quick questions when there are any.
+  const n = quizSteps(st), five = n ? "" : quizOffHTML(st), locked = !n && (StudyQ.status === "locked" || StudyQ.status === "bad");
+  h += (n ? quizNightHTML(st, n) : t.kind === "complete" || !five ? studyHeroHTML(st) + five : five) +
+    ((n ? !n.list[0].done : !five) ? studyTipHTML(t) : "") + (locked ? `<div class="card pad">${quizLockHTML()}</div>` : "") + studyScoreAskHTML(st.s) +
+    (going ? quizWeekHTML(st) : "") + quizRowsHTML(st, n ? studyAt(t.from).item : null);
   return h + `<p class="bfoot">Printed page numbers. Edge's page box counts PDF pages: in Mayo, printed + 15. ` +
     `Yamada's PDF page numbers are shown with each night's pages. ` +
     `Reading nights are every night but Thursday; call nights, night shifts and days away are skipped. Reading extra on any night moves the finish date up.</p>`;
@@ -449,23 +415,28 @@ function viewStudy() {
 
 // ---- Week: the Tonight card -------------------------------------------------------------------------------
 function studyCardHTML() {
-  const {t} = studyState();
-  let lbl, main, sub, cls = "";
-  if (t.kind === "complete") { lbl = "Study"; main = "Mayo pass 1 read"; sub = "Questions next"; cls = " done"; }
-  else if (t.kind === "read" && !t.done) {
-    const stops = studyStops(t.from, t.to, t.now), k = Math.max(0, stops.findIndex(x => !x.done)), x = stops[k];
-    const nq = studyqFor(t.from, t.to).length;
+  const st = studyState(), {t, s, today} = st, n = quizSteps(st), step = n && n.list[n.cur], quiz = n && n.list.find(x => x.k === "quiz");
+  let lbl = "Tonight", main, sub, cls = "";
+  if (step && step.k === "read") {
+    const stops = studyStops(t.from, t.to, t.now), k = studyStopNow(stops), x = stops[k];
     // Tonight's pages from the stop you're on; the line under them names it.
-    lbl = "Tonight"; main = (t.to - x.from === 1 ? "p. " : "pp. ") + studyPP(x.from, t.to);
-    sub = (nq ? `${nq} question${nq === 1 ? "" : "s"} after · ` : "") + (stops.length > 1 ? `Stop ${k + 1} of ${stops.length} · ` : "") + studyShort(x.item) + " · " + studyTitle(x.item);
-  } else if (t.kind === "read" && t.done) {
-    lbl = "Tonight"; main = "Reading done"; cls = " done";
-    sub = t.next ? `Next ${studyDay(t.next.day)} · pp. ${studyPP(t.next.from, t.next.to)}` : "Nothing more tonight";
-  } else {
+    main = studyPps(x.from, t.to);
+    sub = (t.short ? "Short night · " : "") + (quiz && quiz.qs.length ? `${quizCount(quiz.qs.length)} after · ` : "") +
+      (stops.length > 1 ? `Stop ${k + 1} of ${stops.length} · ` : "") + studyShort(x.item) + " · " + studyTitle(x.item);
+  } else if (step && step.k === "quiz") {
+    const k = step.qs.length;
+    main = "Quiz next"; sub = step.locked ? "Your questions are locked" : step.left < k ? `${k - step.left} of ${k} answered` : `${quizCount(k)} on ${studyPps(n.night.from, n.night.to)}`;
+  } else if (step) { main = "Anki next"; sub = `Tonight's reading${quiz ? " and quiz are" : " is"} done`; }
+  else if (n && t.kind !== "complete") {
+    main = "Tonight's done"; cls = " done";
+    sub = t.next ? `Next ${studyDay(t.next.day)} · ${studyPps(t.next.from, t.next.to)}` : "Nothing more tonight";
+  } else if (t.kind === "complete") { lbl = "Study"; main = "Mayo pass 1 read"; sub = "Questions next"; cls = " done"; }
+  else {
     lbl = t.kind === "before" ? "Study starts" : "Tonight";
     main = t.kind === "before" ? studyDay(STUDY_START) : t.kind === "skip" ? "Skipped tonight" : "Night off";
-    const n = t.keep || t.next;
-    sub = n ? `${t.kind === "before" ? "First" : "Next"}: pp. ${studyPP(n.from, n.to)} · ${studyWhat(n.from, n.to).lbl}` : "";
+    const nx = t.keep || t.next, five = StudyQ.status === "ready" && t.kind !== "before" ? quizFive(today, s) : null;
+    sub = five && five.left ? `${QUIZ_WORDS[five.qs.length]} quick question${five.qs.length === 1 ? "" : "s"}, if you like` :
+      nx ? `${t.kind === "before" ? "First" : "Next"}: ${studyPps(nx.from, nx.to)} · ${studyWhat(nx.from, nx.to).lbl}` : "";
     cls = " off";
   }
   return `<section class="sec"><div class="sec-head"><h2>Study</h2><span class="mono">Mayo Board Review</span></div>` +
@@ -517,8 +488,11 @@ function studySheetHTML() {
       `<div class="pg-sum"><span class="mono">${summary}</span>${sh.sel !== a ? `<button class="textbtn" data-action="studypick" data-i="${a}">Start of ${studyItemLabel(it)}</button>` : ""}</div>` +
       `<div class="sactions"><button class="btn flu" data-action="studysave">Save</button></div></div>`;
   }
+  // Tonight's questions, or the quick ones, all together: any mark can be changed.
+  if (sh.kind === "quizall") return head(sh.title, "") + `<ol class="qc-list sheetq">` +
+    sh.ids.map(quizById).filter(Boolean).map((x, k) => studyQiHTML(x, k + 1, Store.state.study)).join("") + `</ol></div>`;
   if (sh.kind === "bank") {
-    const it = STUDY_BY_ID[sh.id], qa = Store.state.study.qa || {};
+    const it = STUDY_BY_ID[sh.id], qa = studyQMarks(Store.state.study);
     const bank = studyqBank(studyCursorNow(Store.state.study.log)).find(b => b.item.id === sh.id);
     const qs = (bank ? bank.qs : []).filter(x => sh.filter !== "missed" || (qa[x.id] && !qa[x.id].ok));
     const chip = (f, label) => `<button class="pick ghost${sh.filter === f ? " on" : ""}" data-action="studybankfilter" data-f="${f}">${label}</button>`;
@@ -555,19 +529,30 @@ function studyField(t) {
 }
 
 // ---- Actions -----------------------------------------------------------------------------------------------
-function studySet(c, msg) {
-  const before = Store.studySnapshot(), now = studyCursorNow(before.log), today = getToday();
-  Store.setStudyCursor(c, today);
-  if (c > now) studyStain = {from: now, to: c};
+// The bookmark at c, saved for today. A night offered short and taken is saved
+// as short; stopped before tonight's last page, the reading ends there.
+function studyMove(c) {
+  const {t} = studyState();
+  if (t.short && c > t.from) Store.setShort(true);
+  if (Store.state.study.stop) Store.setStop(false);
+  Store.setStudyCursor(c, getToday());
+  const a = studyState().t;
+  if (a.kind === "read" && a.partial) Store.setStop(true);
+  if (c > t.now) studyStain = {from: t.now, to: c};
+}
+function studySet(c) {
+  const before = Store.studySnapshot();
+  studyMove(c);
   const at = c > 0 ? studyAt(c - 1) : null;
-  showToast(msg || (at ? `Through p. ${at.page} · ${studyItemLabel(at.item)}` : "Bookmark cleared"), () => Store.restoreStudy(before));
+  showToast(at ? `Through p. ${at.page} · ${studyItemLabel(at.item)}` : "Bookmark cleared", () => Store.restoreStudy(before));
 }
 function studyDispatch(act, d) {
   if (act === "studyopen") { studyTab = "t"; go({page: "study"}); return false; }
   if (act === "studytab") { studyTab = d.tab; if (!FELLOWS && d.tab === "c") cardsLook(); route.keepScroll = false; enterNext = true; return true; }
   const {t} = studyState();
-  if (act === "studydone") studySet(Math.max(t.now, t.to), studyDoneLabel(t));
-  else if (act === "studyread") studySet(Math.max(t.now, +d.to));
+  // Pages read: saved, then on to the quiz (quiz-view.js).
+  if (act === "studydone") quizRead(Math.max(t.now, t.to));
+  else if (act === "studyread") quizRead(Math.max(t.now, +d.to));
   else if (act === "studystop") studyOpenStop(d.id);
   else if (act === "studyitem") { studySheet.id = d.id; }
   else if (act === "studypick") { studySheet.sel = +d.i; }
@@ -594,10 +579,9 @@ function studyDispatch(act, d) {
     const k = fmtDate(getToday()), i = Store.state.study.pauses.findIndex(p => p.skip && p.a <= k && k <= p.b);
     if (i >= 0) Store.removePause(i);
   }
-  else if (act === "studyquiz") studyQuizOpen = d.key;
   else if (act === "studyreveal") studyRevealed.add(d.id);
   else if (act === "studymark") {
-    const cur = (Store.state.study.qa || {})[d.id];
+    const cur = studyQMarks(Store.state.study)[d.id];
     if (d.got !== undefined) {
       // A mark count: tapping the one already there clears it.
       const x = StudyQ.list.find(q => q.id === d.id), of = (x && x.marks) || 1,

@@ -260,13 +260,9 @@ function guidesFootHTML() {
 }
 
 // ---- Study: the guidelines for tonight's chapter -------------------------------------------
-function guidesStudyHTML(item) {
-  if (!Guides.data || !item) return "";
-  const ts = guidesForItem(Guides.data.topics, item);
-  if (!ts.length) return "";
-  return `<div class="gstudy"><span class="mono">Guidelines for this reading</span><div class="gstudy-row">` +
-    ts.map(t => `<button class="chip" data-action="guidesopen" data-id="${esc(t.id)}">${ic("guides")}${esc(t.n)}</button>`).join("") + `</div></div>`;
-}
+const guidesStudyTopics = item => Guides.data && item ? guidesForItem(Guides.data.topics, item) : [];
+const guidesStudyHTML = ts => `<div class="gstudy-row">` +
+  ts.map(t => `<button class="chip" data-action="guidesopen" data-id="${esc(t.id)}">${ic("guides")}${esc(t.n)}</button>`).join("") + `</div>`;
 
 // ---- Taps and typing ---------------------------------------------------------------------------
 function guidesUnfold(id) { const t = Guides.byId[id]; if (t) guidesSecs.add(t.s); }

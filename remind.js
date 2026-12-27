@@ -82,7 +82,8 @@ function remindBrief(now) {
     .map(st => ({s: st.s, e: st.e, segs: st.segs.map(x => ({s: x.s, e: x.e, hsc: x.hsc, stb: x.stb, so: x.so}))}));
   const str = studyStretchList(), day = new Date(now);
   const nights = studyBriefNights(day, Store.state.study, str).map(n => {
-    const qn = n.to > n.from && typeof studyqFor === "function" ? studyqFor(n.from, n.to).length : 0;
+    // The full app's quiz after the pages: one question on a short night.
+    const qn = n.to > n.from && typeof quizTonight === "function" ? quizTonight({day: new Date(n.d), from: n.from, to: n.to, short: n.short}, Store.state.study).length : 0;
     return qn ? {...n, qn} : n;
   });
   const study = {nights, weeks: studyReadWeeks(day, Store.state.study, str)};

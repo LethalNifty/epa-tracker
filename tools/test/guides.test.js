@@ -315,7 +315,10 @@ test("the old Biopsy link lands on Guides' Biopsy view", () => {
 test("Study links tonight's reading to its guidelines", () => {
   const h = phone("2026-10-07", undefined, "study");
   assert.equal(h.val("studyState().t.kind"), "read");
-  assert.match(h.html(), /Guidelines for this reading/);
+  // Folded to a row with how many there are, until it's tapped.
+  assert.match(h.html(), /<span>Guidelines for this reading<\/span><em>\d+<\/em>/);
+  assert.doesNotMatch(h.html(), /data-action="guidesopen"/);
+  h.click("quizfold", {k: "guides"});
   const id = h.html().match(/data-action="guidesopen" data-id="([^"]+)"/)[1];
   h.click("guidesopen", {id});
   assert.match(h.html(), /<h1 class="title">Guides<\/h1>/);

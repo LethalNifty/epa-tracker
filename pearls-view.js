@@ -143,15 +143,7 @@ function viewPearls() {
   return h + `<div class="prl-list" id="pearlslist">${pearlsListHTML()}</div>`;
 }
 
-// ---- Study's card and a topic's pearls in Guides ------------------------------------------------------
-function pearlsStudyHTML() {
-  const all = pearlList(), top = pearlsNewest(all)[0];
-  return `<section class="sec"><div class="sec-head"><h2>Pearls</h2>` +
-    (all.length ? `<span class="mono"><b>${pearlsUnsent(all).length}</b> to send</span>` : "") + `</div>` +
-    `<button class="card studycard prlcard" data-action="pearlsopen"><span class="sc-glow" aria-hidden="true">${ic("pearl")}</span>` +
-    `<span class="sc-main"><span class="mono">${top ? `${pearlCount(all.length)} · newest ${pearlDay(top.d)}` : "Taught on the wards"}</span>` +
-    `<b>${top ? esc(top.t) : "Tap +, then Catch a pearl"}</b></span>${ic("chev", "chev")}</button></section>`;
-}
+// ---- A topic's pearls in Guides ------------------------------------------------------
 function pearlsTopicHTML(t) {
   const list = pearlsNewest(pearlList().filter(p => p.topic === t.id));
   return list.length ? `<div class="gt-sub mono">Your pearls</div><div class="prl-list in">${list.map(p => pearlRowHTML(p, {noTopic: true})).join("")}</div>` : "";
