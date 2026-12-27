@@ -143,15 +143,21 @@ function studyTipHTML(t) {
 }
 
 // ---- Questions: the bank, and tonight's as a list ----------------------------------------
+// A question as it's read: how it starts, then each part on a line of its own.
+function studyqHTML(q, tag) {
+  const {stem, parts} = studyqParts(q);
+  return (stem ? `<${tag}>${esc(stem)}</${tag}>` : "") +
+    (parts.length ? `<ol class="qpt">` + parts.map(p => `<li><b>(${p.k})</b><span>${esc(p.t)}</span></li>`).join("") + `</ol>` : "");
+}
 // One question: its text and marks; Show answer; then Got it or Missed. The
 // newest mark is the one that shows.
 function studyQiHTML(x, n, s) {
   const mk = studyQMarks(s)[x.id], open = studyRevealed.has(x.id) || !!mk;
   const marks = x.marks ? `<span class="qi-m mono">${x.marks} mark${x.marks === 1 ? "" : "s"}</span>` : "";
   let h = `<li class="qi${mk ? (mk.ok ? " ok" : " miss") : ""}"><div class="qi-q"><span class="qi-n mono">${n}</span>` +
-    `<p>${esc(x.q)}</p></div><div class="qi-meta">${marks}<span class="qi-p mono">${studyBook(STUDY_BY_ID[x.item])} p. ${x.page}</span></div>`;
+    `<div>${studyqHTML(x.q, "p")}</div></div><div class="qi-meta">${marks}<span class="qi-p mono">${studyBook(STUDY_BY_ID[x.item])} p. ${x.page}</span></div>`;
   if (!open) return h + `<button class="textbtn qi-show" data-action="studyreveal" data-id="${esc(x.id)}">Show answer</button></li>`;
-  h += `<ul class="qi-a">${x.a.map(a => `<li>${esc(a)}</li>`).join("")}</ul>`;
+  h += `<ul class="qi-a">${studyqPoints(x).map(a => `<li>${esc(a)}</li>`).join("")}</ul>`;
   // Worth several marks: the marks you'd have won, in half marks, as the exam marks it.
   if (x.marks > 1) {
     const got = mk ? studyGot(mk, x) : null;

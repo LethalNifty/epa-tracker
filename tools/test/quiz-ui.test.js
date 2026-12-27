@@ -233,7 +233,40 @@ test("long questions step down in size, and again once the answer is up; a short
   assert.deepEqual(size("x".repeat(440) + "?", Array(8).fill("y".repeat(80))), ["s4", "s5", "s3"]);
 });
 
+const PARTS = {id: "p1", item: "c3", page: 35, marks: 3, q: "A sample case. (a) Name the test. (b) Give TWO causes. (c) What next?",
+  a: ["(a) The test", "(b) A cause", "(c) The next step", "(a) Or this test", "Any order"]};
+const LINES = '<ol class="qpt"><li><b>(a)</b><span>Name the test.</span></li><li><b>(b)</b><span>Give TWO causes.</span></li><li><b>(c)</b><span>What next?</span></li></ol>';
+const ORDER = "(a) The test (a) Or this test (b) A cause (c) The next step Any order";
+test("a question with parts puts each on its own line, and its answer follows the same order", () => {
+  const h = phone(WED, {}, [PARTS]);
+  h.click("studydone");
+  assert.ok(up(h).includes("<h2>A sample case.</h2>" + LINES), up(h));
+  h.click("quizshow");
+  assert.equal(words(/<ul class="qza[\s\S]*?<\/ul>/.exec(up(h))[0]), ORDER);
+  // The list shows it the same way, answered or not, and the question itself is untouched.
+  h.click("quizmark", {id: "p1", got: "1"}); h.click("quizall");
+  const list = page(h);
+  assert.ok(list.includes("<p>A sample case.</p>" + LINES), list.slice(-3000));
+  assert.equal(words(/<ul class="qi-a[\s\S]*?<\/ul>/.exec(list)[0]), ORDER);
+  assert.deepEqual(h.val("StudyQ.list[0].a"), PARTS.a);
+});
+
+test("a question with no parts is one paragraph, as before", () => {
+  const h = phone(WED);
+  h.click("studydone");
+  assert.match(up(h), /<h2>The patient on p\. 35 is stable\. What is next for p\. 35\?<\/h2>/);
+  assert.doesNotMatch(up(h), /qpt/);
+});
+
 // ---- 6: the finish ------------------------------------------------------------------------------------
+test("worth another look names a question with parts by how it starts, not by its last part", () => {
+  const look = q => { const h = phone(WED, {}, [{...PARTS, q}]); h.click("studydone"); h.click("quizmark", {id: "p1", ok: "0"});
+    return words(/<button class="card qzagain"[\s\S]*?<\/button>/.exec(up(h))[0]); };
+  assert.equal(look(PARTS.q), "Worth another look Mayo p. 35 A sample case.");
+  // Parts that finish its first sentence: from the start, cut to two lines on screen.
+  assert.equal(look("For the sample, give (a) the dose and (b) the route."), "Worth another look Mayo p. 35 For the sample, give (a) the dose and (b) the route.");
+});
+
 test("the last mark opens a finish screen that says what was saved and what's next", () => {
   const h = phone(WED);
   h.click("studydone"); h.click("quizmark", {id: "a1", ok: "1"}); h.click("quizmark", {id: "a2", got: "1.5"});

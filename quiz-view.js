@@ -19,9 +19,12 @@ const quizCount = n => `${n} question${n === 1 ? "" : "s"}`;
 // What was won, in marks as the exam counts them (or right answers, for
 // questions that carry none).
 const quizGotText = (sc, qs) => qs.some(x => x.marks) ? `${sc.got} of ${sc.of} mark${sc.of === 1 ? "" : "s"}` : `${sc.right} of ${sc.n} right`;
-// The ask itself: a question's last sentence, with the one before when it's too
-// short to stand alone.
+// A question in a line or two. With parts, how it starts (all of it when the
+// parts finish that sentence). Else the ask itself: its last sentence, with the
+// one before when it's too short to stand alone.
 function quizAsk(q) {
+  const p = studyqParts(q);
+  if (p.parts.length) return /[.?!]$/.test(p.stem) ? p.stem : String(q);
   const s = String(q).trim().split(/(?<=[.?!])\s+(?=[A-Z(])/);
   return s.length > 1 && s[s.length - 1].length < 20 ? s.slice(-2).join(" ") : s[s.length - 1];
 }
@@ -160,10 +163,10 @@ function quizAskHTML(u) {
   const bar = `<span class="qztrack"><i style="width:${Math.round((u.at + (u.shown ? .5 : 0)) / n * 100)}%"></i></span><span class="qzof">${u.at + 1} of ${n}</span>`;
   let body = u.before && !u.marked.length && !u.shown ? `<p class="qzsaved">${ic("check")}<span>Saved through ${studyThrough(studyCursorNow(Store.state.study.log))}</span>` +
     `<button class="textbtn" data-action="quizunread">Undo</button></p>` : "";
-  body += `<p class="qztag mono">${esc(studyTitle(it))}</p><h2 class="qzq s${qs}">${esc(x.q)}</h2>` +
+  body += `<p class="qztag mono">${esc(studyTitle(it))}</p><div class="qzq s${qs}">${studyqHTML(x.q, "h2")}</div>` +
     `<p class="qzmeta">${x.marks ? `${x.marks} mark${x.marks === 1 ? "" : "s"}` : ""}</p>`;
   if (!u.shown) return quizShell(u, "Quiz", bar, body, `<button class="btn flu" data-action="quizshow">Show answer</button>`);
-  body += `<ul class="qza ${quizFit(alen, [160, 420])}">${x.a.map(a => `<li>${ic("check")}<span>${esc(a)}</span></li>`).join("")}</ul><p class="qzmeta">${studyBook(it)} p. ${x.page}</p>`;
+  body += `<ul class="qza ${quizFit(alen, [160, 420])}">${studyqPoints(x).map(a => `<li>${ic("check")}<span>${esc(a)}</span></li>`).join("")}</ul><p class="qzmeta">${studyBook(it)} p. ${x.page}</p>`;
   const b = (ok, cls, icon, label) => `<button class="${cls}" data-action="quizmark" data-id="${esc(x.id)}" data-ok="${ok}">${ic(icon)}${label}</button>`;
   const part = !m ? "" : `<div class="qzparts"><p><span>Or part marks</span><span>of ${of}</span></p><div>` + studyMarkSteps(of).slice(1, -1).map(g =>
     `<button class="qzpart" data-action="quizmark" data-id="${esc(x.id)}" data-got="${g}" aria-label="${g} of ${of} marks">${g}</button>`).join("") + `</div></div>`;

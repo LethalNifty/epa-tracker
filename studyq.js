@@ -39,6 +39,25 @@ function studyqAccept(payload) {
   }
   return out.sort((a, b) => a.i - b.i || String(a.id).localeCompare(String(b.id)));
 }
+// ---- Parts --------------------------------------------------------------------------------
+// Most questions have parts: how it starts, then (a), (b), (c) in turn. They're
+// split only when shown; the file keeps them as written. A letter out of turn,
+// or with a comma or a full stop right after it, is one the sentence points at
+// ("For (a), which came first?"), so it stays in its line.
+function studyqParts(q) {
+  const s = String(q).trim(), at = [];
+  for (const m of s.matchAll(/(^|\s)\(([a-z])\)\s+/g))
+    if (m[2] === "abcdefghijklmnopqrstuvwxyz"[at.length]) at.push({k: m[2], from: m.index, text: m.index + m[0].length});
+  if (at.length < 2) return {stem: s, parts: []};
+  return {stem: s.slice(0, at[0].from), parts: at.map((p, i) => ({k: p.k, t: s.slice(p.text, i + 1 < at.length ? at[i + 1].from : s.length).trim()}))};
+}
+// An answer's lines with each part's together, (a) first, and those with no
+// letter last. Otherwise they stay in the order they were written.
+function studyqPoints(x) {
+  const k = a => (/^\(([a-z])\)/.exec(a) || ["", "~"])[1];   // ~ sorts after z
+  return x.a.slice().sort((a, b) => k(a) < k(b) ? -1 : k(a) > k(b) ? 1 : 0);
+}
+
 // The file and password last opened: coming back to the app with the same
 // file doesn't unlock it again (the key takes a long, deliberate calculation).
 let studyqOpened = null;

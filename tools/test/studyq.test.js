@@ -46,6 +46,33 @@ test("validation: unknown item, page outside its item, duplicate id, no answer",
   assert.match(bad[3], /model answer/);
 });
 
+// ---- Parts: split when shown, never in the file ----------------------------------------------
+test("a question splits into how it starts and its lettered parts", () => {
+  const h = load({today: "2026-09-30"}), of = q => h.val(`studyqParts(${JSON.stringify(q)})`);
+  assert.deepEqual(of("A sample case. (a) Name the test. (b) Give TWO causes? (c) 2 doses of what?"),
+    {stem: "A sample case.", parts: [{k: "a", t: "Name the test."}, {k: "b", t: "Give TWO causes?"}, {k: "c", t: "2 doses of what?"}]});
+  // Parts in the middle of a sentence split the same way, with every word kept.
+  assert.deepEqual(of("For the sample, give (a) the dose, (b) the route and (c) the length."),
+    {stem: "For the sample, give", parts: [{k: "a", t: "the dose,"}, {k: "b", t: "the route and"}, {k: "c", t: "the length."}]});
+});
+
+test("a letter mentioned inside a sentence doesn't start a line", () => {
+  const h = load({today: "2026-09-30"}), of = q => h.val(`studyqParts(${JSON.stringify(q)})`);
+  assert.deepEqual(of("A sample case. (a) Name the test. (b) If (a) is normal, what next? (c) Why? For (a), which sample comes first?").parts.map(p => p.t),
+    ["Name the test.", "If (a) is normal, what next?", "Why? For (a), which sample comes first?"]);
+  // The next letter in turn, but only pointed at.
+  assert.deepEqual(of("A case. (a) One. (b) Two. After (c), what?").parts.map(p => p.k), ["a", "b"]);
+  // One letter alone, or none: no parts.
+  for (const q of ["Look at (a) only.", "Which vitamin (b) is it?", "No letters here."]) assert.deepEqual(of(q), {stem: q, parts: []});
+});
+
+test("an answer keeps each part's lines together, and those with no letter last", () => {
+  const h = load({today: "2026-09-30"}), of = a => h.val(`studyqPoints({a: ${JSON.stringify(a)}})`);
+  assert.deepEqual(of(["(a) One", "(b) Two", "Any order", "(c) Three", "(a) One more", "(c) Three more", "Half marks"]),
+    ["(a) One", "(a) One more", "(b) Two", "(c) Three", "(c) Three more", "Any order", "Half marks"]);
+  assert.deepEqual(of(["Second", "First"]), ["Second", "First"]);
+});
+
 test("the file holds only ciphertext", () => {
   const f = encrypt({v: 1, q: QS}, PW, {iter: 1000});
   assert.deepEqual(Object.keys(f).sort(), ["ct", "iter", "iv", "kdf", "salt", "v"]);
