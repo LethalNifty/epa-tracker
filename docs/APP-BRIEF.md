@@ -56,11 +56,17 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 
 **Study** (Tonight | Plan):
 - pass 1 of Mayo Board Review in book order, with Yamada pages where Mayo is thin: your pages a night (2 to 5, default 3) every night but Thursday, with call nights, late work shifts in Agenda (on at 20:00 and three hours more, like an ICU night), days away and pauses off, until the book is done (past June 2027 if need be)
-- tonight leads with the stop you're on (book and chapter, title, pages, PDF pages) and a bar of its pages, filled once read and an outline for the one you're on; a night across books lists every stop below it, read ones ticked
-- three or four Royal College-style short-answer questions on those pages, a quiz after reading (hidden until Done or Start the quiz)
-- buttons for Done, Stopped elsewhere and Not tonight; a missed night moves the finish date and never adds pages to tonight
+- Tonight is three steps, Read, Quiz and Anki, with one big button for the one you're on; a step done folds to a line that opens it again
+- Read: the stop you're on (book and chapter, title, pages, PDF pages) and a bar of its pages, filled once read and an outline for the one you're on; a night across books lists every stop below it, read ones ticked
+- Full night or Short night (one page, one question): a short night gets the same tick, moves the finish date by about a day, and is offered first after three reading nights in a row with nothing read
+- Quiz: three or four Royal College-style short-answer questions on those pages, hidden until the pages are read, then one at a time, full screen: Show answer, then Missed or Got it, or part marks; Undo goes back one, and closing it early keeps your place
+- the finish screen: what was saved (read back from the phone's storage), what's worth another look, the finish date and what's next; it stays until it's closed
+- Anki: a link to the app and your own tick
+- on a night off (call, a shift, away, Thursday, a pause, or skipped), five quick questions from pages already read, the missed ones first; an offer, with no count of what's waiting
+- Stopped somewhere else and Not tonight; a missed night moves the finish date and never adds pages to tonight
 - the footer: pages read of the book and the finish date, which allows for call nights past the call schedule GI Hub has
-- Nights: the block's reading nights as a calendar, Monday to Sunday, with the days before and after the block faint
+- This week: a tick for each night read, a word for each night off
+- rows that open: the guidelines for tonight's reading, Pearls, and Nights (the block's reading nights as a calendar, Monday to Sunday, with the days before and after the block faint)
 - Pearls: teaching points caught on the wards, searchable, sent on as a text file to become Anki cards (`docs/PEARLS.md`)
 - Plan: Up next (the next chapters in book order, with the night each starts), the whole book (with the month each chapter comes up), the finish date with a pages-a-night switch (2 to 5, each with its date), question scores (with the month each set comes up) and the bank, and pausing
 
@@ -128,7 +134,8 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 | `coach.js` | block calendar and weekly plan math (pure) |
 | `call.js` | call schedule from a per-block `.ics`, the Call card |
 | `study.js`, `study-view.js` | reading plan math, the Study tab |
-| `studyq.js` | encrypted pre-reading questions |
+| `studyq.js` | encrypted study questions |
+| `quiz.js`, `quiz-view.js` | tonight in steps, which questions to ask, the quiz full screen, the finish screen, the five on a night off (full app only) |
 | `scope*.js` | Endo: dictation reader, charts, PDF and CSV |
 | `guides*.js` | Guides tab and the biopsy protocol |
 | `pearls.js`, `pearls-view.js` | Pearls: catching, the Pearls page, the file sent on |
