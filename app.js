@@ -195,13 +195,26 @@ const Store = {
     this.state.study.pauses.push(skip ? {a, b, skip: true} : {a, b});
     this.state.study.pauses.sort((x, y) => x.a < y.a ? -1 : x.a > y.a ? 1 : 0); this.save(); },
   removePause(i) { this.state.study.pauses.splice(i, 1); this.save(); },
-  // A question marked right (true) or missed (false); null clears the mark.
-  // got: the marks won on a question worth several (ok only with all of them).
+  // A question marked right (true) or missed (false); null takes its newest mark
+  // away. The first mark stays in qa: one made on a later day joins qr, which
+  // keeps the last six. got: the marks won on a question worth several (ok only
+  // with all of them).
   setQMark(id, ok, got) {
-    if (ok === null) delete this.state.study.qa[id];
-    else this.state.study.qa[id] = {ok: !!ok, d: fmtDate(getToday()),
-      ...(typeof got === "number" && got >= 0 && Number.isInteger(got * 2) ? {got} : {})};
+    const s = this.state.study, day = fmtDate(getToday()), again = (s.qr || {})[id] || [];
+    const mk = {ok: !!ok, d: day, ...(typeof got === "number" && got >= 0 && Number.isInteger(got * 2) ? {got} : {})};
+    let list = null;
+    if (ok === null) { if (again.length) list = again.slice(0, -1); else delete s.qa[id]; }
+    else if (s.qa[id] && s.qa[id].d < day) list = again.filter(m => m.d !== day).concat(mk).slice(-6);
+    else s.qa[id] = mk;
+    if (list && list.length) (s.qr ||= {})[id] = list;
+    else if (list) { delete s.qr[id]; if (!Object.keys(s.qr).length) delete s.qr; }
     this.save(); },
+  // Today's quick questions (quiz.js), once started.
+  setFive(ids) { this.state.study.five = {d: fmtDate(getToday()), ids}; this.save(); },
+  // Tonight's Anki step: opened (false), done (true), or neither (null).
+  setAnki(done) { if (done === null) delete this.state.study.anki; else this.state.study.anki = {d: fmtDate(getToday()), done: !!done}; this.save(); },
+  // Tonight's reading stopped partway, or not.
+  setStop(on) { if (on) this.state.study.stop = fmtDate(getToday()); else delete this.state.study.stop; this.save(); },
   studySnapshot() { return JSON.parse(JSON.stringify(this.state.study)); },
   restoreStudy(snap) { this.state.study = snap; this.save(); },
   // Scope log: cases, the staff roster (names live only here and in backups), learned words.

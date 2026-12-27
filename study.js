@@ -268,7 +268,7 @@ const studyBlank = () => ({log: {}, q: {}, pauses: []});
 // them is dropped. short: nights picked short (true) or full (false); qr: the
 // marks of questions asked again on later days, oldest first (the first mark
 // stays in qa); five: the quick questions started that day; anki: that day's
-// Anki step, opened or ticked.
+// Anki step, opened or ticked; stop: the day the reading was stopped partway.
 function studyExtras(sd) {
   const out = {}, obj = v => v && typeof v === "object" && !Array.isArray(v) ? v : {}, isDay = d => typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d);
   const keep = (k, from, good) => {
@@ -284,6 +284,14 @@ function studyExtras(sd) {
   });
   if (isDay(obj(s.five).d) && Array.isArray(s.five.ids) && s.five.ids.length) out.five = {d: s.five.d, ids: s.five.ids.filter(x => typeof x === "string")};
   if (isDay(obj(s.anki).d)) out.anki = {d: s.anki.d, done: !!s.anki.done};
+  if (isDay(s.stop)) out.stop = s.stop;
+  return out;
+}
+// Each question's newest mark: from the last time it was asked again, else the
+// first. It's the one that says whether a question is missed.
+function studyQMarks(st) {
+  const s = st || studyBlank(), out = {...s.qa};
+  for (const id in s.qr || {}) if (s.qr[id].length) out[id] = s.qr[id][s.qr[id].length - 1];
   return out;
 }
 // How far through the run you were at the end of the last day before `day`.
@@ -347,6 +355,12 @@ function studyIsShort(day, st, stretches) {
 // A night's pages, short or full. A short night is a page, wherever a chapter ends.
 const studyNightShare = (cursor, per, short) => !short ? studyShare(cursor, per) :
   cursor >= studySeq().total ? null : {from: cursor, to: cursor + 1};
+// Tonight's pages, from the bookmark as the day began (c0). Stopped partway
+// ("Stopped somewhere else" on fewer pages), they end where the reading did.
+function studyTonightShare(day, s, stretches, per, c0, now) {
+  const short = studyIsShort(day, s, stretches), sh = studyNightShare(c0, per, short);
+  return {from: c0, to: s.stop === fmtDate(day) && now > c0 && now < sh.to ? now : sh.to, short};
+}
 // The first reading night after `day`, within the next 60 days, or null.
 function studyNextNight(day, stretches, pauses) {
   for (let k = 1; k <= 60; k++) {
@@ -365,8 +379,7 @@ function studyTonight(day, st, stretches) {
     from: c0, to: c0, n: 0, short: false, done: false, partial: false, keep: null, next: null};
   if (now >= S.total) { out.kind = "complete"; out.done = true; return out; }
   if (kind === "read") {
-    out.short = studyIsShort(day, s, stretches);
-    const sh = studyNightShare(c0, per, out.short);
+    const sh = studyTonightShare(day, s, stretches, per, c0, now);
     Object.assign(out, sh, {n: sh.to - sh.from});
     out.done = now >= sh.to;
     out.partial = now > sh.from && now < sh.to;
@@ -397,7 +410,7 @@ function studyAhead(day, st, stretches, opts = {}) {
   if (now >= S.total) return out;
   let c = now;
   if (studyNightKind(today, stretches, s.pauses) === "read") {
-    const c0 = Math.min(studyCursorBefore(s.log, today), now), to = studyNightShare(c0, per, studyIsShort(today, s, stretches)).to;
+    const c0 = Math.min(studyCursorBefore(s.log, today), now), to = studyTonightShare(today, s, stretches, per, c0, now).to;
     if (now < to) { out.push({day: today, from: c0, to}); c = to; }
   }
   const hz = opts.thin ? studyCallHorizon(stretches) : null, until = opts.until ? fmtDate(opts.until) : null;
