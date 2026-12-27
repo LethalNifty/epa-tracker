@@ -49,6 +49,10 @@ until the user has tried part A.
 - **Anki is the user's own tick.** GI Hub can open Anki (`anki://`) but can't see the reviews. If the link
   does nothing, a line says to open Anki from the Home Screen. "Already done" ticks it without opening
   Anki. Nothing waits for it: the finish screen comes after the quiz, and Anki is its next button.
+- **Parts on their own lines.** Most of the real questions have parts, (a) up to (f). Each gets a line with its
+  letter in front, full screen and in the list, and the answer's lines follow the same order, those with no
+  letter last. Split when shown (`studyqParts`, `studyqPoints`), never in the file. A letter out of turn, as in
+  "For (a), which came first?", stays in its sentence.
 - **One tap, one mark.** For a third of a second after the answer or the next question comes up, taps on it
   do nothing, so a double tap can't mark a question that hasn't been read.
 - **Not in the fellows' version.** The quiz files and all the new styles are left out of their build.
@@ -58,6 +62,7 @@ until the user has tried part A.
 | File | What |
 |---|---|
 | `study.js` | short nights, the run of missed nights, cleaning the new fields |
+| `studyq.js` | a question's parts, and its answer in the same order |
 | `quiz.js` (full app only) | which questions: tonight's, the five; marks and the newest mark; reading back what was saved |
 | `quiz-view.js` (full app only) | tonight as steps, the switch, the week row, the rows under it, the five's card, the quiz full screen, the finish screen, taps |
 | `study-view.js` | the page around them, the stop you're on, the quiz as a list, the night off with nothing to ask, Week's card |
