@@ -69,11 +69,22 @@ function noteAsk(w) {
   if (!w.rows.length) return {title: "This week's EPAs are covered", body: `Nothing still due for block ${w.block}, week ${w.week}. Log anything extra you get.`, tag, url};
   return {title: "Ask for your EPAs today", body: `Last day of block ${w.block}, week ${w.week}. Still due: ${noteDue(w)}.`, tag, url};
 }
-// 20:00 on a reading night: tonight's Mayo pages, or that they're done.
+// 20:00 on a reading night: a question from pages already read, then tonight's
+// Mayo pages, or that they're done. With no question to ask, just the pages.
 // The brief carries tonight and the next 13 days, written out by study.js.
 const notePp = n => (n.n === 1 ? "p. " : "pp. ") + n.pp;
 const NOTE_STUDY_GENERIC = {title: "Tonight's reading", body: "Open GI Hub for tonight's pages.", tag: "gi-study", url: "./#study"};
-function noteStudy(brief, now) {
+// The question it asks: the first of the brief's (quizQuick, the best first)
+// whose day has come, and that no reminder asked in the past week. One a day: a
+// second reminder that day asks the same one, or nothing once it's answered.
+// asked: {question: the day a reminder last asked it}, kept by the service worker.
+const NOTE_AGAIN = 7;
+function noteQuick(list, now, asked) {
+  const day = noteDay(now), since = noteDay(now - (NOTE_AGAIN - 1) * 864e5), had = asked || {}, open = (list || []).filter(x => x.d < day);
+  const today = Object.keys(had).find(id => had[id] === day);
+  return open.find(x => today ? x.id === today : !(had[x.id] >= since)) || null;
+}
+function noteStudy(brief, now, asked) {
   const nights = brief && brief.study && brief.study.nights || [];
   const day = new Date(now), key = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
   const i = nights.findIndex(x => x.d === key), n = nights[i];
@@ -82,6 +93,8 @@ function noteStudy(brief, now) {
   const nx = nights.slice(i + 1).find(x => x.kind === "read" && x.pp);
   const next = nx ? `Next: ${NOTE_DAYS[new Date(nx.d).getDay()]}, ${notePp(nx)}.` : "";
   if (n.kind === "complete") return {title: "Mayo pass 1 is read", body: "All the pages are done. Questions next.", tag, url};
+  const ask = n.kind === "read" && (n.done || n.pp) ? noteQuick(brief.study.quick, now, asked) : null;
+  if (ask) return {title: "Quick one, " + (n.done ? "reading's done" : `then ${n.book ? n.book + " " : ""}${notePp(n)}`), body: ask.t, tag, url, ask: ask.id};
   if (n.kind === "read" && n.done) return {title: "Reading done for tonight", body: next || "Nothing more tonight.", tag, url};
   if (n.kind === "read" && n.pp) return {title: `Tonight: ${n.book ? n.book + " " : ""}${notePp(n)}`,
     body: `${n.what}. ${n.n} page${n.n === 1 ? "" : "s"}` + (n.qn ? `, then ${n.qn} question${n.qn === 1 ? "" : "s"}.` : "."), tag, url};
@@ -205,18 +218,18 @@ function noteAdded(msg, brief) {
     words.join(". ") + (more ? `, and ${more} more` : "") + ".", rest, fin);
 }
 // msg: {kind: "week" | "ask" | "call" | "study" | "pearls" | "ev" | "eve" | "todo" | "added" | "test", t, s?, d?, id?, w?, q?, r?, gone?, say?, lines?, more?, fin?, ev?};
-// brief: what the app saved, or null.
-function noticeFor(msg, brief, now) {
+// brief: what the app saved, or null. asked: see noteQuick.
+function noticeFor(msg, brief, now, asked) {
   const kind = msg && msg.kind, b = brief && brief.v === 1 ? brief : null;
   if (kind === "test")
     return {title: "GI Hub reminders are on", body: "Mondays at 08:00: the week's EPAs. Wednesdays at 08:00: what's still due, to ask for. " +
-      "An hour before each call: who's on at each site. 20:00 on reading nights: tonight's pages. Sundays at 17:00: pearls to send. " +
+      "An hour before each call: who's on at each site. 20:00 on reading nights: a quick question, then tonight's pages. Sundays at 17:00: pearls to send. " +
       "Events: 19:00 the evening before and 30 minutes before, or the alerts you pick.", tag: "gi-test", url: "./"};
   if (kind === "ev") return noteEv(msg, b, now);
   if (kind === "eve") return noteEve(msg, b, now);
   if (kind === "todo") return noteTodo(msg, b);
   if (kind === "added") return noteAdded(msg, b);
-  if (kind === "study") return b ? noteStudy(b, now) : NOTE_STUDY_GENERIC;
+  if (kind === "study") return b ? noteStudy(b, now, asked) : NOTE_STUDY_GENERIC;
   if (kind === "pearls") return b ? notePearls(b, now) : NOTE_PEARLS_GENERIC;
   if (kind === "call") {
     const list = b ? b.call || [] : [];

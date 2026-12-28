@@ -2,8 +2,8 @@
 // GI Hub reminders on this phone: whether push notifications can work here,
 // what Week and Settings show about them, and the brief the service worker
 // reads to write each notification: this week's EPAs, the shifts to come and
-// who's on, the events to come. The brief stays on the phone, in Cache
-// Storage. Joining the reminder sender (tools/agenda) and the plan it is given
+// who's on, the events to come, and the questions the 20:00 reminder can ask.
+// The brief stays on the phone, in Cache Storage. Joining the reminder sender (tools/agenda) and the plan it is given
 // (alertsConnect, alertPlan) are the full app's own, loaded after this file; the
 // fellows' build has neither, so reminders never show there.
 // Loaded after notify.js and before app.js; the views use app.js helpers when
@@ -14,6 +14,9 @@ const REMIND_CACHE = "gi-brief";
 let remindSub = null, remindLast = null, remindErr = null, remindReady = false, remindBriefKey = "";
 // When GI Hub was last on screen: the icon badge counts only forms that passed 14 days since.
 let remindSeenAt = 0;
+// The 20:00 reminder's questions as last saved, for the moment before they're
+// unlocked, when a new list can't be made yet.
+let remindQuick = [];
 
 const RemindStore = {
   state: {dismissed: false},
@@ -55,6 +58,7 @@ async function remindInit() {
   RemindStore.load();
   if (remindSupport() !== "ok") { remindReady = true; return; }
   const before = remindReady ? remindState() : null;
+  if (StudyQ.status === "idle") { const b = await remindRead("__gi-brief.json"); remindQuick = (b && b.study && b.study.quick) || []; }
   try {
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription();
@@ -64,6 +68,16 @@ async function remindInit() {
   if (remindSub) await alertsCheck();
   remindReady = true;
   if (remindState() !== before && (route.page === "week" || setSheet)) quietRedraw(true);
+}
+
+// A tapped reminder's question, as the service worker noted it (an iPhone can open
+// GI Hub without saying what was tapped): which one, if that was in the last two
+// minutes. The note is read once.
+async function remindTap() {
+  const tap = await remindRead("__gi-tap.json");
+  if (!tap) return null;
+  try { await (await caches.open(REMIND_CACHE)).delete("__gi-tap.json"); } catch (e) {}
+  return callNow() - tap.at < 2 * 60000 ? tap.ask : null;
 }
 
 // ---- The brief the service worker reads -----------------------------------------
@@ -86,7 +100,9 @@ function remindBrief(now) {
     const qn = n.to > n.from && typeof quizTonight === "function" ? quizTonight({day: new Date(n.d), from: n.from, to: n.to, short: n.short}, Store.state.study).length : 0;
     return qn ? {...n, qn} : n;
   });
-  const study = {nights, weeks: studyReadWeeks(day, Store.state.study, str)};
+  // What the 20:00 reminder can ask (full app only): the questions, never an answer.
+  const quick = typeof quizQuick !== "function" ? [] : StudyQ.status === "idle" ? remindQuick : quizQuick(Store.state.study);
+  const study = {nights, weeks: studyReadWeeks(day, Store.state.study, str), quick};
   // How many pearls wait to be sent: never their words or who said them.
   const pearls = {unsent: Store.state.pearls.filter(p => !p.sent).length};
   // Events with an alert, for their notifications (alertOccurrences), and every
@@ -131,7 +147,7 @@ function remindNext(now) {
 const REMIND_WHAT = `<ul class="rlist"><li><span class="mono">Mon 08:00</span><span>The week's EPAs, and any call coming up</span></li>` +
   `<li><span class="mono">Wed 08:00</span><span>What's still due, so you can ask today</span></li>` +
   `<li><span class="mono">1 h before call</span><span>Who's on at HSC and St. Boniface</span></li>` +
-  `<li><span class="mono">20:00</span><span>Tonight's Mayo pages, on reading nights</span></li>` +
+  `<li><span class="mono">20:00</span><span>A quick question, then tonight's Mayo pages, on reading nights</span></li>` +
   `<li><span class="mono">Sun 17:00</span><span>Pearls to send, before Sunday's cards</span></li>` +
   `<li><span class="mono">Events</span><span>19:00 the evening before and 30 minutes before, or the alerts you pick</span></li></ul>`;
 // Week: a row that opens Settings while reminders are off ("Not now" hides it

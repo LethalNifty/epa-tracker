@@ -1,7 +1,7 @@
 "use strict";
 // GI Hub quiz (full app only): which questions to ask tonight, the one on a
-// short night, the five quick ones on a night off, the marks you gave, and
-// whether the phone has them. quiz-view.js draws it.
+// short night, the five quick ones on a night off, those the 20:00 reminder can
+// ask, the marks you gave, and whether the phone has them. quiz-view.js draws it.
 // Loaded after studyq.js; uses app.js (Store, KEY) when it runs.
 
 const QUIZ_FIVE = 5, QUIZ_MISSED = 3;
@@ -73,6 +73,37 @@ function quizMix(qs, s, day) {
       r.weeks = r.weeks === undefined ? w : Math.min(r.weeks, w); }
   }
   return ["missed", "old", "new"].map(k => rows[k]).filter(Boolean);
+}
+
+// ---- The 20:00 reminder's question ------------------------------------------------------
+// A question as a lock screen shows it: iPhone gives a reminder four lines, of
+// about 44 letters here. All of it when that fits, each part on its own line;
+// else how it starts, part (a) and how many more there are, for GI Hub to show
+// on a tap. Null when even that is too long to read there.
+const QUIZ_LINE = 44, QUIZ_LINES = 4, QUIZ_QUICK = 14;
+function quizLockText(q) {
+  const {stem, parts} = studyqParts(q), more = parts.length - 1, plus = `+ ${more} more part${more === 1 ? "" : "s"}`;
+  const a = parts.length ? "(a) " + parts[0].t.replace(/[\s,;]+(and|or)?$/, "") : "";
+  // A start that its parts finish ("Name (a) the test") keeps part (a) on its line.
+  const ways = parts.length ? [[stem, ...parts.map(x => `(${x.k}) ${x.t}`)], /[.?!:]$/.test(stem) ? [stem, a, plus] : [`${stem} ${a}`.trim(), plus], [`${stem} ${a} (${plus})`]] : [[stem]];
+  const fits = w => w.reduce((n, s) => n + Math.ceil(s.length / QUIZ_LINE), 0) <= QUIZ_LINES, w = ways.find(fits);
+  return w ? w.filter(Boolean).join("\n").trim() : null;
+}
+// What the reminder can ask, the best first, two weeks of them: on pages
+// already read, those missed or not answered yet before those got right, the
+// latest pages first. d: the last day it was read or answered; it can be asked
+// from the day after, so a list written tonight is right tomorrow too. t: its
+// words on the lock screen; q: all of it, for the moment after a tap. The phone
+// picks one when the reminder comes (noteQuick in notify.js). No answers go with
+// them, so none can show there.
+function quizQuick(s) {
+  const marks = studyQMarks(s), days = Object.keys(s.log || {}).sort(), out = [];
+  for (const x of StudyQ.list) {
+    const on = days.find(d => s.log[d] > x.i), t = on && x.i < studyCursorNow(s.log) ? quizLockText(x.q) : null, mk = marks[x.id];
+    if (t) out.push({x, t, on, ok: !!mk && mk.ok, lost: mk ? quizLost(x, mk) : 0, d: mk && mk.d > on ? mk.d : on});
+  }
+  return out.sort((a, b) => a.ok - b.ok || (a.on < b.on ? 1 : a.on > b.on ? -1 : 0) || b.lost - a.lost || a.x.i - b.x.i).slice(0, QUIZ_QUICK)
+    .map(({x, t, d}) => ({id: x.id, item: x.item, page: x.page, ...(x.marks ? {marks: x.marks} : {}), q: x.q, t, d}));
 }
 
 // ---- What you got, and what was saved --------------------------------------------------

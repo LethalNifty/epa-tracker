@@ -79,7 +79,8 @@ async function studyqFetch() {
   } catch (e) { return null; }
 }
 // Checks for the file and opens it with the saved password, then redraws
-// the screens that show questions.
+// the screens that show questions, and tells what waits for them: a question
+// tapped on a reminder (quizReady) and the reminder's own list (remind.js).
 async function studyqInit() {
   StudyQ.load();
   const before = StudyQ.status + StudyQ.list.length;
@@ -87,8 +88,10 @@ async function studyqInit() {
   if (!studyqEnc) StudyQ.status = "none";
   else if (!StudyQ.pw) StudyQ.status = "locked";
   else await studyqOpen(studyqEnc, StudyQ.pw);
-  if (StudyQ.status + StudyQ.list.length !== before && typeof route !== "undefined" &&
-      (route.page === "study" || route.page === "week")) quietRedraw();
+  if (StudyQ.status + StudyQ.list.length === before || typeof route === "undefined") return;
+  if (route.page === "study" || route.page === "week") quietRedraw();
+  if (typeof quizReady === "function") quizReady();
+  remindAfterRender();
 }
 async function studyqUnlock(pw) {
   pw = String(pw || "").trim();

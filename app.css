@@ -2800,7 +2800,7 @@ button.chip.on { padding-right: 12px; }
 .qztrack { height: 8px; border-radius: 4px; background: var(--wall-3); overflow: hidden; }
 .qztrack i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #ffb35c, var(--flu)); }
 .qzof { color: var(--dim); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.qzgrow { grid-column: 2 / 4; }
+.qzgrow { grid-column: 2 / 4; text-align: center; }
 .qzscroll { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 18px 20px 24px;
   -webkit-mask-image: linear-gradient(180deg, transparent, #000 14px, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(180deg, transparent, #000 14px, #000 calc(100% - 26px), transparent); }
 .qzin.turn { animation: qzTurn .26s var(--ease) both; }
@@ -2831,6 +2831,7 @@ button.chip.on { padding-right: 12px; }
 .qza.s3 .ic, .qza.s2 .ic { width: 18px; height: 18px; margin-top: .18em; }
 .qzfoot { flex: none; padding: 10px 20px calc(18px + env(safe-area-inset-bottom)); }
 .qzfoot .btn { min-height: 60px; border-radius: 18px; font-size: 17.5px; }
+.qzfoot .btn:disabled { opacity: .55; }
 .qzfoot .btn + .btn { min-height: 54px; margin-top: 10px; font-weight: 500; }
 .qzfoot .qznote + .btn { min-height: 54px; margin-top: 10px; }
 .qztwo { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

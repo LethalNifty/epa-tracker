@@ -62,11 +62,17 @@ self.addEventListener("push", e => {
   let msg = {};
   try { msg = e.data ? e.data.json() : {}; } catch (err) {}
   e.waitUntil((async () => {
-    let brief = null;
+    let brief = null, asked = null;
     try { const r = await (await caches.open(BRIEF)).match("__gi-brief.json"); brief = r ? await r.json() : null; } catch (err) {}
-    const n = noticeFor(msg, brief, Date.now());
+    try { const r = await (await caches.open(BRIEF)).match("__gi-quick.json"); asked = r ? await r.json() : null; } catch (err) {}
+    const n = noticeFor(msg, brief, Date.now(), asked);
+    // The question it asks, kept two weeks, so the next reminder asks another (noteQuick).
+    if (n.ask) try {
+      const old = noteDay(Date.now() - 14 * 864e5), kept = Object.entries(asked || {}).filter(x => x[1] > old);
+      await (await caches.open(BRIEF)).put("__gi-quick.json", new Response(JSON.stringify({...Object.fromEntries(kept), [n.ask]: noteDay(Date.now())})));
+    } catch (err) {}
     try { await (await caches.open(BRIEF)).put("__gi-push.json", new Response(JSON.stringify({at: Date.now(), kind: msg.kind || null}))); } catch (err) {}
-    await self.registration.showNotification(n.title, {body: n.body, tag: n.tag, data: {url: n.url}, icon: "icon-192.png"});
+    await self.registration.showNotification(n.title, {body: n.body, tag: n.tag, data: n.ask ? {url: n.url, ask: n.ask} : {url: n.url}, icon: "icon-192.png"});
     // Claude filed something: an open GI Hub picks it up now.
     if (msg.kind === "added")
       try { for (const w of await self.clients.matchAll({type: "window", includeUncontrolled: true})) w.postMessage({tell: 1}); } catch (err) {}
@@ -76,14 +82,17 @@ self.addEventListener("push", e => {
 });
 self.addEventListener("notificationclick", e => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || "./", self.registration.scope).href;
-  e.waitUntil(self.clients.matchAll({type: "window", includeUncontrolled: true}).then(list => {
+  const data = e.notification.data || {}, url = new URL(data.url || "./", self.registration.scope).href;
+  // The question it asked is noted for a GI Hub that was closed (remindTap): an
+  // iPhone can open the app without the link's page.
+  const noted = !data.ask ? null : caches.open(BRIEF).then(c => c.put("__gi-tap.json", new Response(JSON.stringify({ask: data.ask, at: Date.now()})))).catch(() => {});
+  e.waitUntil(Promise.all([noted, self.clients.matchAll({type: "window", includeUncontrolled: true}).then(list => {
     const w = list[0];
     if (w) {
       const go = ["call", "study", "pearls", "agenda"].find(p => url.includes("#" + p));
-      if (go) w.postMessage({go});
+      if (go) w.postMessage(data.ask ? {go, ask: data.ask} : {go});
       return w.focus();
     }
     return self.clients.openWindow(url);
-  }));
+  })]));
 });

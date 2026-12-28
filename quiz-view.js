@@ -1,13 +1,15 @@
 "use strict";
 // GI Hub quiz screens (full app only): tonight in steps on the Study tab, the
-// quiz one question at a time, the finish screen that says what was saved, and
-// the five quick questions on a night off. quiz.js decides what is asked.
+// quiz one question at a time, the finish screen that says what was saved, the
+// five quick questions on a night off, and the one a 20:00 reminder asked.
+// quiz.js decides what is asked.
 // Loaded after study-view.js; uses its helpers and app.js's when it runs.
 
-// The quiz or the finish, full screen: kind "night" or "five", the questions
-// (ids), where it is (at; fin: the finish), those marked since it opened, and
-// the study data from before Done, for its Undo.
+// The quiz or the finish, full screen: kind "night", "five" or "one" (a
+// reminder's), the questions (ids), where it is (at; fin: the finish), those
+// marked since it opened, and the study data from before Done, for its Undo.
 let quizUp = null, quizTurned = 0;
+let quizWant = null;   // a reminder's question tapped, with nothing to show until they're unlocked
 // Anki's link was tapped (when), and GI Hub is still on screen a while after.
 let quizAnkiAt = 0, quizAnkiStuck = false;
 const quizFolds = new Set();   // rows opened under the steps
@@ -156,28 +158,28 @@ const quizShell = (u, label, bar, body, foot) => `<section class="qzup${u.fresh 
   (u.marked.length || (u.fin && u.before) ? `<button class="iconbtn" data-action="quizundo" aria-label="Undo">${ic("undo")}</button>` : `<span class="qzgap"></span>`) + `</div>` +
   `<div class="qzscroll"><div class="qzin${u.turn ? " turn" : ""}">${body}</div></div><div class="qzfoot">${foot}</div></section>`;
 function quizAskHTML(u) {
-  const x = quizById(u.ids[u.at]), n = u.ids.length, it = STUDY_BY_ID[x.item], of = x.marks || 1, m = of > 1;
+  const x = u.held || quizById(u.ids[u.at]), one = u.kind === "one", label = one ? "Quick question" : "Quiz", n = u.ids.length, it = STUDY_BY_ID[x.item], of = x.marks || 1, m = of > 1;
   // Long ones get smaller type. The answer coming up steps it down once more,
   // unless there's plenty of room for both.
-  const len = x.q.length, alen = x.a.join("").length, qs = +quizFit(len, [90, 160, 260])[1] + (u.shown && len + alen > 240 ? 1 : 0);
-  const bar = `<span class="qztrack"><i style="width:${Math.round((u.at + (u.shown ? .5 : 0)) / n * 100)}%"></i></span><span class="qzof">${u.at + 1} of ${n}</span>`;
+  const len = x.q.length, alen = u.held ? 0 : x.a.join("").length, qs = +quizFit(len, [90, 160, 260])[1] + (u.shown && len + alen > 240 ? 1 : 0);
+  const bar = one ? `<span class="qzof qzgrow">${label}</span>` : `<span class="qztrack"><i style="width:${Math.round((u.at + (u.shown ? .5 : 0)) / n * 100)}%"></i></span><span class="qzof">${u.at + 1} of ${n}</span>`;
   let body = u.before && !u.marked.length && !u.shown ? `<p class="qzsaved">${ic("check")}<span>Saved through ${studyThrough(studyCursorNow(Store.state.study.log))}</span>` +
     `<button class="textbtn" data-action="quizunread">Undo</button></p>` : "";
   body += `<p class="qztag mono">${esc(studyTitle(it))}</p><div class="qzq s${qs}">${studyqHTML(x.q, "h2")}</div>` +
     `<p class="qzmeta">${x.marks ? `${x.marks} mark${x.marks === 1 ? "" : "s"}` : ""}</p>`;
-  if (!u.shown) return quizShell(u, "Quiz", bar, body, `<button class="btn flu" data-action="quizshow">Show answer</button>`);
+  if (!u.shown || u.held) return quizShell(u, label, bar, body, `<button class="btn flu" data-action="quizshow"${u.shown ? " disabled" : ""}>${u.shown ? "Opening the answer…" : "Show answer"}</button>`);
   body += `<ul class="qza ${quizFit(alen, [160, 420])}">${studyqPoints(x).map(a => `<li>${ic("check")}<span>${esc(a)}</span></li>`).join("")}</ul><p class="qzmeta">${studyBook(it)} p. ${x.page}</p>`;
   const b = (ok, cls, icon, label) => `<button class="${cls}" data-action="quizmark" data-id="${esc(x.id)}" data-ok="${ok}">${ic(icon)}${label}</button>`;
   const part = !m ? "" : `<div class="qzparts"><p><span>Or part marks</span><span>of ${of}</span></p><div>` + studyMarkSteps(of).slice(1, -1).map(g =>
     `<button class="qzpart" data-action="quizmark" data-id="${esc(x.id)}" data-got="${g}" aria-label="${g} of ${of} marks">${g}</button>`).join("") + `</div></div>`;
-  return quizShell(u, "Quiz", bar, body, `${part}<div class="qztwo">${b(0, "no", "x", "Missed")}${b(1, "yes", "check", "Got it")}</div>`);
+  return quizShell(u, label, bar, body, `${part}<div class="qztwo">${b(0, "no", "x", "Missed")}${b(1, "yes", "check", "Got it")}</div>`);
 }
 
 // ---- Full screen: the finish -------------------------------------------------------------------------
 // What the phone kept (read back from its storage), what's worth another look,
 // and what's next. It stays until it's closed.
 function quizFinHTML(u) {
-  const st = studyState(), {t, s, today, str} = st, five = u.kind === "five", qs = u.ids.map(quizById).filter(Boolean), sc = quizScore(qs, s);
+  const st = studyState(), {t, s, today, str} = st, five = u.kind !== "night", qs = u.ids.map(quizById).filter(Boolean), sc = quizScore(qs, s);
   const kept = quizSaved(u.ids), good = kept.pages && !kept.lost.length, left = qs.length - sc.n, step = five ? null : (quizSteps(st) || {list: []}).list.find(x => x.k === "anki");
   const li = (bad, b, em, act) => { const body = `${ic(bad ? "alert" : "check")}<span><b>${b}</b><em>${em}</em></span>`;
     return `<li${bad ? ` class="bad"` : ""}>${act && !bad ? `<button data-action="${act}">${body}${ic("chev", "chev")}</button>` : body}</li>`; };
@@ -235,6 +237,46 @@ function quizRead(c) {
   studyMove(c);
   if (!quizOpenNight(before)) showToast(`Saved through ${studyThrough(c)}`, () => Store.restoreStudy(before));
 }
+// ---- The question a reminder asked ----
+// Tapped, it opens over Study by itself: one question, then tonight's pages. A
+// GI Hub that was closed is still unlocking the questions, so it shows as the
+// reminder had it (held), and the answer comes once they're open.
+const quizOne = (id, held) => ({kind: "one", ids: [id], at: 0, from: Infinity, before: null, day: getToday(), marked: [], fresh: true, y: 0, held: held || null});
+const quizIsUp = id => !!quizUp && quizUp.kind === "one" && quizUp.ids[0] === id;
+async function quizTapped(id) {
+  const b = StudyQ.status === "idle" ? await remindRead("__gi-brief.json") : null, held = ((b && b.study && b.study.quick) || []).find(x => x.id === id);
+  if (quizIsUp(id)) return;
+  if (StudyQ.status === "idle" && !held) { quizWant = id; return; }
+  if (StudyQ.status !== "idle" && !quizById(id)) showToast("That question couldn't be opened");
+  else quizUp = quizOne(id, StudyQ.status === "idle" ? held : null);
+  route.keepScroll = true; render();
+}
+// The questions are unlocked, or can't be: one waiting for them gets its answer, or gives way to Study.
+function quizReady() {
+  const id = quizUp && quizUp.held ? quizUp.ids[0] : quizWant;
+  quizWant = null;
+  if (!id) return;
+  if (!quizIsUp(id) || !quizById(id)) { quizUp = null; quizTapped(id); return; }
+  quizUp.held = null; route.keepScroll = true; render();
+}
+// GI Hub opened, or came back: a tapped question it was told of only by the note,
+// unless it has been answered since.
+async function quizTapCheck() {
+  const id = await remindTap(), mk = id && studyQMarks(Store.state.study)[id];
+  if (!id || quizIsUp(id) || (mk && mk.d >= fmtDate(getToday()))) return;
+  if (route.page !== "study" || anySheet()) appOpenFromLink("study");
+  await quizTapped(id);
+}
+// Marked: what was saved, in a line, and Study is there with tonight's pages. Undo
+// brings the question back, its answer up. If the phone didn't keep the mark, the
+// finish says so.
+function quizOneDone(x, before) {
+  if (quizSaved([x.id]).lost.length) { quizSeek(); return; }
+  const mk = studyQMarks(Store.state.study)[x.id], got = studyGot(mk, x);
+  quizClose();
+  showToast("Saved: " + (mk.ok ? "got it" : got ? `${got} of ${x.marks} marks` : "missed"),
+    () => { Store.restoreStudy(before); quizUp = Object.assign(quizOne(x.id), {shown: true}); });
+}
 // Closed: Study again, from the top, where the next step is.
 function quizClose() { if (quizUp && route.page === "study") route.restoreY = 0; quizUp = null; }
 function quizDispatch(act, d) {
@@ -272,10 +314,10 @@ function quizDispatch(act, d) {
   else if (act === "quizmark") {
     const x = quizById(u.ids[u.at]);
     if (!x || u.fin || d.id !== x.id) return false;
-    const of = x.marks || 1, got = d.got !== undefined ? Math.max(0, Math.min(of, Math.round((parseFloat(d.got) || 0) * 2) / 2)) : d.ok === "1" ? of : 0;
+    const before = u.kind === "one" ? Store.studySnapshot() : null, of = x.marks || 1, got = d.got !== undefined ? Math.max(0, Math.min(of, Math.round((parseFloat(d.got) || 0) * 2) / 2)) : d.ok === "1" ? of : 0;
     if (of > 1) Store.setQMark(x.id, got === of, got); else Store.setQMark(x.id, got === of);
     u.marked.push(x.id);
-    quizSeek();
+    if (before) quizOneDone(x, before); else quizSeek();
   }
   else if (act === "quizundo" && u.marked.length) {
     const id = u.marked.pop();
@@ -309,5 +351,5 @@ function quizAfterRender() {
     if (a && a.offsetTop + a.offsetHeight > box.clientHeight) box.scrollTo({top: Math.min(a.offsetTop - 14, a.offsetTop + a.offsetHeight + 40 - box.clientHeight), behavior: "smooth"});
     else if (u.y) box.scrollTop = u.y;
   }
-  u.seen = u.shown; u.fresh = false; u.turn = false;
+  u.seen = u.shown && !u.held; u.fresh = false; u.turn = false;
 }
