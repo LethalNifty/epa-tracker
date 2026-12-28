@@ -89,7 +89,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 - Monday 8 AM: the week's EPAs, call in the next seven days, and last week's reading (Monday to Sunday)
 - Wednesday 8 AM: what's still due
 - an hour before call: who's on
-- 8 PM on reading nights: tonight's pages
+- 8 PM on reading nights: a question from the last pages read (full app only, the missed ones first, one a day), then tonight's pages; a tap opens it, then its answer, which is never on the lock screen
 - Sunday 5 PM: pearls still to send (or a nudge to catch this week's)
 - events: 7 PM the evening before and 30 minutes before, or the alerts you picked (each its own notification, saying how far off it is)
 - Settings turns them on in one tap (permission, then a test reminder), sends a test, and says when they've stopped reaching the phone
@@ -111,7 +111,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
   - a free Cloudflare Worker (`tools/agenda/`) sends every reminder on the minute, from the list of the next five weeks that the phone works out (`alerts.js`) and uploads when it changes
   - it makes and keeps its own key pair, and holds one phone, the first to connect with its token
   - each push carries only the kind of reminder and the time
-  - the phone writes the words from what it has saved
+  - the phone writes the words from what it has saved, and picks the 8 PM question itself, so no question reaches the sender
 - **Tell GI Hub:**
   - the same Worker keeps an inbox (a Durable Object) for what's said to the shortcut or typed on the +, and for files shared to Add to GI Hub, whose bytes wait in KV until the phone has them (3 days at most), then go
   - two small free models on Cloudflare pick the words out of what's said and the Worker works out the days and times, files it and answers at once; only those words go to the models
@@ -122,7 +122,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 - **Calendar sharing:**
   - in: the shortcut gives the same Worker the names, times and calendars of the iPhone's events; it keeps the last good copy until the phone takes it (3 days at most); the phone keeps it apart from GI Hub's own events, so never in the backup, the alerts or what goes out
   - out: the phone writes a calendar file (`cal-out.js`) and sends it when it changed and once a day; the Worker serves it over https to whoever has the address, of which it keeps only the fingerprint, and forgets it after 30 days without GI Hub
-- **Tests:** about 1,400, using Node's built-in runner with a small vm harness and no DOM (`node --test tools/test/*.test.js`).
+- **Tests:** about 1,500, using Node's built-in runner with a small vm harness and no DOM (`node --test tools/test/*.test.js`).
 
 **File map:**
 
