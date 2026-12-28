@@ -255,9 +255,10 @@ async function quizTapped(id) {
 function quizReady() {
   const id = quizUp && quizUp.held ? quizUp.ids[0] : quizWant;
   quizWant = null;
-  if (!id) return;
+  // None so far: the note can land just after GI Hub opened, so it looks once more.
+  if (!id) { quizTapCheck(); return; }
   if (!quizIsUp(id) || !quizById(id)) { quizUp = null; quizTapped(id); return; }
-  quizUp.held = null; route.keepScroll = true; render();
+  quizUp.held = null; quizTurned = Date.now(); route.keepScroll = true; render();
 }
 // GI Hub opened, or came back: a tapped question it was told of only by the note,
 // unless it has been answered since.

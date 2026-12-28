@@ -1594,11 +1594,11 @@ guidesInit();
 // A new version installs in the background. When it takes over, the app
 // reloads into it straight away if it was just opened, otherwise the next time
 // it comes back, and never in the middle of an entry. A toast says so.
-let updateReady = false;
+let updateReady = false, updateGoing = false;
 const openedAt = Date.now();
 function updateNow() {
   if (!updateReady) return false;
-  updateReady = false;
+  updateReady = false; updateGoing = true;
   try { sessionStorage.setItem("gi-updated", "1"); } catch (e) {}
   location.reload();
   return true;

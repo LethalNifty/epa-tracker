@@ -72,10 +72,11 @@ async function remindInit() {
 
 // A tapped reminder's question, as the service worker noted it (an iPhone can open
 // GI Hub without saying what was tapped): which one, if that was in the last two
-// minutes. The note is read once.
+// minutes. The note is read once, and left for the new version when GI Hub is
+// starting again to update (updateNow).
 async function remindTap() {
   const tap = await remindRead("__gi-tap.json");
-  if (!tap) return null;
+  if (!tap || updateGoing) return null;
   try { await (await caches.open(REMIND_CACHE)).delete("__gi-tap.json"); } catch (e) {}
   return callNow() - tap.at < 2 * 60000 ? tap.ask : null;
 }

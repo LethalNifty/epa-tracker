@@ -286,8 +286,23 @@ test("GI Hub was closed: the question is there at once, and its answer comes whe
   h.click("quizshow");
   assert.match(up(h), /Opening the answer/);
   assert.doesNotMatch(up(h), /data-action="quizmark"/);
+  h.run("quizTurned = 0");
   await unlock();
   assert.match(up(h), /Secret one[\s\S]*data-action="quizmark"/);
+  // A finger still tapping there as the marks come up marks nothing (quizDispatch).
+  assert.ok(h.val("quizTurned") > 0);
+});
+
+test("a new version starting just then gets the note, so the question isn't lost in the restart", async () => {
+  const {h, store} = reopen({ask: "b2", at: at(TUE, 20, 5)}, {hash: ""});
+  h.run("location.reload = () => {}; updateReady = true");
+  const check = h.run("quizTapCheck()");
+  assert.equal(h.val("updateNow()"), true);
+  await check;
+  assert.equal(up(h), null);
+  h.run(`appMessage({go: "study", ask: "b2"})`);
+  await settle();
+  assert.equal(store.has("__gi-tap.json"), true);
 });
 
 test("the link's page doesn't matter: the note opens Study too", async () => {
@@ -296,6 +311,16 @@ test("the link's page doesn't matter: the note opens Study too", async () => {
   await h.run("quizTapCheck()");
   assert.equal(h.val("route.page"), "study");
   assert.match(up(h), /p\. 464/);
+});
+
+test("a note that lands just after GI Hub opened is found when the questions are unlocked", async () => {
+  const {h, store, unlock} = reopen(null, {hash: ""});
+  await h.run("quizTapCheck()");
+  store.set("__gi-tap.json", JSON.stringify({ask: "b2", at: at(TUE, 20, 5)}));
+  await unlock();
+  assert.equal(h.val("route.page"), "study");
+  assert.match(up(h), /p\. 464[\s\S]*Show answer/);
+  assert.equal(store.has("__gi-tap.json"), false);
 });
 
 test("a tap from a while ago opens nothing, and its note goes", async () => {
