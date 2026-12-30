@@ -175,6 +175,13 @@ function quizAskHTML(u) {
   return quizShell(u, label, bar, body, `${part}<div class="qztwo">${b(0, "no", "x", "Missed")}${b(1, "yes", "check", "Got it")}</div>`);
 }
 
+// What a missed question's card is doing. Nothing for one got right, one whose
+// card you cut, or when no PC makes any.
+function quizCardSay(x, s) {
+  const mk = studyQMarks(s)[x.id], k = mk && !mk.ok ? cardsQuiz(x.id) : "no", asks = alertsOn() && !alertsGone && !!(cardsLoad().list || {}).quiz;
+  return k === "in" ? "In Anki" : k === "on" || (!k && asks) ? "Card on its way" : "";
+}
+
 // ---- Full screen: the finish -------------------------------------------------------------------------
 // What the phone kept (read back from its storage), what's worth another look,
 // and what's next. It stays until it's closed.
@@ -193,7 +200,7 @@ function quizFinHTML(u) {
   else rows += li(false, `${five ? "Answers" : "Quiz"} saved`, left ? `${sc.n} of ${qs.length} answered` : quizGotText(sc, qs), "quizall");
   if (!five) rows += quizFinishRow(st, li) + (step && step.done ? li(false, "Anki", "Reviews done") : "");
   const again = sc.missed.slice(0, 3), look = !again.length ? "" : `<button class="card qzagain" data-action="quizall"><b>Worth another look</b>` +
-    again.map(x => `<span><i>${studyBook(STUDY_BY_ID[x.item])}<br>p. ${x.page}</i> <span>${esc(quizAsk(x.q))}</span></span>`).join("") + `</button>`;
+    again.map(x => `<span><i>${studyBook(STUDY_BY_ID[x.item])}<br>p. ${x.page}</i> <span>${esc(quizAsk(x.q))}</span>${(say => say && ` <em>${say}</em>`)(quizCardSay(x, s))}</span>`).join("") + `</button>`;
   const close = cls => `<button class="btn${cls}" data-action="quizclose">Close</button>`, anki = step && !step.done;
   const foot = !good ? `<button class="btn flu" data-action="quizretry">Try again</button>${close("")}` :
     (anki ? quizAnkiHTML(step, "btn flu") + quizStuckHTML() + close("") : close(" flu")) + (t.next ? `<p class="qznx">${quizNextHTML(t, five ? "Next pages" : "Next")}</p>` : "");
@@ -278,8 +285,13 @@ function quizOneDone(x, before) {
   showToast("Saved: " + (mk.ok ? "got it" : got ? `${got} of ${x.marks} marks` : "missed"),
     () => { Store.restoreStudy(before); quizUp = Object.assign(quizOne(x.id), {shown: true}); });
 }
-// Closed: Study again, from the top, where the next step is.
-function quizClose() { if (quizUp && route.page === "study") route.restoreY = 0; quizUp = null; }
+// Closed: Study again, from the top, where the next step is. What was missed goes
+// to the PC for a card; a reminder's one waits, since its Undo shows now.
+function quizClose() {
+  if (quizUp && route.page === "study") route.restoreY = 0;
+  if (quizUp && quizUp.kind !== "one") cardsFlush();
+  quizUp = null;
+}
 function quizDispatch(act, d) {
   const u = quizUp, today = getToday(), s = Store.state.study;
   // The same finger still tapping as the answer or the next question comes up

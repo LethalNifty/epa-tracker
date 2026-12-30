@@ -12,7 +12,7 @@
 // list: the PC's last word (its piles, what's on its way, what went in).
 // have: each pile that's here, {v, h: {card: the fingerprint of its words}, rows}.
 // dec:  decisions not approved yet, {pile: {at, c: {card: {d, h, ...}}}}.
-// sent: approvals the PC hasn't confirmed, {id, pile, v, at, t, kind, cards, ok, tried}.
+// sent: approvals the PC hasn't confirmed, {id, pile, v, at, t, kind, cards, ok, tried}, and missed questions going to it.
 // form: what's typed in the edit sheet, so iOS closing the app loses no words.
 // seen: when the sender last answered this phone, so a missing signal here never reads as the PC being off.
 const CARDS_KEY = "gi-cards-v1", CARDS_EVERY = 120000, CARDS_KEEP = 30 * 86400000;
@@ -41,12 +41,13 @@ function cardsLeft(id) {
 const cardsCount = () => ((cardsLoad().list || {}).piles || []).reduce((n, p) => n + (cardsLoad().have[p.id] ? cardsLeft(p.id).length : p.n), 0);
 // What's past you and not in Anki yet: the PC's count, and approvals it hasn't taken.
 function cardsWay() {
-  const k = cardsLoad(), l = k.list || {}, taken = new Set(l.taken || []), w = {anki: 0, edits: 0, asks: 0, held: 0};
-  for (const f of ["anki", "edits", "asks"]) w[f] = Math.max(0, Math.round(+(l.way || {})[f]) || 0);
+  const k = cardsLoad(), l = k.list || {}, taken = new Set(l.taken || []), w = {anki: 0, edits: 0, asks: 0, quiz: 0, held: 0};
+  for (const f of ["anki", "edits", "asks", "quiz"]) w[f] = Math.max(0, Math.round(+(l.way || {})[f]) || 0);
   for (const s of k.sent) {
     if (taken.has(s.id)) continue;
     for (const d of Object.values(s.cards)) {
-      if (d.d === "edit") w.edits++;
+      if (s.pile === CARDS_MISSED) w.quiz++;
+      else if (d.d === "edit") w.edits++;
       else if (d.d === "ask") w.asks++;
       else if (s.kind === "second" ? d.d === "cut" : d.d !== "cut") w.anki++;
     }
@@ -67,13 +68,16 @@ function cardsNewId() {
   const abc = "abcdefghijklmnopqrstuvwxyz0123456789", b = crypto.getRandomValues(new Uint8Array(10));
   return "k" + [...b].map(x => abc[x % 36]).join("");
 }
+function cardsQueue(pile, v, kind, cards) {
+  const d = new Date(callNow()), two = n => String(n).padStart(2, "0");
+  const s = {id: cardsNewId(), pile, v, at: `${fmtDate(d)}T${two(d.getHours())}:${two(d.getMinutes())}:00`, t: callNow(), kind, cards, ok: false, tried: false};
+  cardsLoad().sent.push(s);
+  return s;
+}
 // An approval: these cards, decided this way. It's on its way from now on.
 // hold: Undo shows first, so it waits for cardsLetGo.
 function cardsSend(id, cards, hold) {
-  const k = cardsLoad(), d = new Date(callNow()), two = n => String(n).padStart(2, "0"), p = cardsPile(id);
-  const s = {id: cardsNewId(), pile: id, v: k.have[id].v, at: `${fmtDate(d)}T${two(d.getHours())}:${two(d.getMinutes())}:00`, t: callNow(),
-    kind: p ? p.kind : "", cards, ok: false, tried: false};
-  k.sent.push(s);
+  const k = cardsLoad(), p = cardsPile(id), s = cardsQueue(id, k.have[id].v, p ? p.kind : "", cards);
   if (k.dec[id]) for (const c of Object.keys(cards)) delete k.dec[id].c[c];
   if (hold) cardsHeld.add(s.id);
   cardsSave();
@@ -90,6 +94,25 @@ function cardsTakeBack(id, keep) {
   cardsSave();
   return true;
 }
+// ---- Missed quiz questions ---------------------------------------------------------------------
+// A question that lost marks becomes a card. Its name goes to the PC as an
+// approval of a pile no batch can have, so the sender carries it like any other.
+// The PC looks for a card that asks it already, or has one written (missed.py),
+// and its list says which questions have one: in Anki (in), being made or here
+// to check (on), or none to come, such as one you cut (no).
+const CARDS_MISSED = "p0000000000";
+function cardsQuiz(id) {
+  const k = cardsLoad(), q = alertsOn() && k.list && k.list.quiz;
+  if (!q) return "";
+  return q.in.includes(id) ? "in" : q.no.includes(id) ? "no" : q.on.includes(id) || k.sent.some(s => s.pile === CARDS_MISSED && s.cards[id]) ? "on" : "";
+}
+// Those the PC hasn't heard of, old ones too. Card tools from before this don't ask for them.
+function cardsTell() {
+  const k = cardsLoad(), marks = studyQMarks(Store.state.study);
+  if (!alertsOn() || !k.list || !k.list.quiz) return;
+  const ids = Object.keys(marks).filter(id => !marks[id].ok && !cardsQuiz(id)).slice(0, 200);
+  if (ids.length) cardsQueue(CARDS_MISSED, "missed", "missed", Object.fromEntries(ids.map(id => [id, {d: "missed", on: marks[id].d}])));
+}
 function cardsLetGo(id) { if (id) cardsHeld.delete(id); else cardsHeld.clear(); return cardsFlush(); }
 
 // ---- To and from the sender ------------------------------------------------------------------
@@ -100,6 +123,7 @@ function cardsRun(fn) {
   return cardsWork;
 }
 function cardsFlush() {
+  cardsTell();
   const waits = () => cardsLoad().sent.filter(s => !s.ok && !cardsHeld.has(s.id));
   if (!alertsOn() || alertsGone || !waits().length) return Promise.resolve();
   return cardsRun(async () => {
@@ -108,7 +132,7 @@ function cardsFlush() {
       const r = await alertsAsk("POST", "/cards/ok", {id: s.id, pile: s.pile, v: s.v, at: s.at, cards: s.cards});
       cardsGoing = null;
       if (r.status === 200) s.ok = true;
-      else if (r.status === 400 || r.status === 413) { cardsTakeBack(s.id, true); showToast("That didn't go through. Your decisions are still here."); }
+      else if ((r.status === 400 || r.status === 413) && s.pile !== CARDS_MISSED) { cardsTakeBack(s.id, true); showToast("That didn't go through. Your decisions are still here."); }
       else { s.tried = true; if (r.status === 401) alertsGone = true; }
       cardsSave();
       if (!r.status || r.status === 401 || r.status >= 500) break;
@@ -119,8 +143,9 @@ function cardsFlush() {
 const cardsStr = x => typeof x === "string";
 function cardsListOf(x) {
   if (!x || typeof x !== "object" || !Array.isArray(x.piles)) return null;
-  const strs = v => (Array.isArray(v) ? v.filter(cardsStr) : []);
+  const strs = v => (Array.isArray(v) ? v.filter(cardsStr) : []), q = x.quiz;
   return {got: +x.got || 0, way: x.way || {}, done: x.done || null, problems: strs(x.problems), taken: strs(x.taken),
+    quiz: q && typeof q === "object" ? {in: strs(q.in), on: strs(q.on), no: strs(q.no)} : null,
     piles: x.piles.filter(p => p && /^p[0-9a-f]{10}$/.test(p.id) && cardsStr(p.v) && p.n > 0)
       .map(p => ({id: p.id, v: p.v, label: String(p.label || "Cards"), sub: String(p.sub || ""), kind: String(p.kind || "new"), n: p.n}))};
 }

@@ -2680,6 +2680,7 @@ button.chip.on { padding-right: 12px; }
 .qi-q p { margin: 0; font-size: 15px; line-height: 1.45; }
 .qi-meta { display: flex; gap: 12px; margin: 5px 0 0 30px; color: var(--faint); }
 .qi-meta .mono { font-size: 12px; }
+.qi-c { color: var(--dim); font-size: 13px; line-height: 1.3; }
 .qi-show { min-height: 44px; margin: 2px 0 0 26px; font-size: 15px; color: var(--flu-ink); }
 .qi-a { margin: 10px 0 0 30px; padding: 10px 12px 10px 28px; border-radius: var(--r-md); background: var(--field); border: 1px solid var(--fold);
   font-size: 14px; line-height: 1.45; color: #dedaf0; }
@@ -2864,6 +2865,7 @@ button.chip.on { padding-right: 12px; }
 .qzagain > span { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; font-size: 15px; line-height: 1.4; }
 .qzagain i { min-width: 54px; color: var(--dim); font-size: 14px; line-height: 1.5; font-style: normal; font-variant-numeric: tabular-nums; }
 .qzagain > span > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.qzagain em { grid-column: 2; margin-top: -8px; color: var(--dim); font-size: 14px; font-style: normal; }
 @media (max-height: 880px) {
   .qztick { width: 68px; height: 68px; margin-top: 12px; }
   .qztick .ic { width: 32px; height: 32px; }

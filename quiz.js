@@ -27,11 +27,13 @@ function quizTonight(n, s) {
     quizPick(n.day, s, 1)[0] || here[0];
   return one ? [one] : [];
 }
+// A missed question whose card is in Anki: Anki asks it from then on.
+const quizInAnki = (x, marks) => !!marks[x.id] && !marks[x.id].ok && cardsQuiz(x.id) === "in";
 // What can be asked again: questions on pages read before today, less any
-// answered today.
+// answered today, and any Anki asks now.
 function quizPool(day, s) {
   const k = fmtDate(day), marks = studyQMarks(s), c = Math.min(studyCursorBefore(s.log, day), studyCursorNow(s.log));
-  return StudyQ.list.filter(x => x.i < c && !(marks[x.id] && marks[x.id].d >= k));
+  return StudyQ.list.filter(x => x.i < c && !(marks[x.id] && marks[x.id].d >= k) && !quizInAnki(x, marks));
 }
 // The day a question's page was read: the first one that took the bookmark past it.
 const quizReadOn = (x, log) => Object.keys(log || {}).sort().find(d => log[d] > x.i) || "";
@@ -91,7 +93,7 @@ function quizLockText(q) {
 }
 // What the reminder can ask, the best first, two weeks of them: on pages
 // already read, those missed or not answered yet before those got right, the
-// latest pages first. d: the last day it was read or answered; it can be asked
+// latest pages first, none that Anki asks now. d: the last day it was read or answered; it can be asked
 // from the day after, so a list written tonight is right tomorrow too. t: its
 // words on the lock screen; q: all of it, for the moment after a tap. The phone
 // picks one when the reminder comes (noteQuick in notify.js). No answers go with
@@ -99,6 +101,7 @@ function quizLockText(q) {
 function quizQuick(s) {
   const marks = studyQMarks(s), days = Object.keys(s.log || {}).sort(), out = [];
   for (const x of StudyQ.list) {
+    if (quizInAnki(x, marks)) continue;
     const on = days.find(d => s.log[d] > x.i), t = on && x.i < studyCursorNow(s.log) ? quizLockText(x.q) : null, mk = marks[x.id];
     if (t) out.push({x, t, on, ok: !!mk && mk.ok, lost: mk ? quizLost(x, mk) : 0, d: mk && mk.d > on ? mk.d : on});
   }

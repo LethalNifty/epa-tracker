@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const path = require("node:path");
 const {pathToFileURL} = require("node:url");
-const {load, ROOT} = require("./harness");
+const {load, state, ROOT} = require("./harness");
 
 const mod = f => import(pathToFileURL(path.join(ROOT, "tools", "agenda", f)).href);
 const sha = s => crypto.createHash("sha256").update(s).digest("hex");
@@ -187,7 +187,7 @@ test("cards the PC skipped come back undecided, the rest don't", async () => {
   await p.pick();
   assert.deepEqual(p.left(A), ["k002"]);
   assert.deepEqual(p.dec(A), {});
-  assert.deepEqual(p.val("cardsWay()"), {anki: 2, edits: 0, asks: 0, held: 0}, "not counted twice");
+  assert.deepEqual(p.val("cardsWay()"), {anki: 2, edits: 0, asks: 0, quiz: 0, held: 0}, "not counted twice");
 });
 
 test("a pile you're in the middle of isn't swapped under you", async () => {
@@ -487,4 +487,160 @@ test("the fellows' edition has none of it", () => {
   const p = load({edition: "fellows", store: new Map([["gi-alerts-v1", JSON.stringify({tok: TOK, key: "k"})], ["gi-cards-v1", JSON.stringify({list: {piles: []}})]])});
   p.run(`studyTab = "c"; go({page: "study"})`);
   assert.doesNotMatch(p.html(), /data-tab="c"|Nothing to check/);
+});
+
+// ---- Missed quiz questions -------------------------------------------------------------------
+// The phone tells the PC which questions were missed; the PC says which have a
+// card in Anki (in), one being made (on), or one that was cut (no).
+const MISSED = "p0000000000";
+const Q = (id, item, page) => ({id, item, page, q: `About p. ${page}?`, a: ["One", "Two"], marks: 2});
+const QS = [Q("c3-01", "c3", 35), Q("c3-02", "c3", 36), Q("c3-03", "c3", 38), Q("c3-04", "c3", 41), Q("y23-01", "y1", 463), Q("y23-02", "y1", 464)];
+const no = (d, got = 0) => ({ok: false, d, got}), yes = d => ({ok: true, d, got: 2});
+// Six questions, all on pages read by 20 December; quiz: what the PC last said.
+async function quizzed(qa, quiz = {in: [], on: [], no: []}, more = {}, piles = []) {
+  const c = await sender();
+  await c.send(piles, {...(quiz ? {quiz} : {}), ...more});
+  const p = phone(c, {state: state({}, {study: {log: {"2026-12-20": 14}, q: {}, pauses: [], qa}})});
+  p.run(`StudyQ.status = "ready"; StudyQ.list = studyqAccept({q: ${JSON.stringify(QS)}})`);
+  p.told = async () => (await c.oks()).filter(o => o.pile === MISSED);
+  return {c, p};
+}
+const picks = (p, n = 5) => p.val(`quizPick(getToday(), Store.state.study, ${n}).map(x => x.id)`);
+
+test("every missed question the PC hasn't heard of goes to it, part marks too, one got right never", async () => {
+  const {c, p} = await quizzed({"c3-01": no("2026-12-20"), "c3-02": no("2026-12-19", 1.5), "c3-03": yes("2026-12-20")});
+  await p.pick(); await p.pick();
+  const [o, ...rest] = await p.told();
+  assert.equal(rest.length, 0);
+  assert.match(o.id, /^k[a-z0-9]{10}$/);
+  assert.deepEqual(o.cards, {"c3-01": {d: "missed", on: "2026-12-20"}, "c3-02": {d: "missed", on: "2026-12-19"}});
+  // On its way: not sent again, however often GI Hub is opened.
+  await p.pick(); await p.pick();
+  assert.equal((await p.told()).length, 1);
+  assert.equal(p.val(`cardsQuiz("c3-01")`), "on");
+  assert.equal(p.val(`cardsQuiz("c3-03")`), "");
+});
+
+test("a question with a card in Anki, one being made, or one whose card was cut isn't sent", async () => {
+  const d = "2026-12-20", {p} = await quizzed({"c3-01": no(d), "c3-02": no(d), "c3-03": no(d), "c3-04": no(d)}, {in: ["c3-01"], on: ["c3-02"], no: ["c3-03"]});
+  await p.pick(); await p.pick();
+  assert.deepEqual((await p.told()).map(o => Object.keys(o.cards)), [["c3-04"]]);
+  assert.deepEqual(["c3-01", "c3-02", "c3-03", "c3-04"].map(i => p.val(`cardsQuiz("${i}")`)), ["in", "on", "no", "on"]);
+});
+
+test("a PC that doesn't ask for missed questions is never sent any, and nothing else changes", async () => {
+  const {c, p} = await quizzed({"c3-01": no("2026-12-20")}, null);
+  await p.pick(); await p.pick();
+  assert.ok(!c.calls.includes("POST /cards/ok"));
+  assert.equal(p.val(`cardsQuiz("c3-01")`), "");
+  assert.ok(picks(p).includes("c3-01"));
+});
+
+test("closing the quiz tells the PC at once, so the card isn't a day later", async () => {
+  const {c, p} = await quizzed({});
+  await p.pick(); p.see();
+  p.run(`Store.setFive(["c3-01", "c3-02"]); quizOpen("five", ["c3-01", "c3-02"], Infinity); render()`);
+  p.run(`quizTurned = 0`); p.click("quizshow"); p.run(`quizTurned = 0`); p.click("quizmark", {id: "c3-01", ok: "0"});
+  p.run(`quizTurned = 0`); p.click("quizshow"); p.run(`quizTurned = 0`); p.click("quizmark", {id: "c3-02", ok: "1"});
+  await p.flushed();
+  assert.equal((await p.told()).length, 0, "not while the finish still has its Undo");
+  p.click("quizclose"); await p.flushed();
+  assert.deepEqual((await p.told()).map(o => Object.keys(o.cards)), [["c3-01"]]);
+});
+
+test("a reminder's question marked missed waits out its Undo", async () => {
+  const {p} = await quizzed({});
+  await p.pick(); p.see();
+  p.run(`quizUp = Object.assign(quizOne("c3-01"), {shown: true}); quizTurned = 0; render()`);
+  p.click("quizmark", {id: "c3-01", ok: "0"}); await p.flushed();
+  assert.equal(p.run("quizUp"), null);
+  assert.equal((await p.told()).length, 0);
+  p.click("undo"); await p.pick();
+  assert.equal((await p.told()).length, 0, "undone: never missed");
+  p.run(`quizTurned = 0`); p.click("quizmark", {id: "c3-01", ok: "0"}); await p.pick();
+  assert.equal((await p.told()).length, 1);
+});
+
+test("with no signal the missed questions wait, and Cards says so", async () => {
+  const {c, p} = await quizzed({"c3-01": no("2026-12-20"), "c3-02": no("2026-12-20")});
+  await p.pick();
+  c.block = /POST/;
+  await p.pick(); p.see();
+  assert.match(p.text(), /On their way 2 missed questions to become cards Waiting for a signal\. Nothing is lost\./);
+  assert.doesNotMatch(p.text(), /for Anki/);
+  c.block = null;
+  await p.pick(); p.see();
+  assert.equal((await p.told()).length, 1);
+  assert.match(p.text(), /2 missed questions to become cards They come here for your OK, most often by the next evening\./);
+});
+
+test("once the PC has them, Cards counts the ones still to be written", async () => {
+  const {c, p} = await quizzed({"c3-01": no("2026-12-20")});
+  await p.pick(); await p.pick();
+  const [o] = await p.told();
+  await c.pc("DELETE", "/cards/ok/" + o.id);
+  await c.send([], {quiz: {in: [], on: ["c3-01"], no: []}, way: {anki: 0, edits: 0, asks: 0, quiz: 1}, taken: [o.id]});
+  await p.pick(); p.see();
+  assert.deepEqual(p.val("cardsLoad().sent"), []);
+  assert.match(p.text(), /On their way 1 missed question to become a card It comes here for your OK, most often by the next evening\./);
+  await p.pick();
+  assert.equal((await p.told()).length, 0);
+});
+
+test("a missed question stops coming back once its card is in Anki, and only then", async () => {
+  const d = "2026-12-15", qa = {"c3-01": no(d), "c3-02": no(d), "c3-03": no(d), "c3-04": yes(d), "y23-01": yes(d)};
+  const {c, p} = await quizzed(qa, {in: ["c3-01", "c3-04"], on: ["c3-02"], no: ["c3-03"]});
+  assert.ok(picks(p).includes("c3-01"), "before the PC has said anything");
+  await p.pick();
+  // Being made, or cut: still asked. Got right: its usual turn, card or not.
+  assert.deepEqual(picks(p, 9).sort(), ["c3-02", "c3-03", "c3-04", "y23-01", "y23-02"]);
+  assert.deepEqual(p.val("quizQuick(Store.state.study).map(x => x.id)").sort(), ["c3-02", "c3-03", "c3-04", "y23-01", "y23-02"]);
+  // The one on a short night comes from the same list.
+  assert.notEqual(p.val(`quizTonight({day: getToday(), from: 20, to: 21, short: true}, Store.state.study)[0].id`), "c3-01");
+  await c.send([], {quiz: {in: ["c3-01", "c3-02", "c3-04"], on: [], no: ["c3-03"]}});
+  await p.pick();
+  assert.ok(!picks(p, 9).includes("c3-02"));
+});
+
+test("the finish says which missed questions have a card, and which get one", async () => {
+  const d = "2026-12-23", {p} = await quizzed({"c3-01": no(d), "c3-02": no(d), "c3-03": no(d)}, {in: ["c3-01"], on: [], no: ["c3-03"]});
+  await p.pick(); p.see();
+  p.run(`Store.setFive(["c3-01", "c3-02", "c3-03"]); quizOpen("five", ["c3-01", "c3-02", "c3-03"], Infinity); render()`);
+  assert.match(p.text(), /Worth another look Mayo p\. 35 About p\. 35\? In Anki Mayo p\. 36 About p\. 36\? Card on its way Mayo p\. 38 About p\. 38\? /);
+  p.run(`studySheet = {kind: "quizall", ids: ["c3-01", "c3-02", "c3-03"], title: "The quick questions"}; quizUp = null; render()`);
+  assert.match(p.text(), /2 marks Mayo p\. 35 In Anki /);
+  assert.match(p.text(), /2 marks Mayo p\. 36 Card on its way /);
+  assert.match(p.text(), /2 marks Mayo p\. 38 One /);
+});
+
+test("a card for a missed question shows the question on its back", async () => {
+  const cards = [card(1, {flag: "GI Hub quiz c3-01."}), card(2, {flag: "AGA differs. GI Hub quiz y23-02."}), card(3, {flag: "GI Hub quiz q7-01."})];
+  const {p} = await quizzed({"c3-01": no("2026-12-20")}, {in: [], on: ["c3-01"], no: []}, {}, [pile(A, cards, {label: "Missed questions, Dec 31", sub: ""})]);
+  await p.pick(); p.see(); await p.open(A);
+  assert.match(p.text(), /You missed this/);
+  assert.doesNotMatch(p.text(), /About p\. 35|GI Hub quiz/, "the question could give the answer away");
+  p.click("cardsflip");
+  assert.match(p.text(), /The question you missed About p\. 35\? /);
+  p.click("cardskeep");
+  assert.match(p.text(), /On your quiz/);
+  p.click("cardsflip");
+  assert.match(p.text(), /The question About p\. 464\? Note AGA differs\. /);
+  p.click("cardskeep"); p.click("cardsflip");
+  assert.match(p.text(), /On your quiz/);
+  assert.doesNotMatch(p.text(), /GI Hub quiz|The question/);
+});
+
+test("cards saved before this open as they were", async () => {
+  const c = await sender();
+  await c.send([pile()]);
+  const store = new Map([["gi-alerts-v1", JSON.stringify({tok: TOK, key: "k"})]]);
+  const p = phone(c, {store});
+  await p.pick();
+  const kept = JSON.parse(store.get("gi-cards-v1"));
+  delete kept.list.quiz;
+  store.set("gi-cards-v1", JSON.stringify(kept));
+  const again = phone(c, {store});
+  assert.equal(again.val(`cardsQuiz("c3-01")`), "");
+  again.see();
+  assert.match(again.text(), /Mayo Ch 1 3 cards, p\. 1 to 2/);
 });
