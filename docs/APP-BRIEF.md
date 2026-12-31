@@ -63,6 +63,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 - the finish screen: what was saved (read back from the phone's storage), what's worth another look, the finish date and what's next; it stays until it's closed
 - Anki: a link to the app and your own tick
 - on a night off (call, a shift, away, Thursday, a pause, or skipped), five quick questions from pages already read, the missed ones first; an offer, with no count of what's waiting
+- a missed question becomes an Anki card, made on your PC that evening and approved in Study > Cards, unless Anki has one for it; once it's in Anki, GI Hub stops asking it
 - Stopped somewhere else and Not tonight; a missed night moves the finish date and never adds pages to tonight
 - the footer: pages read of the book and the finish date, which allows for call nights past the call schedule GI Hub has
 - This week: a tick for each night read, a word for each night off
