@@ -53,8 +53,8 @@ async function pearly(list = [], pearls = NONE, piles = []) {
 
 test("a pearl goes to the PC by itself once its Undo is gone: words, topic and day, never who said it", async () => {
   const {p} = await pearly(), id = p.say("  Ceftriaxone for every variceal bleed ", {who: "Alfa", topic: "variceal-bleeding", d: "2026-12-22"});
-  await p.flushed();
-  assert.deepEqual(await p.told(), [], "not while Undo shows");
+  await p.look();
+  assert.deepEqual(await p.told(), [], "not while Undo shows, even if GI Hub looks for cards then");
   await p.gone();
   const [o, ...rest] = await p.told();
   assert.equal(rest.length, 0);
@@ -74,7 +74,7 @@ test("Undo takes a pearl back before it goes, and one put away too soon is told 
   const {p} = await pearly();
   p.say("A slip"); p.click("undo"); await p.gone(); await p.look();
   assert.deepEqual(await p.told(), []);
-  p.say("Gone already"); await p.gone(); p.click("undo"); await p.gone();
+  p.say("Gone already"); await p.gone(); p.click("undo"); await p.flushed();
   assert.deepEqual((await p.words()).sort(), ["Gone already", "gone"]);
   assert.deepEqual(p.saved().pearls, []);
 });
@@ -133,12 +133,31 @@ test("once its card is written, changing or deleting a pearl changes only the ph
   assert.doesNotMatch(p.text(), /Send again/);
   p.click("pearldelete"); await p.gone(); await p.look();
   assert.deepEqual(await p.told(), []);
+  p.edit("pc", "Mr. Smith had it"); await p.look();   // its card was cut: nothing goes either way
+  assert.doesNotMatch(p.text(), /It stays here/);
+  assert.deepEqual(await p.told(), []);
+});
+
+test("changed while it's being sent, a pearl isn't marked sent, and its new words follow", async () => {
+  const {p} = await pearly(), id = p.say("Old words");
+  p.run(`var went = [], real = alertsAsk;
+    alertsAsk = async (m, u, body) => { if (m === "POST") { went.push(body.cards["${id}"].text); if (went.length === 1) Store.updatePearl("${id}", {t: "New words"}); } return real(m, u, body); };`);
+  await p.gone();
+  assert.deepEqual([p.val("went"), p.saved().pearls[0].sent], [["Old words"], null]);
+  await p.look();
+  assert.deepEqual([p.val("went"), p.saved().pearls[0].sent], [["Old words", "New words"], "2026-12-23"]);
+});
+
+test("a long list goes a hundred at a time", async () => {
+  const {p} = await pearly(Array.from({length: 130}, (_, i) => P("p" + String(i).padStart(3, "0"), "2026-11-" + String(1 + i % 28).padStart(2, "0"), "Pearl " + i)));
+  await p.look();
+  assert.deepEqual((await p.told()).map(o => Object.keys(o.cards).length).sort((a, b) => a - b), [30, 100]);
 });
 
 test("deleted before its card is written, the PC drops it; Undo keeps it", async () => {
   const {p} = await pearly(), id = p.say("Three litres of water");
   await p.gone(); await p.sync();
-  p.click("pearledit", {id}); p.click("pearldelete"); await p.flushed();
+  p.click("pearledit", {id}); p.click("pearldelete"); await p.look();
   assert.deepEqual(await p.told(), [], "not while Undo shows");
   p.click("undo"); await p.gone(); await p.look();
   assert.deepEqual(await p.told(), []);
@@ -168,6 +187,8 @@ test("one that may hold a patient detail stays on the phone until you fix it or 
   assert.deepEqual(await p.words(), ["Biopsy the bulb"]);
   assert.match(p.page(), /2 pearls may hold a patient detail, so they stay on this phone\./);
   assert.match(p.text(), /Check/);
+  p.run(`studyTab = "t"; go({page: "study"})`);
+  assert.match(p.text(), /Pearls 2 to check/);
   // Fixed: it goes.
   p.edit(a, "SBP needs albumin"); await p.flushed();
   assert.deepEqual((await p.words()).sort(), ["Biopsy the bulb", "SBP needs albumin"]);
@@ -175,6 +196,7 @@ test("one that may hold a patient detail stays on the phone until you fix it or 
   p.click("pearledit", {id: b}); p.click("pearlfine"); await p.look();
   assert.equal((await p.words()).length, 3);
   assert.doesNotMatch(p.page(), /patient detail/);
+  assert.deepEqual(p.val("pearlsClean(Store.state.pearls).filter(x => x.fine).map(x => x.id)"), [b], "kept when GI Hub is opened again");
   // Said for those words only.
   p.edit(b, "Phone 204 555 0123 for the lab"); await p.look();
   assert.doesNotMatch(JSON.stringify(await p.told()), /0123/);
@@ -270,6 +292,8 @@ test("the page and Study's row say what happens to pearls, with nothing to send"
   assert.match(p.page(), /Pearls go to your PC by themselves\. Sunday night they become cards, for you to check in Study, Cards\./);
   assert.doesNotMatch(p.html(), /data-action="pearlssend"/);
   assert.deepEqual(p.val("remindBrief(callNow()).pearls"), {unsent: 0, next: 1, kept: 0});
+  p.run(`Store.updatePearl("pa", {sent: null}); studyTab = "t"; go({page: "study"})`);
+  assert.match(p.text(), /Pearls 1 /); assert.doesNotMatch(p.text(), /to send|to check/);
 });
 
 test("pearls on their way are never counted as cards, and a refusal leaves card decisions alone", async () => {
