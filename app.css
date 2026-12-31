@@ -1198,7 +1198,7 @@ a.src:active { background: var(--wall-3); }
 /* What to ask for (Week) and checklist ticks in the log sheet */
 .ask .askset { margin: 0 0 12px; gap: 6px; }
 /* All four on one row, across it. */
-@media (min-width: 375px) { .ask .askset .pick { flex: 1 1 auto; padding: 0 6px; } }
+@media (min-width: 375px) { .ask .askset .pick { flex: 1 1 auto; padding: 0 6px; text-align: center; } }
 .arow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 14px; text-align: left; border-top: 1px solid var(--fold); }
 .arow:active { background: var(--wall-2); }
 .ameta { flex: 1; min-width: 0; display: grid; gap: 3px; }
