@@ -431,19 +431,20 @@ function studyAhead(day, st, stretches, opts = {}) {
   return out;
 }
 // The call schedule GI Hub has runs to the end of the block of the last shift
-// it knows. Past that, the finish date allows for call nights at that block's
-// share of its non-Thursday nights, or STUDY_CALL_GUESS with none known.
+// it knows. Past that, the finish date allows for call nights at the share of
+// non-Thursday nights they took in every block it knows call for, together (one
+// heavy or light block would move it by weeks), or STUDY_CALL_GUESS with none
+// known. lost: how many a block that is.
 function studyCallHorizon(stretches) {
-  const list = (stretches || []).filter(studyIsCall);
-  if (!list.length) return {end: null, lost: null, rate: STUDY_CALL_GUESS};
-  const b = studyBlockOf(new Date(Math.max(...list.map(x => x.s))));
+  const list = (stretches || []).filter(studyIsCall), known = [...new Set(list.map(x => Math.floor(dayIndex(new Date(x.s)) / 28) + 1))];
+  if (!known.length) return {end: null, lost: null, rate: STUDY_CALL_GUESS};
   let nights = 0, lost = 0;
-  for (let d = blockStart(b); d <= blockEnd(b); d = studyAddDays(d, 1)) {
+  for (const b of known) for (let d = blockStart(b); d <= blockEnd(b); d = studyAddDays(d, 1)) {
     if (d.getDay() === 4) continue;
     nights++;
     if (studyCallNight(d, list)) lost++;
   }
-  return {end: blockEnd(b), lost, rate: lost / nights};
+  return {end: blockEnd(Math.max(...known)), lost: lost / known.length, rate: lost / nights};
 }
 // The finish: the last reading night at `per` pages a night (the saved one
 // by default), with the nights it takes. Null once the book is read.

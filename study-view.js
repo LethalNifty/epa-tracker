@@ -332,8 +332,8 @@ function studyFinishHTML(st) {
   const now = at(today), goal = at(STUDY_END), fin = at(f.date), left = S.total - t.now, k = f.nights.length;
   const btn = n => `<button class="${n === per ? "on" : ""}" data-action="studyper" data-n="${n}" aria-pressed="${n === per}">` +
     `<b>${n}</b><span class="pd mono">${F[n] ? md(F[n].date) : ""}</span></button>`;
-  const hz = studyCallHorizon(str);
-  const allow = hz.end ? `Past your call schedule (to ${md(hz.end)}), it allows for ${hz.lost} call night${hz.lost === 1 ? "" : "s"} a block. `
+  const hz = studyCallHorizon(str), calls = Math.round(hz.lost);
+  const allow = hz.end ? `Past your call schedule (to ${md(hz.end)}), it allows for ${calls === hz.lost ? "" : "about "}${calls} call night${calls === 1 ? "" : "s"} a block, your average so far. `
     : `With no call schedule yet, it allows for about 5 call nights a block. `;
   return `<section class="sec">${head}<div class="card finish studyfin"><div class="fin-grid">` +
     `<div><div class="fin-lbl mono">Done by</div><div class="fin-val ok">${md(f.date)}, ${f.date.getFullYear()}</div>` +

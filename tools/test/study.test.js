@@ -306,6 +306,20 @@ test("the call schedule GI Hub knows runs to the end of the last block with call
   assert.deepEqual(v(`studyCallHorizon([${nights}, ${shift}]).lost`), h.lost);
 });
 
+test("past the call schedule, a night is lost to call as often as in the blocks GI Hub knows, all of them together", () => {
+  const night = d => `{s: ${H(d, 17)}, e: ${H(d, 17)} + 15 * 3600000}`;
+  const h = str => v(`(() => { const h = studyCallHorizon([${str}]); return {end: fmtDate(h.end), lost: h.lost, rate: h.rate}; })()`);
+  const seven = ["2026-12-18", "2026-12-21", "2026-12-26", "2026-12-29", "2027-01-02", "2027-01-05", "2027-01-11"].map(night);
+  const three = ["2027-01-18", "2027-01-27", "2027-02-06"].map(night);
+  assert.deepEqual(h(seven), {end: "2027-01-13", lost: 7, rate: 7 / 24});
+  // Block 8's sheet, a light one, comes in: 10 nights over two blocks, not 3 from here on.
+  assert.deepEqual(h([...seven, ...three]), {end: "2027-02-10", lost: 5, rate: 10 / 48});
+  // A block with no call on it (an ICU block, say) says nothing about the ones to come.
+  assert.deepEqual(h([...seven, night("2027-02-12"), night("2027-02-20"), night("2027-02-27")]), {end: "2027-03-10", lost: 5, rate: 10 / 48});
+  // Call from before the reading plan began counts in its own block.
+  assert.deepEqual(h([night("2026-08-04"), night("2026-08-11"), ...seven]), {end: "2027-01-13", lost: 4.5, rate: 9 / 48});
+});
+
 test("finish: the last reading night, allowing for call past the schedule GI Hub knows", () => {
   const fin = (log, str, per) => v(`(() => { const f = studyFinish(${D("2027-03-01")}, ${st(log)}, ${str}${per ? ", " + per : ""});
     return f && {date: fmtDate(f.date), n: f.nights.length}; })()`);

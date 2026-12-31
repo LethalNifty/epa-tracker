@@ -369,6 +369,21 @@ test("a night off still gives the finish, and Up next starts on the next reading
   assert.match(h.html(), /data-id="c7">.*?<span class="chp mono">Fri 4 Dec<\/span>/);
 });
 
+test("Finish line says how much call it allows for: your average so far, in whole nights", () => {
+  const h = study("2026-12-20", withStudy({"2026-12-19": 60}));
+  const put = days => h.run(`CallStore.state.shifts = {}; for (const [k, m, d] of ${JSON.stringify(days)}) CallStore.state.shifts[k + m + d] =
+    {uid: k + m + d, s: new Date(k, m, d, 17).getTime(), e: new Date(k, m, d + 1, 8).getTime(), title: "On call"}; render();`);
+  const says = () => /allows? for[^.]*\./.exec(h.html())[0];
+  h.click("studytab", {tab: "p"});
+  assert.equal(says(), "allows for about 5 call nights a block.");
+  put([[2026, 11, 29], [2027, 0, 5]]);
+  assert.match(h.html(), /Past your call schedule \(to Jan 13\), it allows for 2 call nights a block, your average so far\./);
+  put([[2026, 11, 29], [2027, 0, 5], [2027, 0, 11], [2027, 0, 18]]);
+  assert.match(h.html(), /Past your call schedule \(to Feb 10\), it allows for 2 call nights a block, your average so far\./);
+  put([[2026, 11, 29], [2027, 0, 5], [2027, 0, 11], [2027, 0, 18], [2027, 0, 27], [2027, 1, 6], [2027, 1, 13]]);
+  assert.match(h.html(), /it allows for about 2 call nights a block, your average so far\./);
+});
+
 test("the book read: the Finish line says Done, with no switch", () => {
   const html = plan("2027-05-20", withStudy({"2027-05-19": 460})).html();
   assert.match(html, /<h2>Finish line<\/h2>/);
