@@ -1,9 +1,10 @@
 "use strict";
 // Pearls: teaching points staff say on the wards, caught in a few words.
 // Pure helpers: cleaning a saved list, search, a topic guessed from the words,
-// the patient-detail check and the text file sent on to become Anki cards
-// (format: docs/PEARLS.md). Reads the guideline library (guides.js) and the
-// number guard (scope.js). Who said it never leaves the phone.
+// the patient-detail check, the mark for its words, and the text file sent on to
+// become Anki cards when they can't go by themselves (docs/PEARLS.md). Reads the
+// guideline library (guides.js) and the number guard (scope.js). Who said it
+// never leaves the phone.
 
 const PEARL_MAX = 2000, PEARL_WHO_MAX = 60;
 const PEARL_ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -30,7 +31,7 @@ function pearlClean(p) {
   return {id: typeof p.id === "string" && /^p[a-z0-9]{1,20}$/.test(p.id) ? p.id : "",
     d: PEARL_ISO.test(p.d) ? p.d : fmtDate(getToday()), t: p.t.trim().slice(0, PEARL_MAX),
     who: s(p.who).slice(0, PEARL_WHO_MAX), topic: s(p.topic).slice(0, 60),
-    sent: PEARL_ISO.test(p.sent) ? p.sent : null, ts: s(p.ts)};
+    sent: PEARL_ISO.test(p.sent) ? p.sent : null, ts: s(p.ts), ...(p.fine === true ? {fine: true} : {})};
 }
 // A saved list made whole: blanks dropped, every id present and unique.
 function pearlsClean(list) {
@@ -97,11 +98,21 @@ function pearlTopicGuess(text, topics, n = 3) {
   return scored.filter(x => x.score >= Math.max(4, best * .4)).sort((a, b) => b.score - a.score || a.i - b.i).slice(0, n).map(x => x.t);
 }
 
-// ---- Patient details ----------------------------------------------------------------------------
-// Anything the Endo number guard would remove (long digit runs, MRN, PHIN,
-// date of birth), or a name after Mr, Mrs, Ms or Miss.
+// Might it hold a patient detail? A chart number or birth date, a bed or room, or
+// a title with a name. A plain name isn't seen: it reads like Budd Chiari.
+const PEARL_PATIENT = /\b\d{1,2}[\/.-]\d{1,2}[\/.-](?:19|20)\d\d\b|\bborn (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\b(?:bed|room)\s*#?\s*\d+(?!\d*\s*(?:°|deg))/i;
 function pearlFlagged(text) {
-  return scopeGuard(text).removed > 0 || /\b(?:Mr|Mrs|Ms|Miss|Mx)\.?\s+[A-Z][a-z]/.test(String(text || ""));
+  const t = String(text || "");
+  return scopeGuard(t).removed > 0 || /\b(?:Mr|Mrs|Ms|Miss|Mx)\.?\s+[A-Z][a-z]/.test(t) || PEARL_PATIENT.test(t);
+}
+
+// It stays on the phone: it may hold a patient detail, and you haven't said these words are fine.
+const pearlKept = p => pearlFlagged(p.t) && !p.fine;
+// Stands for a pearl's words, topic and day. The PC hands it back, so a changed pearl goes again.
+function pearlMark(p) {
+  let h = 2166136261;
+  for (const c of p.d + "\n" + p.topic + "\n" + p.t) h = Math.imul(h ^ c.codePointAt(0), 16777619);
+  return "m" + (h >>> 0).toString(36);
 }
 
 // ---- The file sent on ----------------------------------------------------------------------------

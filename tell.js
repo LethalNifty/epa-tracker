@@ -459,8 +459,8 @@ function tellRight(id) {
   tellSave();
 }
 // Undo: what was added goes; a change puts back what it was (a cancelled event
-// comes back); a pearl goes unless it was sent; an idea leaves the desktop's
-// list. The row goes either way.
+// comes back); a pearl goes, from the PC too, unless its card is written (or it
+// was sent as a file); an idea leaves the desktop's list. The row goes either way.
 function tellUndo(id) {
   const k = tellLoad(), e = k.added.find(x => x.id === id);
   if (!e) return;
@@ -471,9 +471,9 @@ function tellUndo(id) {
   else if (u.note) agRemoveNote(u.note);
   else if (u.roster) { if (typeof rosterUndo === "function") rosterUndo(u.roster); }
   else if (u.pearl) {
-    const p = Store.state.pearls.find(x => x.id === u.pearl);
-    if (p && p.sent) msg = "Already sent, so it stays in Pearls";
-    else if (p) { Store.state.pearls = Store.state.pearls.filter(x => x !== p); Store.save(); }
+    const p = Store.state.pearls.find(x => x.id === u.pearl), auto = pearlsAuto();
+    if (p && (auto ? pearlCarded(cardsPearl(p)) : p.sent)) msg = (auto ? "Its card is written" : "Already sent") + ", so it stays in Pearls";
+    else if (p) { const gone = cardsPearlGone(p.id); Store.removePearl(p.id); if (gone) cardsLetGo(gone); }
   }
   if (e.kind === "idea") alertsRun(() => alertsAsk("DELETE", "/idea/" + e.id));
   k.added = k.added.filter(x => x !== e); tellSave();

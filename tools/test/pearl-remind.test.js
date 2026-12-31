@@ -43,7 +43,7 @@ test("with every pearl sent, Sunday asks for this week's", () => {
 test("with nothing saved on the phone, the Sunday reminder still says something useful", () => {
   const h = phone("2026-10-18T17:00", state());
   assert.deepEqual(h.val(`noticeFor({kind: "pearls"}, null, 0)`),
-    {title: "Pearls", body: "Open GI Hub to send this week's pearls.", tag: "gi-pearls", url: "./#pearls"});
+    {title: "Pearls", body: "Open GI Hub to catch this week's pearls.", tag: "gi-pearls", url: "./#pearls"});
 });
 
 test("the phone's own preview: on a Sunday afternoon the next reminder is the pearls one", () => {
@@ -58,8 +58,8 @@ test("the phone's own preview: on a Sunday afternoon the next reminder is the pe
 
 test("the reminder list and the test reminder name the Sunday one", () => {
   const h = phone("2026-10-18T12:00", state());
-  assert.match(h.val("REMIND_WHAT"), /<span class="mono">Sun 17:00<\/span><span>Pearls to send, before Sunday's cards<\/span>/);
-  assert.match(h.val(`noticeFor({kind: "test"}, null, 0).body`), /Sundays at 17:00: pearls to send\./);
+  assert.match(h.val("REMIND_WHAT"), /<span class="mono">Sun 17:00<\/span><span>The week's pearls, before Sunday's cards<\/span>/);
+  assert.match(h.val(`noticeFor({kind: "test"}, null, 0).body`), /Sundays at 17:00: the week's pearls\./);
 });
 
 test("a link to the Pearls page opens it from anywhere, over any open sheet", () => {

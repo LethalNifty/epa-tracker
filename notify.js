@@ -102,11 +102,15 @@ function noteStudy(brief, now, asked) {
   if (n.kind === "pause") return {title: "Reading paused", body: "No pages tonight.", tag, url};
   return {title: "No reading tonight", body: next, tag, url};
 }
-// Sunday 17:00: the pearls still to send, or a nudge to catch this week's.
-const NOTE_PEARLS_GENERIC = {title: "Pearls", body: "Open GI Hub to send this week's pearls.", tag: "gi-pearls", url: "./#pearls"};
+// Sunday 17:00: how many pearls become cards tonight (or are still to send, when
+// they can't go by themselves), or a nudge to catch this week's.
+const NOTE_PEARLS_GENERIC = {title: "Pearls", body: "Open GI Hub to catch this week's pearls.", tag: "gi-pearls", url: "./#pearls"};
 function notePearls(brief, now) {
-  const n = brief.pearls ? brief.pearls.unsent || 0 : 0;
+  const {unsent: n = 0, next = 0, kept = 0} = brief.pearls || {}, one = kept === 1;
   const day = new Date(now), tag = "gi-pearls-" + new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime(), url = "./#pearls";
+  if (next) return {title: next === 1 ? "1 pearl becomes a card tonight" : `${next} pearls become cards tonight`, tag, url,
+    body: kept ? `${kept} stayed on this phone: ${one ? "it" : "they"} may hold a patient detail.` : "Caught another this week? Add it in GI Hub before 20:00."};
+  if (kept) return {title: `${kept} pearl${one ? "" : "s"} to check`, body: `${one ? "It" : "They"} may hold a patient detail, so ${one ? "it" : "they"} stayed on this phone.`, tag, url};
   if (n) return {title: `${n} pearl${n === 1 ? "" : "s"} to send`, body: "Send them from GI Hub so they're in Drive for tonight's cards.", tag, url};
   return {title: "Any pearls this week?", body: "Catch them in GI Hub while you still remember.", tag, url};
 }
@@ -223,7 +227,7 @@ function noticeFor(msg, brief, now, asked) {
   const kind = msg && msg.kind, b = brief && brief.v === 1 ? brief : null;
   if (kind === "test")
     return {title: "GI Hub reminders are on", body: "Mondays at 08:00: the week's EPAs. Wednesdays at 08:00: what's still due, to ask for. " +
-      "An hour before each call: who's on at each site. 20:00 on reading nights: a quick question, then tonight's pages. Sundays at 17:00: pearls to send. " +
+      "An hour before each call: who's on at each site. 20:00 on reading nights: a quick question, then tonight's pages. Sundays at 17:00: the week's pearls. " +
       "Events: 19:00 the evening before and 30 minutes before, or the alerts you pick.", tag: "gi-test", url: "./"};
   if (kind === "ev") return noteEv(msg, b, now);
   if (kind === "eve") return noteEve(msg, b, now);

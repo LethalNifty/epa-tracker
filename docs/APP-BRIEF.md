@@ -68,7 +68,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 - the footer: pages read of the book and the finish date, which past the call schedule GI Hub has allows for call nights at the average of the blocks it knows
 - This week: a tick for each night read, a word for each night off
 - rows that open: the guidelines for tonight's reading, Pearls, and Nights (the block's reading nights as a calendar, Monday to Sunday, with the days before and after the block faint)
-- Pearls: teaching points caught on the wards, searchable, sent on as a text file to become Anki cards (`docs/PEARLS.md`)
+- Pearls: teaching points caught on the wards, searchable. They go to the computer by themselves, become Anki cards on Sundays, and say how far each has come (`docs/PEARLS.md`)
 - Plan: Up next (the next chapters in book order, with the night each starts), the whole book (with the month each chapter comes up), the finish date with a pages-a-night switch (2 to 5, each with its date), question scores (with the month each set comes up) and the bank, and pausing
 
 **Endo:**
@@ -91,7 +91,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 - Wednesday 8 AM: what's still due
 - an hour before call: who's on
 - 8 PM on reading nights: a question from the last pages read (full app only, the missed ones first, one a day), then tonight's pages; a tap opens it, then its answer, which is never on the lock screen
-- Sunday 5 PM: pearls still to send (or a nudge to catch this week's)
+- Sunday 5 PM: how many pearls become cards tonight (or a nudge to catch this week's)
 - events: 7 PM the evening before and 30 minutes before, or the alerts you picked (each its own notification, saying how far off it is)
 - Settings turns them on in one tap (permission, then a test reminder), sends a test, and says when they've stopped reaching the phone
 - each reminder also puts a badge on the app icon for forms that passed 14 days pending since the app was last open; opening it clears the badge
@@ -139,7 +139,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 | `quiz.js`, `quiz-view.js` | tonight in steps, which questions to ask, the quiz full screen, the finish screen, the five on a night off (full app only) |
 | `scope*.js` | Endo: dictation reader, charts, PDF and CSV |
 | `guides*.js` | Guides tab and the biopsy protocol |
-| `pearls.js`, `pearls-view.js` | Pearls: catching, the Pearls page, the file sent on |
+| `pearls.js`, `pearls-view.js` | Pearls: catching, the Pearls page, how far each has come, the file sent by hand (they go by themselves in `cards.js`) |
 | `remind.js`, `notify.js` | push reminders on the phone: the brief, the words, Settings |
 | `alerts.js` | the reminder plan the phone gives the sender, and joining it (full app only) |
 | `tell.js` | Tell GI Hub: its keys, telling the sender what Agenda has, picking up what was filed, the Just added card, the + Tell box with its answers (full app only) |

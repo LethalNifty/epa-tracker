@@ -12,12 +12,13 @@
 // list: the PC's last word (its piles, what's on its way, what went in).
 // have: each pile that's here, {v, h: {card: the fingerprint of its words}, rows}.
 // dec:  decisions not approved yet, {pile: {at, c: {card: {d, h, ...}}}}.
-// sent: approvals the PC hasn't confirmed, {id, pile, v, at, t, kind, cards, ok, tried}, and missed questions going to it.
+// sent: approvals the PC hasn't confirmed, {id, pile, v, at, t, kind, cards, ok, tried}, and missed questions and pearls going to it.
 // form: what's typed in the edit sheet, so iOS closing the app loses no words.
 // seen: when the sender last answered this phone, so a missing signal here never reads as the PC being off.
 const CARDS_KEY = "gi-cards-v1", CARDS_EVERY = 120000, CARDS_KEEP = 30 * 86400000;
 let cardsKept = null, cardsWork = null, cardsLast = 0, cardsNext = null, cardsGoing = null;
 const cardsHeld = new Set();   // approvals whose Undo still shows: not sent yet
+const pearlsHeld = new Set();  // and pearls just caught
 const cardsFiles = fileStore("gi-cards");
 function cardsLoad() {
   if (cardsKept) return cardsKept;
@@ -44,7 +45,7 @@ function cardsWay() {
   const k = cardsLoad(), l = k.list || {}, taken = new Set(l.taken || []), w = {anki: 0, edits: 0, asks: 0, quiz: 0, held: 0};
   for (const f of ["anki", "edits", "asks", "quiz"]) w[f] = Math.max(0, Math.round(+(l.way || {})[f]) || 0);
   for (const s of k.sent) {
-    if (taken.has(s.id)) continue;
+    if (taken.has(s.id) || s.pile === CARDS_PEARLS) continue;
     for (const d of Object.values(s.cards)) {
       if (s.pile === CARDS_MISSED) w.quiz++;
       else if (d.d === "edit") w.edits++;
@@ -113,7 +114,54 @@ function cardsTell() {
   const ids = Object.keys(marks).filter(id => !marks[id].ok && !cardsQuiz(id)).slice(0, 200);
   if (ids.length) cardsQueue(CARDS_MISSED, "missed", "missed", Object.fromEntries(ids.map(id => [id, {d: "missed", on: marks[id].d}])));
 }
-function cardsLetGo(id) { if (id) cardsHeld.delete(id); else cardsHeld.clear(); return cardsFlush(); }
+
+// ---- Pearls that send themselves -----------------------------------------------------------------
+// A pearl goes the same way: its words, topic and day, never who said it. The PC
+// keeps it for Sunday's cards (pearls.py), and its list says how far each has
+// come: there, with our mark for its words (got), its card written and being
+// checked (on), in Anki (in), or cut (no).
+const CARDS_PEARLS = "p0000000001";
+const cardsOwn = s => s.pile === CARDS_MISSED || s.pile === CARDS_PEARLS;   // word for the PC, not decisions on cards
+const cardsPearlsOn = () => alertsOn() && !alertsGone && !!(cardsLoad().list || {}).pearls;
+// in, on, no or got, as the PC says; "way" once it's going there; "" when these words haven't gone.
+function cardsPearl(p) {
+  const k = cardsLoad(), l = (k.list || {}).pearls, h = pearlMark(p);
+  if (!l) return "";
+  const done = ["in", "on", "no"].find(f => l[f].includes(p.id));
+  if (done) return done;
+  const s = k.sent.filter(x => x.pile === CARDS_PEARLS && x.cards[p.id]).pop();   // the last word about it
+  if (s) return s.cards[p.id].h === h ? "way" : "";
+  return l.got[p.id] === h ? "got" : "";
+}
+// Those the PC hasn't heard of, or has in older words: old ones too, and any sent as a file that never got there.
+function cardsPearlsTell() {
+  if (!cardsPearlsOn()) return;
+  const ps = Store.state.pearls.filter(p => !pearlsHeld.has(p.id) && !cardsPearl(p) && !pearlKept(p)).sort(pearlsByDate).slice(0, 100);
+  if (ps.length) cardsQueue(CARDS_PEARLS, "pearls", "pearls", Object.fromEntries(ps.map(p =>
+    [p.id, {d: "pearl", on: p.d, topic: pearlTopicName(p.topic), text: p.t, t: callNow(), h: pearlMark(p)}])));
+}
+// Deleted here, or kept here now, before its card was written. Words that haven't
+// left never do; if they may have, the PC is told to drop it, once Undo is gone
+// (cardsLetGo). Gives back that message's id, or null.
+function cardsPearlGone(id) {
+  const k = cardsLoad(), l = (k.list || {}).pearls;
+  let told = !!l && l.got[id] !== undefined;
+  for (const s of k.sent.filter(x => x.pile === CARDS_PEARLS && x.cards[id])) {
+    told = told || s.ok || s.tried || cardsGoing === s.id;
+    if (!s.ok && cardsGoing !== s.id) delete s.cards[id];
+  }
+  k.sent = k.sent.filter(s => Object.keys(s.cards).length);
+  const s = told ? cardsQueue(CARDS_PEARLS, "pearls", "pearls", {[id]: {d: "gone", t: callNow()}}) : null;
+  if (s) cardsHeld.add(s.id);
+  cardsSave();
+  return s && s.id;
+}
+// The sender has them: marked sent, unless you've changed the words since.
+function cardsPearlsSent(cards) {
+  const ids = Store.state.pearls.filter(p => cards[p.id] && cards[p.id].h === pearlMark(p)).map(p => p.id);
+  if (ids.length) Store.markPearlsSent(ids, fmtDate(getToday()));
+}
+function cardsLetGo(id) { if (id) { cardsHeld.delete(id); pearlsHeld.delete(id); } else { cardsHeld.clear(); pearlsHeld.clear(); } return cardsFlush(); }
 
 // ---- To and from the sender ------------------------------------------------------------------
 // One thing at a time, in a line of its own: a pile is megabytes, and on a slow
@@ -123,16 +171,17 @@ function cardsRun(fn) {
   return cardsWork;
 }
 function cardsFlush() {
-  cardsTell();
+  cardsTell(); cardsPearlsTell();
   const waits = () => cardsLoad().sent.filter(s => !s.ok && !cardsHeld.has(s.id));
   if (!alertsOn() || alertsGone || !waits().length) return Promise.resolve();
   return cardsRun(async () => {
     for (const s of waits()) {
+      if (!cardsLoad().sent.includes(s)) continue;   // taken back while the one before it went
       cardsGoing = s.id;
       const r = await alertsAsk("POST", "/cards/ok", {id: s.id, pile: s.pile, v: s.v, at: s.at, cards: s.cards});
       cardsGoing = null;
-      if (r.status === 200) s.ok = true;
-      else if ((r.status === 400 || r.status === 413) && s.pile !== CARDS_MISSED) { cardsTakeBack(s.id, true); showToast("That didn't go through. Your decisions are still here."); }
+      if (r.status === 200) { s.ok = true; if (s.pile === CARDS_PEARLS) cardsPearlsSent(s.cards); }
+      else if ((r.status === 400 || r.status === 413) && !cardsOwn(s)) { cardsTakeBack(s.id, true); showToast("That didn't go through. Your decisions are still here."); }
       else { s.tried = true; if (r.status === 401) alertsGone = true; }
       cardsSave();
       if (!r.status || r.status === 401 || r.status >= 500) break;
@@ -143,9 +192,10 @@ function cardsFlush() {
 const cardsStr = x => typeof x === "string";
 function cardsListOf(x) {
   if (!x || typeof x !== "object" || !Array.isArray(x.piles)) return null;
-  const strs = v => (Array.isArray(v) ? v.filter(cardsStr) : []), q = x.quiz;
+  const strs = v => (Array.isArray(v) ? v.filter(cardsStr) : []), q = x.quiz, w = x.pearls;
   return {got: +x.got || 0, way: x.way || {}, done: x.done || null, problems: strs(x.problems), taken: strs(x.taken),
     quiz: q && typeof q === "object" ? {in: strs(q.in), on: strs(q.on), no: strs(q.no)} : null,
+    pearls: w && typeof w === "object" ? {got: {...w.got}, in: strs(w.in), on: strs(w.on), no: strs(w.no)} : null,
     piles: x.piles.filter(p => p && /^p[0-9a-f]{10}$/.test(p.id) && cardsStr(p.v) && p.n > 0)
       .map(p => ({id: p.id, v: p.v, label: String(p.label || "Cards"), sub: String(p.sub || ""), kind: String(p.kind || "new"), n: p.n}))};
 }
@@ -185,8 +235,10 @@ function cardsPick(force) {
       got[p.id] = cardsGist(pile);
     }
     // Never under a pile you're in the middle of: it waits until you close it.
-    if (cardsUp) { cardsNext = () => cardsApply(list, got); return; }
-    cardsApply(list, got);
+    // What it doesn't know of goes at once, not the next time GI Hub is opened.
+    const take = () => { cardsApply(list, got); cardsFlush(); };
+    if (cardsUp) { cardsNext = take; return; }
+    take();
     quietRedraw();
     await cardsTidy();
   });

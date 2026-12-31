@@ -86,6 +86,15 @@ test("the patient-detail check: long numbers, ID words and Mr/Mrs names, never d
   assert.equal(flagged("Get an MRCP before any ERCP for a CBD stone"), false);
 });
 
+test("a birth date, a bed or a room is a patient detail; doses, scores and cohorts are not", () => {
+  const h = phone(), f = t => h.val(`pearlFlagged(${JSON.stringify(t)})`);
+  for (const t of ["born 12/03/1958, PSC", "12.03.1958, PSC since 2019", "Born March 12 1958, PSC", "The lady in bed 12 bled on day 3", "Room 412 needs a repeat scope", "bed #4 has the stent"])
+    assert.ok(f(t), t);
+  for (const t of ["Everyone born 1945 to 1975 gets one hepatitis C test", "Head of the bed 30 degrees in encephalopathy", "Head of bed 30\u00b0 up", "Prednisone 40/20/10 mg, a week each", "Room air sats under 92% before a scope: call anesthesia",
+    "Creon 75 000 units with meals", "Vanco 125 mg PO QID x 10 days", "Milan: one up to 5 cm or 3 up to 3 cm", "ACG 2023 says cold snare up to 9 mm", "Rockall 0 to 2 can go home", "Budd Chiari needs anticoagulation"])
+    assert.ok(!f(t), t);
+});
+
 // ---- Catching one ----------------------------------------------------------------------------
 test("the + sheet's switch offers a pearl above the case box", () => {
   const h = phone("2026-10-12", state(), "week");

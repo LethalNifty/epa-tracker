@@ -114,12 +114,12 @@ function quizWeekHTML(st) {
     `<div class="card qzweek">${cells}</div></section>`;
 }
 function quizRowsHTML(st, item) {
-  const ts = guidesStudyTopics(item), pearls = pearlList(), unsent = pearlsUnsent(pearls).length;
+  const ts = guidesStudyTopics(item), pearls = pearlList(), auto = pearlsAuto(), left = auto ? pearlsKeptBack().length : pearlsUnsent(pearls).length;
   const row = (icon, act, k, label, em) => `<button class="qzrow" data-action="${act}"${k ? ` data-k="${k}" aria-expanded="${quizFolds.has(k)}"` : ""}>${ic(icon)}<span>${label}</span>` +
     `<em>${em}</em>${ic("chev", "chev" + (k && quizFolds.has(k) ? " down" : ""))}</button>`;
   return `<div class="card list qzrows">` +
     (ts.length ? row("guides", "quizfold", "guides", "Guidelines for this reading", ts.length) + (quizFolds.has("guides") ? guidesStudyHTML(ts) : "") : "") +
-    row("pearl", "pearlsopen", "", "Pearls", unsent ? `${unsent} to send` : pearls.length || "Tap +, then Catch a pearl") +
+    row("pearl", "pearlsopen", "", "Pearls", left ? `${left} to ${auto ? "check" : "send"}` : pearls.length || "Tap +, then Catch a pearl") +
     (st.t.kind === "complete" ? "" : row("moon", "quizfold", "nights", "Nights this block", "")) + `</div>` + (quizFolds.has("nights") && st.t.kind !== "complete" ? studyNightsHTML(st) : "");
 }
 

@@ -1065,6 +1065,8 @@ a.src:active { background: var(--wall-3); }
   color: var(--capillary); font-size: 13px; line-height: 1.35; }
 .prl-warn:empty { display: none; }
 .prl-warn .ic { flex: 0 0 auto; margin-top: 1px; }
+.prl-warn .textbtn { display: block; margin: 2px 0 -8px -4px; }
+.prl-send .prl-warn { margin-bottom: 14px; }
 .pearlsheet .qwrap.slim { margin-top: 8px; }
 .pick.ghost.more { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); background: transparent; box-shadow: inset 0 0 0 1px var(--fold-2); }
 .prl-sentnote { display: flex; align-items: center; gap: 8px; margin: 14px 2px 0; color: var(--dim); font-size: 14px; }

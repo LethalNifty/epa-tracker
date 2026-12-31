@@ -104,8 +104,9 @@ function remindBrief(now) {
   // What the 20:00 reminder can ask (full app only): the questions, never an answer.
   const quick = typeof quizQuick !== "function" ? [] : StudyQ.status === "idle" ? remindQuick : quizQuick(Store.state.study);
   const study = {nights, weeks: studyReadWeeks(day, Store.state.study, str), quick};
-  // How many pearls wait to be sent: never their words or who said them.
-  const pearls = {unsent: Store.state.pearls.filter(p => !p.sent).length};
+  // How many pearls wait to be sent or, once they go by themselves, become
+  // cards on Sunday or stay here: never their words or who said them.
+  const pearls = pearlsAuto() ? {unsent: 0, next: pearlsNext().length, kept: pearlsKeptBack().length} : {unsent: pearlsUnsent(Store.state.pearls).length};
   // Events with an alert, for their notifications (alertOccurrences), and every
   // event from today on, so what Claude files says what's new (full app only).
   const full = typeof alertOccurrences === "function", agenda = full ? alertOccurrences(now) : [], today = fmtDate(day);
@@ -149,7 +150,7 @@ const REMIND_WHAT = `<ul class="rlist"><li><span class="mono">Mon 08:00</span><s
   `<li><span class="mono">Wed 08:00</span><span>What's still due, so you can ask today</span></li>` +
   `<li><span class="mono">1 h before call</span><span>Who's on at HSC and St. Boniface</span></li>` +
   `<li><span class="mono">20:00</span><span>A quick question, then tonight's Mayo pages, on reading nights</span></li>` +
-  `<li><span class="mono">Sun 17:00</span><span>Pearls to send, before Sunday's cards</span></li>` +
+  `<li><span class="mono">Sun 17:00</span><span>The week's pearls, before Sunday's cards</span></li>` +
   `<li><span class="mono">Events</span><span>19:00 the evening before and 30 minutes before, or the alerts you pick</span></li></ul>`;
 // Week: a row that opens Settings while reminders are off ("Not now" hides it
 // for good), and always while they need moving or have stopped reaching this phone.

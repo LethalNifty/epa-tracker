@@ -93,7 +93,7 @@ A trimmed GI Hub for the other fellows in the program: EPAs, Endo and Guides, wi
 | Task | Runbook | Touches this repo |
 |---|---|---|
 | `gi-hub-guideline-watch` (the Sunday watch), Sun 08:00 | `C:\Users\jared\My Drive\Fellowship\GI Hub\guidelines\WATCH.md` (trials part: `..\trials\TRIALS.md`) | trials first, then guidelines; one rebuild of `guides.json` (topics, plus the kept trials as `tr` for Trials' "New from the weekly watch"), one commit `chore(guides): weekly watch <date>` to main, no bump. Card fixes go to the GI Studio, never to Anki directly |
-| `gi-hub-pearl-cards`, Sun 20:00 | `tools/anki/CARDS.md` in the Claude Code repo (run from the stable copy `C:\Users\jared\Claude\gi-tools`) | no; reads the pearl files the phone saved to Drive, then sends the one Sunday notification |
+| `gi-hub-pearl-cards`, Sun 20:00 | `tools/anki/CARDS.md` in the Claude Code repo (run from the stable copy `C:\Users\jared\Claude\gi-tools`) | no; makes cards from the pearls that came from the phone, then sends the one Sunday notification |
 
 ## Never commit
 
