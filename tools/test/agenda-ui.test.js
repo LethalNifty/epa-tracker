@@ -403,6 +403,19 @@ test("Month: its dates with the same marks, the chosen day under them, and what'
   assert.doesNotMatch(h.html(), /Later in/);
 });
 
+test("Month: a greyed date from the month before leaves the whole month listed under it", () => {
+  const h = agenda("2026-10-27", [ev("a1", "Dentist", "2026-10-01", "16:30", "17:30"), ev("a2", "Course", "2026-10-20", "09:00", "12:00"), ev("a3", "Flight", "2026-11-01", "09:00", "12:00")]);
+  h.click("agview", {view: "m"});
+  h.click("agday", {day: "2026-09-29"});
+  const html = h.html();
+  assert.match(html, /<h2>Tue 29 Sep<\/h2>/);
+  assert.match(html, /<h2>Later in October<\/h2>/);
+  assert.deepEqual(days(html).filter(x => x.lines.length).map(x => [x.iso, x.lines.map(l => l[1])]), [["2026-10-01", ["Dentist"]], ["2026-10-12", ["Thanksgiving"]], ["2026-10-20", ["Course"]]]);
+  // One from the month after has nothing of October left after it.
+  h.click("agday", {day: "2026-11-01"});
+  assert.doesNotMatch(h.html(), /Later in/);
+});
+
 test("Month: five months to pick from, the one shown and the one it is now marked", () => {
   const h = agenda("2026-10-27"), months = () => [...h.html().matchAll(/<button class="([^"]*)" data-action="agmonth" data-m="([\d-]+)" aria-label="([^"]*)">(\w+)</g)].map(m => m.slice(1, 5));
   h.click("agview", {view: "m"});

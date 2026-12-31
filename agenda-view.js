@@ -327,7 +327,9 @@ function agMonthHTML(ctx, said = "") {
     return `<button class="${[id === agMonth ? "on" : "", id === now ? "now" : ""].filter(Boolean).join(" ")}" data-action="agmonth" data-m="${id}" aria-label="${LONG_MONTHS[d.getMonth()]} ${d.getFullYear()}">${MONTHS[d.getMonth()]}</button>`; }).join("");
   let cells = "", later = "";
   for (let k = 0; k < weeks * 7; k++) { const iso = agAddDays(first, k); cells += agDateHTML(iso, ctx, false, iso.slice(0, 7) === agMonth ? "" : "out"); }
-  for (let iso = agAddDays(agSel, 1); iso.slice(0, 7) === agMonth; iso = agAddDays(iso, 1)) { const rows = agDay(iso, ctx); if (rows.some(agNamed)) later += agWeekDayHTML(iso, rows, false); }
+  // From the day after the chosen one; from the 1st when that one is a greyed date before it.
+  const next = agAddDays(agSel, 1), day1 = agMonth + "-01";
+  for (let iso = next > day1 ? next : day1; iso.slice(0, 7) === agMonth; iso = agAddDays(iso, 1)) { const rows = agDay(iso, ctx); if (rows.some(agNamed)) later += agWeekDayHTML(iso, rows, false); }
   return agRowed("month", `<div class="segtabs ag-ms" role="group" aria-label="Month">${pick}</div>`) + said +
     `<div class="ag-mon"><div class="ag-mwd" aria-hidden="true">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => `<span>${d}</span>`).join("")}</div><div class="ag-cells">${cells}</div></div>` +
     `<section class="sec ag-msec"><div class="sec-head"><h2>${agHeading(agSel)}</h2><button class="textbtn" data-action="agview" data-view="d" data-day="${agSel}">Open the day</button></div>${agListHTML(agSel, ctx)}</section>` +
