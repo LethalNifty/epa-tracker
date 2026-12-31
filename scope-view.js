@@ -348,7 +348,7 @@ function scopeDotNoteHTML(c, p, dot, sc, last) {
 }
 function scopeDepthHTML() {
   const s = scopeData(), series = scopeReachSeries(s.cases), n = series.length;
-  const sc = scopeDepthScene(series, {w: 330, h: 206});
+  const sc = scopeDepthScene(series, {w: 330, h: 206, left: 56});
   const last20 = series.slice(-20), cec = last20.filter(x => x.rank >= 5).length;
   const sel = scopeDot ? series.find(x => x.id === scopeDot) : null;
   const selC = sel ? s.cases.find(c => c.id === sel.id) : null, dot = sel ? sc.items.find(it => it.t === "dot" && it.id === sel.id) : null;

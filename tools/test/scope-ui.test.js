@@ -305,7 +305,7 @@ test("a tap on a colon-depth dot opens a note by it: the day, how far, who with,
   assert.equal(pop(), "");
   assert.doesNotMatch(h.html(), /class="readout|class="ch-bg"/);
   h.click("scopedot", {id: "2"});
-  assert.match(pop(), /^<button class="dotpop c dn in" style="--x:55\.2%;--y:18\.9%" data-action="scopeedit" data-id="2">/);
+  assert.match(pop(), /^<button class="dotpop c dn in" style="--x:56\.7%;--y:18\.9%" data-action="scopeedit" data-id="2">/);
   // It pops in once, not on every redraw.
   h.run("render()");
   assert.match(pop(), /^<button class="dotpop c dn" style/);

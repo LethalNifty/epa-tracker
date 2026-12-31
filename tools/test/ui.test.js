@@ -194,6 +194,22 @@ test("Plan: completion up top, Foundations now, Core after", () => {
   assert.match(html, /<li class="blk past">[\s\S]*?Blk 01[\s\S]*?Consults HSC[\s\S]*?Nothing logged here/);
 });
 
+test("Plan: finished blocks fold into one row, so the one you're in comes first", () => {
+  const plan = today => { const h = load({today}); h.click("tab", {page: "plan"}); return h.html(); };
+  const blks = html => [...html.matchAll(/<span class="mono">Blk (\d\d)<\/span>/g)].map(m => +m[1]);
+  const html = plan("2026-09-24"), fold = /<details class="donegrp">[^]*?<\/details>/.exec(html);
+  assert.ok(fold, "a fold, closed");
+  assert.match(fold[0], /<summary>.*?Finished blocks \(3\)<\/summary>/);
+  assert.deepEqual(blks(fold[0]), [1, 2, 3]);
+  assert.deepEqual(blks(html.slice(fold.index + fold[0].length)), [4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  assert.ok(fold.index < html.indexOf("Blk 04"));
+  // Nothing finished yet, or the whole year behind you: no fold.
+  for (const day of ["2026-06-15", "2026-07-05", "2027-07-05"]) {
+    assert.doesNotMatch(plan(day), /class="donegrp"/, day);
+    assert.equal(blks(plan(day)).length, 13, day);
+  }
+});
+
 test("Plan: getting ahead empties the end of the year first", () => {
   const h = load({today: "2026-09-25", state: state({c8a: many(2, "2026-09-25")})});
   h.click("tab", {page: "plan"});

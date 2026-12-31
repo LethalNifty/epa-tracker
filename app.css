@@ -210,8 +210,10 @@ section.sec { margin-top: 28px; }
 .enter > *:nth-child(n+5) { animation-delay: .16s; }
 
 /* Stage legend under the monitor */
-.stages { display: grid; grid-template-columns: .85fr 1.4fr 1fr .85fr; gap: 6px; margin-top: 10px; }
-.stg { display: block; padding: 10px 9px 9px; border-radius: var(--r-md); background: var(--wall); border: 1px solid var(--fold);
+.stages { display: grid; grid-template-columns: .85fr 1.4fr 1fr .85fr; gap: 5px; margin-top: 10px; }
+/* Each at least as wide as its words: Earlier, Now, Locked and Locked just fit a 375 screen. */
+@media (min-width: 375px) { .stages { grid-template-columns: minmax(max-content, .85fr) minmax(max-content, 1.4fr) minmax(max-content, 1fr) minmax(max-content, .85fr); } }
+.stg { display: block; padding: 10px 8px 9px; border-radius: var(--r-md); background: var(--wall); border: 1px solid var(--fold);
   min-width: 0; text-align: left; }
 .stg-count { display: block; }
 .stg.now { border-color: color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 8%, var(--wall)); }
@@ -220,7 +222,7 @@ section.sec { margin-top: 28px; }
 .stg-name i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: 0 0 auto; }
 .stg.lock .stg-name i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
 .stg-count { margin-top: 5px; font: 500 12px/1 var(--mono); color: var(--light); font-variant-numeric: tabular-nums; }
-.stg-state { margin-top: 5px; font-size: 11px; color: var(--faint); display: flex; align-items: center; gap: 3px; }
+.stg-state { margin-top: 5px; font-size: 11px; letter-spacing: .04em; color: var(--faint); display: flex; align-items: center; gap: 3px; }
 .stg-state .ic { width: 11px; height: 11px; stroke-width: 2.2; }
 .stg.now .stg-state { color: var(--c); }
 .stg.done .stg-state { color: var(--dim); }
@@ -572,6 +574,11 @@ a.btn.callbtn .ic { color: inherit; }
 .pchip.past { opacity: .75; }
 .pchip.past b { color: var(--dim); }
 .pnone { font-size: 13px; color: var(--faint); }
+/* The finished blocks, folded: open, their rail runs on into the block you're in. */
+.blkdone { margin-bottom: 8px; }
+.blkdone .tube { margin-top: 6px; }
+.blkdone .blk:last-child .rail::before { bottom: 0; height: auto; }
+.blkdone:has([open]) { margin-bottom: 0; }
 
 /* Biopsy */
 .guide { margin-top: 14px; }
@@ -653,7 +660,7 @@ a.srcrow:active { background: var(--wall-2); }
 .gnew-h span:last-child { color: var(--dim); }
 .gnew-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 0; border-top: 1px solid var(--fold); text-align: left; color: var(--light); }
 .gnew-h + .gnew-row { border-top: 0; margin-top: 2px; }
-.gnew-row .d { flex: 0 0 44px; color: var(--dim); font-size: 11px; }
+.gnew-row .d { flex: 0 0 48px; color: var(--dim); font-size: 11px; white-space: nowrap; }
 .gnew-row .tx { flex: 1; min-width: 0; font-size: 14px; line-height: 1.35; }
 .gnew-row .tx b { color: var(--wli); font-weight: 620; margin-right: 2px; }
 .gnew-row .tx b.ca { color: var(--nbi); }
@@ -1189,7 +1196,9 @@ a.src:active { background: var(--wall-3); }
 .felgoal > .lbl:first-child { margin-top: 0; }
 
 /* What to ask for (Week) and checklist ticks in the log sheet */
-.ask .askset { margin: 0 0 12px; }
+.ask .askset { margin: 0 0 12px; gap: 6px; }
+/* All four on one row, across it. */
+@media (min-width: 375px) { .ask .askset .pick { flex: 1 1 auto; padding: 0 6px; } }
 .arow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 14px; text-align: left; border-top: 1px solid var(--fold); }
 .arow:active { background: var(--wall-2); }
 .ameta { flex: 1; min-width: 0; display: grid; gap: 3px; }
@@ -2571,7 +2580,7 @@ button.chip.on { padding-right: 12px; }
 .ch-hit { fill: transparent; cursor: pointer; }
 @keyframes dotIn { from { opacity: 0; transform: scale(.2); } }
 .chart.intro .in { transform-box: fill-box; transform-origin: center; animation: dotIn .4s var(--ease-out) both; animation-delay: calc(var(--k) * 22ms + 150ms); }
-.depth-empty { position: absolute; left: 56px; right: 14px; top: 34%; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px;
+.depth-empty { position: absolute; left: 68px; right: 14px; top: 34%; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px;
   border-radius: 12px; background: rgba(13, 11, 31, .82); box-shadow: inset 0 0 0 1px var(--fold-2); font-size: 13px; color: var(--dim); line-height: 1.4; }
 .depth-empty b { color: var(--light); font-size: 14px; font-weight: 540; }
 .ch-bg { fill: transparent; }

@@ -52,7 +52,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 
 **EPAs:**
 - the Checklist: every EPA by stage (Transition to Discipline, Foundations, Core, Transition to Practice) by short name, with a ring and approved and pending against the required count; each EPA's page has the Royal College wording
-- the Year plan: the block calendar and the finish line
+- the Year plan: the finish line, then the block calendar from the block you're in, the finished ones folded over it
 
 **Study** (Tonight | Plan):
 - pass 1 of Mayo Board Review in book order, with Yamada pages where Mayo is thin: your pages a night (2 to 5, default 3) every night but Thursday, with call nights, late work shifts in Agenda (on at 20:00 and three hours more, like an ICU night), days away and pauses off, until the book is done (past June 2027 if need be)
@@ -65,7 +65,7 @@ A one-person iPhone web app for an adult GI fellow in Royal College Competence b
 - on a night off (call, a shift, away, Thursday, a pause, or skipped), five quick questions from pages already read, the missed ones first; an offer, with no count of what's waiting
 - a missed question becomes an Anki card, made on your PC that evening and approved in Study > Cards, unless Anki has one for it; once it's in Anki, GI Hub stops asking it
 - Stopped somewhere else and Not tonight; a missed night moves the finish date and never adds pages to tonight
-- the footer: pages read of the book and the finish date, which allows for call nights past the call schedule GI Hub has
+- the footer: pages read of the book and the finish date, which past the call schedule GI Hub has allows for call nights at the average of the blocks it knows
 - This week: a tick for each night read, a word for each night off
 - rows that open: the guidelines for tonight's reading, Pearls, and Nights (the block's reading nights as a calendar, Monday to Sunday, with the days before and after the block faint)
 - Pearls: teaching points caught on the wards, searchable, sent on as a text file to become Anki cards (`docs/PEARLS.md`)

@@ -814,7 +814,8 @@ function viewPlan() {
   };
   h += `<p class="goal">${cp ? (order[cp.active] || "Everything is logged. ") : ""}` +
     `What's left in your stage is due as soon as a block can fit it; the next stage starts the block after. ` +
-    `Targets update every time you log. Past blocks show what you logged.</p><ol class="tube">`;
+    `Targets update every time you log. Finished blocks show what you logged.</p><ol class="tube">`;
+  let done = "";
   for (let n = 1; n <= 13; n++) {
     const chips = blockTargets(n, obsBy, cp, curNum), now = n === curNum, past = n < curNum;
     const weight = {};
@@ -827,13 +828,17 @@ function viewPlan() {
     for (let w = 1; w <= 4; w++) rail += `<span class="wk" style="top:${wkTop(w)}"></span>`;
     if (now) rail += `<span class="tip" style="top:${wkTop(blk.week)}"></span>`;
     const hint = past ? "" : blockHint(n, cp ? cp.active : null, Object.keys(weight));
-    h += `<li class="blk${now ? " now" : past ? " past" : ""}${dom ? " st-" + dom : ""}"><div class="rail" aria-hidden="true">${rail}</div>` +
+    const row = `<li class="blk${now ? " now" : past ? " past" : ""}${dom ? " st-" + dom : ""}"><div class="rail" aria-hidden="true">${rail}</div>` +
       `<div class="blk-body"><div class="blk-top"><span class="mono">Blk ${String(n).padStart(2, "0")}</span>` +
       (now ? `<span class="tag solid">Now</span>` : "") + `<span class="mono dates">${blockDates(n)}</span></div>` +
       `<h3>${esc(BLOCK_NAMES[n])}</h3>${hint ? `<p class="hint">${esc(hint)}</p>` : ""}<div class="pchips">` +
       (chips.length ? chips.map(c => `<button class="pchip st-${PART_BY_ID[c.pid].stage}${c.past ? " past" : ""}" data-action="open" data-code="${c.code}">` +
         `<b>${c.label}</b><span class="x">×${c.n}</span></button>`).join("") :
         `<span class="pnone">${past ? "Nothing logged here" : "Nothing left here"}</span>`) + `</div></div></li>`;
+    // Finished blocks fold into one row, so the block you're in comes first; a year that's over shows them all.
+    if (blk && past) { done += row; continue; }
+    if (now && done) h += `<li class="blkdone"><details class="donegrp"><summary>${ic("chev")}Finished blocks (${n - 1})</summary><ol class="tube">${done}</ol></details></li>`;
+    h += row;
   }
   return h + `</ol>`;
 }
