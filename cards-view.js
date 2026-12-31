@@ -57,7 +57,7 @@ function cardsWayHTML(l, sec) {
   if (w.anki) h += li("clock", `${cdN(w.anki)} for Anki`, w.held ? held : "They go in the next time Anki is open on your PC.");
   if (w.edits) h += li("search", `${cdN(w.edits, "edit")} with the reviewers`, w.held ? held : "You hear back only if they'd change something.");
   if (w.asks) h += li("search", `${cdN(w.asks, "rewrite")} with the reviewers`, w.held ? held : "They come back here for your OK.");
-  if (w.quiz) h += li("study", `${cdN(w.quiz, "missed question")} to become ${w.quiz === 1 ? "a card" : "cards"}`, w.held ? held : `${w.quiz === 1 ? "It comes" : "They come"} here for your OK, most often by the next evening.`);
+  if (w.quiz) h += li("study", `${cdN(w.quiz, "missed question")} to become ${w.quiz === 1 ? "a card" : "cards"}`, w.held ? held : "New cards come here for your OK, most often by the next evening.");
   const n = f => (d && +d[f]) || 0, all = n("added") + n("changed") + n("paused");
   if (all && d.at) h += li("check", `${cdN(all)} went into Anki`, [["added", "added"], ["changed", "changed"], ["paused", "suspended"]]
     .filter(([f]) => n(f)).map(([f, word]) => `${n(f)} ${word}`).join(", ") + `, ${cdWhen(d.at)}.`);
@@ -107,7 +107,7 @@ function cdPileHTML() {
   const u = cardsUp, c = cdNow(), quiz = [...(c.flag || "").matchAll(CD_QUIZ)].map(m => m[1]), flag = (c.flag || "").replace(CD_QUIZ, "").trim(), n = u.cards.length, dec = cardsDec(u.id), k = cardBlanks(c.text), more = n - u.i;
   const marks = studyQMarks(Store.state.study), missed = id => !!marks[id] && !marks[id].ok;
   // The question itself, once the answer shows.
-  const asked = quiz.map(quizById).filter(Boolean).map(x => `<div class="cdnow"><small>The question${missed(x.id) ? " you missed" : ""}</small><p>${esc(x.q)}</p></div>`).join("");
+  const asked = quiz.map(quizById).filter(Boolean).map(x => `<div class="cdnow"><small>The question${missed(x.id) ? " you missed" : ""}</small>${studyqHTML(x.q, "p")}</div>`).join("");
   const second = u.kind === "second", fix = !!c.was, tag = (t, cls = "") => `<span class="cdtag${cls}">${t}</span>`;
   const tags = (fix ? tag("Fix to a card you have", " fix") : second ? tag("In Anki already") : "") + (c.low ? tag("Lower yield") : "") + (k > 1 ? tag(`Makes ${k} cards`) : "") + (quiz.length ? tag(quiz.some(missed) ? "You missed this" : "On your quiz") : "");
   const no = fix ? "Leave it" : second ? "Suspend" : "Cut", yes = fix ? "Use the fix" : u.kind === "stuck" ? "Try again" : "Keep";

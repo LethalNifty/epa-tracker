@@ -571,7 +571,7 @@ test("with no signal the missed questions wait, and Cards says so", async () => 
   c.block = null;
   await p.pick(); p.see();
   assert.equal((await p.told()).length, 1);
-  assert.match(p.text(), /2 missed questions to become cards They come here for your OK, most often by the next evening\./);
+  assert.match(p.text(), /2 missed questions to become cards New cards come here for your OK, most often by the next evening\./);
 });
 
 test("once the PC has them, Cards counts the ones still to be written", async () => {
@@ -582,7 +582,7 @@ test("once the PC has them, Cards counts the ones still to be written", async ()
   await c.send([], {quiz: {in: [], on: ["c3-01"], no: []}, way: {anki: 0, edits: 0, asks: 0, quiz: 1}, taken: [o.id]});
   await p.pick(); p.see();
   assert.deepEqual(p.val("cardsLoad().sent"), []);
-  assert.match(p.text(), /On their way 1 missed question to become a card It comes here for your OK, most often by the next evening\./);
+  assert.match(p.text(), /On their way 1 missed question to become a card New cards come here for your OK, most often by the next evening\./);
   await p.pick();
   assert.equal((await p.told()).length, 0);
 });
@@ -606,6 +606,7 @@ test("the finish says which missed questions have a card, and which get one", as
   const d = "2026-12-23", {p} = await quizzed({"c3-01": no(d), "c3-02": no(d), "c3-03": no(d)}, {in: ["c3-01"], on: [], no: ["c3-03"]});
   await p.pick(); p.see();
   p.run(`Store.setFive(["c3-01", "c3-02", "c3-03"]); quizOpen("five", ["c3-01", "c3-02", "c3-03"], Infinity); render()`);
+  assert.match(p.html(), /<span><span>About p\. 35\?<\/span><em>In Anki<\/em><\/span>/, "right under its question, however short");
   assert.match(p.text(), /Worth another look Mayo p\. 35 About p\. 35\? In Anki Mayo p\. 36 About p\. 36\? Card on its way Mayo p\. 38 About p\. 38\? /);
   p.run(`studySheet = {kind: "quizall", ids: ["c3-01", "c3-02", "c3-03"], title: "The quick questions"}; quizUp = null; render()`);
   assert.match(p.text(), /2 marks Mayo p\. 35 In Anki /);
@@ -621,6 +622,8 @@ test("a card for a missed question shows the question on its back", async () => 
   assert.doesNotMatch(p.text(), /About p\. 35|GI Hub quiz/, "the question could give the answer away");
   p.click("cardsflip");
   assert.match(p.text(), /The question you missed About p\. 35\? /);
+  p.run(`StudyQ.list.find(x => x.id === "c3-01").q = "Reflux. (a) First drug? (b) For how long?"; render()`);
+  assert.match(p.html(), /<small>The question you missed<\/small><p>Reflux\.<\/p><ol class="qpt"><li><b>\(a\)<\/b><span>First drug\?<\/span><\/li>/, "in its parts, as in the quiz");
   p.click("cardskeep");
   assert.match(p.text(), /On your quiz/);
   p.click("cardsflip");

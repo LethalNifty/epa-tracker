@@ -200,7 +200,8 @@ function quizFinHTML(u) {
   else rows += li(false, `${five ? "Answers" : "Quiz"} saved`, left ? `${sc.n} of ${qs.length} answered` : quizGotText(sc, qs), "quizall");
   if (!five) rows += quizFinishRow(st, li) + (step && step.done ? li(false, "Anki", "Reviews done") : "");
   const again = sc.missed.slice(0, 3), look = !again.length ? "" : `<button class="card qzagain" data-action="quizall"><b>Worth another look</b>` +
-    again.map(x => `<span><i>${studyBook(STUDY_BY_ID[x.item])}<br>p. ${x.page}</i> <span>${esc(quizAsk(x.q))}</span>${(say => say && ` <em>${say}</em>`)(quizCardSay(x, s))}</span>`).join("") + `</button>`;
+    again.map(x => { const say = quizCardSay(x, s);
+      return `<span><i>${studyBook(STUDY_BY_ID[x.item])}<br>p. ${x.page}</i> <span><span>${esc(quizAsk(x.q))}</span>${say && `<em>${say}</em>`}</span></span>`; }).join("") + `</button>`;
   const close = cls => `<button class="btn${cls}" data-action="quizclose">Close</button>`, anki = step && !step.done;
   const foot = !good ? `<button class="btn flu" data-action="quizretry">Try again</button>${close("")}` :
     (anki ? quizAnkiHTML(step, "btn flu") + quizStuckHTML() + close("") : close(" flu")) + (t.next ? `<p class="qznx">${quizNextHTML(t, five ? "Next pages" : "Next")}</p>` : "");
