@@ -74,13 +74,21 @@ export function calendarOf(text, now) {
   while (z < rest.length && when(rest[z])) z++;
   const names = rest.slice(0, a), dates = rest.slice(a, z).map(when), cals = rest.slice(z), n = dates.length / 2;
   while (cals.length && !cals.at(-1) && (cals.length > n || !cals.some(Boolean))) cals.pop();
-  if (dates.length % 2 || (dates.length === names.length && cals.length === names.length)) return {no: "Each event needs two dates. In the Text card, line 3 is Start Date and line 4 End Date."};
+  // How many of each came shows which line of the card is wrong.
   if (!names.length) return {no: "No names came. In the Text card, line 2 is Title."};
-  if (names.length !== n) return {no: `${count(names.length, "name")} came for ${count(n, "event")}. In the Text card, line 2 is Title. An event's name can't have a line break in it.`};
-  if (cals.length && cals.length !== n) return {no: `${count(cals.length, "calendar")} came for ${count(n, "event")}. In the Text card, line 5 is Calendar.`};
+  if (names.length === dates.length && cals.length !== n) return {no: "Only one date came for each event. In the Text card, line 3 is Start Date and line 4 End Date, with no blank line between them."};
+  if (names.length === 2 * dates.length) return {no: "What came first for each event isn't a date. In the Text card, line 3 is Start Date."};
+  if (dates.length === 3 * names.length) return {no: "Dates came where the calendars go. In the Text card, line 5 is Calendar."};
+  if (dates.length % 2) return {no: "Each event needs two dates. In the Text card, line 3 is Start Date and line 4 End Date."};
+  if (names.length !== n) return {no: `${count(names.length, "name")} came for ${count(n, "event")}. There's a blank line in the Text card, or an event's name has a line break in it.`};
+  if (cals.length && cals.length !== n) return {no: `${count(cals.length, "calendar")} came for ${count(n, "event")}. In the Text card, line 5 is Calendar, with no blank line over it.`};
   if (n > COPY_MAX) return {no: `More than ${COPY_MAX} events came. Ask for fewer days in the first card.`};
   // The time the iPhone gives in place of the real one now and then: today at noon.
   if (dates.every(w => w.d === at.d && w.m === 720)) return {no: "Every time came as noon today. Run it again."};
+  // One line of the card twice: events that last no time, or named after their
+  // calendars. One or two can really be so, and all-day ones at midnight.
+  if (n > 2 && dates.some(w => w.m) && dates.every((w, i) => i >= n || (w.d === dates[n + i].d && w.m === dates[n + i].m))) return {no: "Every event starts and ends at the same time. In the Text card, line 3 is Start Date and line 4 End Date."};
+  if (n > 2 && names.every((t, i) => t && t === cals[i])) return {no: "Every event has the same name as its calendar. In the Text card, line 2 is Title and line 5 Calendar."};
   const items = [], had = new Set();
   for (let i = 0; i < n; i++) {
     const from = dates[i], to = dates[n + i], c = cut(cals[i] || ""), t = cut(names[i]) || "No name";

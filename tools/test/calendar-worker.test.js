@@ -121,6 +121,59 @@ test("a copy that doesn't add up is refused, with what's wrong in words", async 
   assert.equal(calendarOf(many(1000), NOW).items.length, 1000);
 });
 
+// A Text card with one line put right or wrong: each line's own words for every event.
+const CARD = {title: e => e[0], start: e => e[1], end: e => e[2], cal: e => e[3], long: () => "1 hour", none: () => "", blank: null};
+const cardText = (evs, ...lines) => ["Dec 26, 2026 at 12:07 PM", ...lines.flatMap(l => CARD[l] ? evs.map(CARD[l]) : [""])].join("\n");
+const DAYS4 = [["Staff meeting", "Dec 28, 2026 at 3:00 PM", "Dec 28, 2026 at 4:00 PM", "Work"], ["Dinner", "Dec 29, 2026 at 6:00 PM", "Dec 29, 2026 at 8:00 PM", "Family"],
+  ["Skating", "Dec 30, 2026 at 1:00 PM", "Dec 30, 2026 at 2:30 PM", "Home"], ["Rounds", "Dec 31, 2026 at 7:00 AM", "Dec 31, 2026 at 8:00 AM", "Work"], ["Brunch", "Jan 2, 2027 at 10:00 AM", "Jan 2, 2027 at 11:30 AM", "Family"]];
+
+test("a card with one line wrong is told which line, however many events there are", async () => {
+  const {calendarOf} = await mod("calendar.mjs");
+  for (const n of [2, 3, 4, 5]) {
+    const evs = DAYS4.slice(0, n), no = (...lines) => { const r = calendarOf(cardText(evs, ...lines), NOW); assert.deepEqual(Object.keys(r), ["no"], n + " " + lines); return r.no; };
+    const only = (say, line) => { assert.match(say, new RegExp(`\\bline ${line}\\b`), n + ": " + say); for (const x of [2, 3, 4, 5]) if (x !== line) assert.doesNotMatch(say, new RegExp(`\\bline ${x}\\b`), n + ": " + say); };
+    assert.equal(calendarOf(cardText(evs, "title", "start", "end", "cal"), NOW).items.length, n);
+    only(no("title", "long", "end", "cal"), 3);
+    only(no("title", "title", "end", "cal"), 3);
+    only(no("title", "none", "end", "cal"), 3);
+    only(no("title", "start", "end", "start"), 5);
+    // The second date missing: line 4 isn't End Date, or there's a blank line over it.
+    for (const wrong of [["title", "start", "long", "cal"], ["title", "start", "cal", "cal"], ["title", "start", "blank", "end", "cal"], ["title", "start", "cal"]]) {
+      const say = no(...wrong);
+      assert.match(say, /one date/i, say); assert.match(say, /line 4 .*End Date/, say); assert.match(say, /blank line/, say); assert.doesNotMatch(say, /Title|line 5/, say);
+    }
+    // One line too many before the dates, or after them.
+    for (const over of [["blank", "title", "start", "end", "cal"], ["title", "blank", "start", "end", "cal"]]) { const say = no(...over); assert.match(say, /blank line/, say); assert.match(say, new RegExp(`${n + 1} names.*${n} events`), say); }
+    const under = no("title", "start", "end", "blank", "cal");
+    only(under, 5); assert.match(under, /blank line/);
+  }
+});
+
+test("a card that repeats a line is refused, not filed wrong", async () => {
+  const {calendarOf} = await mod("calendar.mjs"), of = (n, ...lines) => calendarOf(cardText(DAYS4.slice(0, n), ...lines), NOW);
+  // Start Date twice, or End Date twice: every event would last no time.
+  for (const twice of ["start", "end"]) for (const n of [3, 5]) {
+    const r = of(n, "title", twice, twice, "cal");
+    assert.deepEqual(Object.keys(r), ["no"]);
+    assert.match(r.no, /same.*line 3 is Start Date and line 4 End Date/i);
+  }
+  // Title twice, or Calendar twice: events named after their calendars, or calendars after events.
+  for (const same of ["title", "cal"]) for (const n of [3, 5]) {
+    const r = of(n, same, "start", "end", same);
+    assert.deepEqual(Object.keys(r), ["no"]);
+    assert.match(r.no, /same.*line 2 is Title and line 5 Calendar/i);
+  }
+  // One or two events can really be like that: a flight's landing, "Birthdays" in Birthdays.
+  const a = "Dec 28, 2026 at 3:00 PM", b = "Dec 28, 2026 at 4:00 PM";
+  assert.equal(calendarOf(copyText([["Landing", a, a, "Travel"], ["Reminder", b, b, "Home"]]), NOW).items.length, 2);
+  assert.equal(calendarOf(copyText([["Birthdays", a, b, "Birthdays"], ["Work", a, b, "Work"]]), NOW).items.length, 2);
+  // All-day ones that come from midnight to that same midnight, too.
+  const m = "Dec 28, 2026 at 12:00 AM";
+  assert.equal(calendarOf(copyText([["Holiday", m, m, "Home"], ["Course", m, m, "Work"], ["Away", m, m, "Home"]]), NOW).items.length, 3);
+  // And some of many.
+  assert.equal(calendarOf(copyText([["Landing", a, a, "Travel"], ["Lunch", a, b, "Lunch"], ["Dinner", a, b, "Home"]]), NOW).items.length, 3);
+});
+
 test("something said is never taken for a calendar, even with a date in it", async () => {
   const {isCopy} = await mod("calendar.mjs");
   assert.equal(isCopy(one("Dec 28, 2026 at 3:00 PM", "Dec 28, 2026 at 4:00 PM")), true);
